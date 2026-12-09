@@ -1,0 +1,50 @@
+# Gamez partner onboarding checklist
+
+This is an operational checklist, not legal advice or a publishing agreement. Ask qualified counsel to prepare/review the actual license and privacy/ad disclosures for the jurisdictions you serve.
+
+## Before a developer submits
+
+Ask for:
+
+- Developer or studio name, a contact email, developer website, game title, genre, short player-facing description, controls, age guidance, and original artwork or a cleared artwork URL.
+- Either a public HTTPS game URL that permits embedding, or a ZIP build with `index.html` at the archive root.
+- A list of third-party SDKs, analytics, ads, login or payment features, external network calls, and any personal data the game collects.
+- Confirmation of who owns or controls the rights and proof of authority when requested.
+
+A checkbox on the intake form is only a screening step; it is not the publication license.
+
+## Written rights to verify
+
+Before publishing, obtain written permission from the actual rights holder (or an authorized representative) that clearly covers:
+
+- The specific game, version, title, logos, screenshots, music, fonts, characters, and other assets used in the listing or build.
+- The right to host or embed the game, make it available to players, and promote it on Gamez using the approved title and artwork.
+- Whether Gamez may place advertising around the game, whether in-game ads or SDKs are permitted, and who controls those placements.
+- Commercial terms: any revenue share, calculation basis, reporting, payment schedule, taxes, currency, refunds/chargebacks, and thresholds.
+- Territory, term, exclusivity (if any), updates, maintenance, support contacts, takedown process, and what happens to player data or analytics when the agreement ends.
+- The developer's warranties about ownership/third-party licenses, age suitability, privacy disclosures, security, and compliance with the agreed markets.
+
+Do not copy or rehost games from other portals without explicit permission. A game's presence on another site, a downloadable ZIP, or an embed URL is not proof that Gamez may distribute or monetize it. Check the third-party terms and the rights to every bundled asset.
+
+## Manual review and safe release
+
+1. Keep new listings in `pending`; never render a submission directly from the intake table.
+2. For URL submissions, verify HTTPS, embedding permission, the fallback link, mobile behavior, external services, and whether the game follows the agreed terms.
+3. For ZIP submissions, keep the object private during review. Inspect before extraction; reject archive path traversal, symlinks, zip bombs, unexpected executables, malicious scripts, undisclosed trackers, and content outside the site's acceptance policy.
+4. Do not execute an unreviewed build on the Gamez origin. Publish approved files to a separate HTTPS static origin, set accurate MIME types, and verify that the game works in the sandboxed player. Do not grant `allow-top-navigation`, pop-ups, or same-origin privileges to uploaded builds.
+5. Confirm the signed agreement, attribution, license state, public launch URL, description, age guidance, and final preview. Only then create/update a row in `published_games` with `license_status = 'signed'` and `is_published = true`.
+6. Keep a contact and takedown process. If a rights dispute or security issue is reported, disable the published row and remove/disable the build while investigating.
+
+The initial schema provides a private submission queue and public table policy for licensed, published games. It does not replace a reviewer or automate malware/archive analysis. Supabase dashboard access should remain limited to trusted reviewers; never expose its service-role key.
+
+## Ads and monetization
+
+The ad provider has not been selected, so the site deliberately ships with no advertising script. Before activating ads:
+
+- Select a provider that accepts the site and game format; complete its publisher approval and obtain approved site/slot identifiers.
+- Review its game-content and ad-placement policies, generate and host the required `ads.txt` if applicable, and configure a consent-management flow for the regions where required.
+- Keep ad placements visibly labelled and separate from game controls. Start with a non-interruptive placement below the player or in the catalogue; use interstitial/rewarded formats only through a provider-supported game SDK and an explicit player action.
+- Update the developer agreement to say whether the game can be surrounded by ads, whether the game itself may show ads, and how revenue is shared and reported.
+- Test ads, consent, performance, mobile layout, and user experience before enabling traffic.
+
+There is no code change that can guarantee income. Revenue varies with audience size and location, ad demand, viewability, user consent, and contractual terms.

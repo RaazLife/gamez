@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { siteUrl } from "@/lib/games";
 import "./globals.css";
+import "./partners.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

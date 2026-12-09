@@ -1,0 +1,99 @@
+import { games, type Game } from "@/lib/games";
+import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
+
+const revalidateSeconds = 300;
+const partnerGameColumns = [
+  "slug",
+  "title",
+  "genre",
+  "kicker",
+  "description",
+  "long_description",
+  "source_type",
+  "launch_url",
+  "developer_name",
+  "developer_url",
+  "cover_url",
+  "accent",
+  "badge",
+  "play_time",
+  "controls",
+  "difficulty",
+  "emoji",
+].join(",");
+
+type Row = Record<string, unknown>;
+
+function text(value: unknown, maxLength: number, fallback = "") {
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim().slice(0, maxLength)
+    : fallback;
+}
+
+function parsePartnerGame(value: unknown): Game | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Row;
+  const slug = text(row.slug, 80);
+  const title = text(row.title, 80);
+  const sourceType = row.source_type;
+  const launchUrl = safeGameLaunchUrl(text(row.launch_url, 2048), new URL(siteUrl).origin);
+  const developerName = text(row.developer_name, 100);
+
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !title || !launchUrl || !developerName) return null;
+  if (sourceType !== "hosted" && sourceType !== "uploaded") return null;
+
+  const accent = text(row.accent, 7, "#8fb887");
+  const developerUrl = safeHttpsUrl(text(row.developer_url, 2048));
+  const cover = safeHttpsUrl(text(row.cover_url, 2048)) ?? "/games/partner-placeholder.svg";
+
+  return {
+    slug,
+    title,
+    genre: text(row.genre, 40, "Casual"),
+    kicker: text(row.kicker, 110, "A new game from the Gamez community."),
+    description: text(row.description, 240, `Play ${title} free in your browser on Gamez.`),
+    longDescription: text(row.long_description, 1_200, text(row.description, 240, `Play ${title} free in your browser on Gamez.`)),
+    mode: null,
+    source: { type: sourceType, url: launchUrl, developerName, ...(developerUrl ? { developerUrl } : {}) },
+    cover,
+    accent: /^#[\da-f]{6}$/i.test(accent) ? accent : "#8fb887",
+    badge: text(row.badge, 32, "PARTNER GAME"),
+    playTime: text(row.play_time, 32, "Quick play"),
+    controls: text(row.controls, 120, "Use the controls shown in the game."),
+    difficulty: text(row.difficulty, 32, "Varies by game"),
+    emoji: text(row.emoji, 8, "🎮"),
+  };
+}
+
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://gamez-psi.vercel.app";
+
+export async function getPublishedGames(): Promise<Game[]> {
+  const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
+  const publicKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!projectUrl || !publicKey) return games;
+
+  try {
+    const url = new URL(`${projectUrl}/rest/v1/published_games`);
+    url.searchParams.set("select", partnerGameColumns);
+    url.searchParams.set("is_published", "eq.true");
+    url.searchParams.set("order", "created_at.desc");
+
+    const response = await fetch(url, {
+      headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}` },
+      next: { revalidate: revalidateSeconds },
+    });
+    if (!response.ok) return games;
+
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows)) return games;
+
+    const staticSlugs = new Set(games.map((game) => game.slug));
+    const partnerGames = rows
+      .map(parsePartnerGame)
+      .filter((game): game is Game => game !== null && !staticSlugs.has(game.slug));
+
+    return [...games, ...partnerGames];
+  } catch {
+    return games;
+  }
+}

@@ -42,6 +42,7 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef }: SiteHead
           <Link href="/#explore" className="nav-link nav-link-active">Explore</Link>
           <Link href="/#categories" className="nav-link">Categories</Link>
           <Link href="/#about" className="nav-link">The Gamez way</Link>
+          <Link href="/developers" className="nav-link">For developers</Link>
         </nav>
 
         <div className="header-tools">

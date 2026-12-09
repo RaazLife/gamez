@@ -14,7 +14,8 @@ import {
   RotateCcw,
   Trophy,
 } from "lucide-react";
-import type { Game, GameMode } from "@/lib/games";
+import type { Game } from "@/lib/games";
+import { PartnerGameFrame } from "@/components/partner-game-frame";
 
 type ArcadeGameProps = { game: Game };
 
@@ -43,17 +44,17 @@ export function ArcadeGame({ game }: ArcadeGameProps) {
   }
 
   return (
-    <div className={`arcade-window arcade-window-${game.mode}`} ref={frameRef}>
+    <div className={`arcade-window arcade-window-${game.mode ?? "external"}`} ref={frameRef}>
       <div className="arcade-topbar">
         <div className="arcade-live-label"><span className="live-dot" /> GAMEZ ARCADE <span className="arcade-divider">/</span> {game.genre.toUpperCase()}</div>
         <div className="arcade-top-actions">
-          <span className="arcade-session-label">LOCAL DEMO</span>
+          <span className="arcade-session-label">{game.source ? "PARTNER GAME" : "LOCAL DEMO"}</span>
           <button className="arcade-icon-button" type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Exit full screen" : "Play in full screen"} title={fullscreen ? "Exit full screen" : "Play in full screen"}>
             <Expand size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
-      <div className={`arcade-playfield arcade-playfield-${game.mode}`}>
+      <div className={`arcade-playfield arcade-playfield-${game.mode ?? "external"}`}>
         <Playable game={game} />
       </div>
       <div className="arcade-footbar">
@@ -65,7 +66,9 @@ export function ArcadeGame({ game }: ArcadeGameProps) {
 }
 
 function Playable({ game }: PlayableProps) {
-  switch (game.mode as GameMode) {
+  if (game.source) return <PartnerGameFrame game={game} />;
+
+  switch (game.mode) {
     case "lane":
       return <LaneGame game={game} />;
     case "stack":
@@ -74,6 +77,8 @@ function Playable({ game }: PlayableProps) {
       return <MemoryGame game={game} />;
     case "bubble":
       return <BubbleGame game={game} />;
+    default:
+      return null;
   }
 }
 

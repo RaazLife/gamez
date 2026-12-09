@@ -1,5 +1,12 @@
 export type GameMode = "lane" | "stack" | "memory" | "bubble";
 
+export type GameSource = {
+  type: "hosted" | "uploaded";
+  url: string;
+  developerName: string;
+  developerUrl?: string;
+};
+
 export type Game = {
   slug: string;
   title: string;
@@ -7,7 +14,8 @@ export type Game = {
   kicker: string;
   description: string;
   longDescription: string;
-  mode: GameMode;
+  mode: GameMode | null;
+  source?: GameSource;
   cover: string;
   accent: string;
   badge: string;
@@ -152,10 +160,10 @@ export const genres = ["All games", "Arcade", "Puzzle", "Racing", "Casual"] as c
 
 export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://gamez-psi.vercel.app";
 
-export function getGame(slug: string) {
-  return games.find((game) => game.slug === slug);
+export function getGame(slug: string, catalogue: Game[] = games) {
+  return catalogue.find((game) => game.slug === slug);
 }
 
-export function getRelatedGames(currentSlug: string, count = 3) {
-  return games.filter((game) => game.slug !== currentSlug).slice(0, count);
+export function getRelatedGames(currentSlug: string, count = 3, catalogue: Game[] = games) {
+  return catalogue.filter((game) => game.slug !== currentSlug).slice(0, count);
 }

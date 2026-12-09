@@ -1,0 +1,91 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, Check, FileArchive, ShieldCheck } from "lucide-react";
+import { SiteHeader } from "@/components/site-header";
+
+export const metadata: Metadata = {
+  title: "Game Developer Partners",
+  description: "Learn how Gamez reviews HTML5 game submissions, embeds, licensing, and monetization before applying as a developer partner.",
+  alternates: { canonical: "/developers" },
+};
+
+export default function DevelopersPage() {
+  return (
+    <>
+      <SiteHeader />
+      <main className="developer-page">
+        <div className="page-shell">
+          <nav className="breadcrumb" aria-label="Breadcrumb">
+            <Link href="/"><ArrowLeft size={14} aria-hidden="true" /> The lobby</Link>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">For developers</span>
+          </nav>
+
+          <section className="developer-hero developer-guide-hero">
+            <span className="developer-eyebrow"><span /> A HOME FOR HTML5 GAMES</span>
+            <h1>Independent games.<br /><em>Thoughtfully played.</em></h1>
+            <p>Gamez is opening the lobby to licensed games from independent developers. We review each title before it appears, and we keep ownership and commercial terms explicit.</p>
+            <div className="developer-hero-actions">
+              <Link className="button button-primary" href="/submit-game">Submit a game <ArrowRight size={16} aria-hidden="true" /></Link>
+              <span><ShieldCheck size={15} aria-hidden="true" /> Nothing is published automatically</span>
+            </div>
+          </section>
+
+          <section className="developer-guide-grid" aria-label="Partner review guide">
+            <article className="developer-guide-card">
+              <span className="developer-card-index">01 <FileArchive size={18} aria-hidden="true" /></span>
+              <h2>Hosted game or HTML5 build.</h2>
+              <p>Share a public HTTPS URL that allows embedding, or upload a ZIP with <code>index.html</code> at its root. For the first review, avoid login walls and disclose any network calls, ads, analytics, or SDKs.</p>
+              <ul>
+                <li>Responsive across desktop and mobile screens.</li>
+                <li>Provide controls, age guidance, and any known browser limitations.</li>
+                <li>Use only HTTPS links and artwork you have permission to share.</li>
+              </ul>
+            </article>
+            <article className="developer-guide-card">
+              <span className="developer-card-index">02 <ShieldCheck size={18} aria-hidden="true" /></span>
+              <h2>Rights before release.</h2>
+              <p>Before publication, we need written permission covering the specific game and assets. You keep ownership; the agreement should state exactly what Gamez may do.</p>
+              <ul>
+                <li>Host or embed, distribute to players, and promote the approved title.</li>
+                <li>Display approved artwork, studio name, and attribution on the listing.</li>
+                <li>Place ads around the game, plus any agreed revenue share, reporting, and payment terms.</li>
+                <li>Define term, territory, updates, takedowns, warranties, and who handles support.</li>
+              </ul>
+            </article>
+            <article className="developer-guide-card">
+              <span className="developer-card-index">03 <Check size={18} aria-hidden="true" /></span>
+              <h2>Review, approval, then listing.</h2>
+              <p>Every title starts as private and pending. We review the build, verify the rights, test its browser behavior, and agree the commercial terms before adding an indexable Gamez page.</p>
+              <ul>
+                <li>Submitted ZIPs are not public and are not executed on Gamez&apos;s own origin.</li>
+                <li>Only approved games enter the public catalogue and sitemap.</li>
+                <li>External embeds load only after a player chooses to start.</li>
+              </ul>
+            </article>
+          </section>
+
+          <section className="developer-terms-note">
+            <span className="developer-terms-icon"><ShieldCheck size={19} aria-hidden="true" /></span>
+            <div>
+              <strong>Rights checklist, not a contract.</strong>
+              <p>This page is an operational checklist, not legal advice or a binding license. Have a qualified lawyer review the partner agreement, privacy disclosures, age-rating obligations, and any ad or revenue-share terms for the markets you serve.</p>
+            </div>
+          </section>
+
+          <section className="developer-bottom-cta">
+            <div><span className="article-index">READY WHEN YOU ARE</span><h2>Let&apos;s make a good break.</h2></div>
+            <Link className="button button-primary" href="/submit-game">Start a submission <ArrowRight size={16} aria-hidden="true" /></Link>
+          </section>
+        </div>
+        <footer className="site-footer game-footer">
+          <div className="footer-inner">
+            <Link className="brand footer-brand" href="/" aria-label="Gamez home">gamez<span className="brand-period">.</span></Link>
+            <p>Good games for the gaps in your day.</p>
+            <Link className="footer-made footer-developer-link" href="/submit-game">SUBMIT A GAME <span>✳</span></Link>
+          </div>
+        </footer>
+      </main>
+    </>
+  );
+}

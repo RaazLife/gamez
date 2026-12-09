@@ -1,0 +1,287 @@
+"use client";
+
+import { createClient } from "@supabase/supabase-js";
+import { ArrowUpRight, Check, FileArchive, Link2, LoaderCircle, ShieldCheck } from "lucide-react";
+import { useCallback, useState } from "react";
+import { TurnstileWidget } from "@/components/turnstile-widget";
+import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
+
+type SourceType = "hosted" | "uploaded";
+type GameSubmissionFormProps = { enabled: boolean };
+
+type ApiResponse = { error?: string; id?: string; status?: string; path?: string; token?: string; bucket?: string };
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+const bucketName = process.env.NEXT_PUBLIC_GAME_SUBMISSION_BUCKET || "game-submissions";
+const configuredMaxBytes = Number(process.env.NEXT_PUBLIC_MAX_GAME_ZIP_BYTES);
+const maxZipBytes = Number.isSafeInteger(configuredMaxBytes) && configuredMaxBytes > 0
+  ? Math.min(configuredMaxBytes, 50 * 1024 * 1024)
+  : 50 * 1024 * 1024;
+
+function responseError(body: unknown, fallback: string) {
+  if (body && typeof body === "object" && "error" in body && typeof body.error === "string") return body.error;
+  return fallback;
+}
+
+export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
+  const [sourceType, setSourceType] = useState<SourceType>("hosted");
+  const [file, setFile] = useState<File | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [submissionId, setSubmissionId] = useState("");
+  const onTurnstileToken = useCallback((token: string) => setTurnstileToken(token), []);
+
+  if (!enabled || !supabaseUrl || !supabaseAnonKey || !turnstileSiteKey) {
+    return (
+      <div className="submission-closed" role="status">
+        <span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span>
+        <div>
+          <strong>Secure submissions are being set up.</strong>
+          <p>The developer intake form will open after Gamez has its private review queue and upload storage connected. Nothing is collected or uploaded on this page yet.</p>
+        </div>
+      </div>
+    );
+  }
+
+  async function readApiResponse(response: Response, fallback: string): Promise<ApiResponse> {
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(responseError(body, fallback));
+    return body as ApiResponse;
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setErrorMessage("");
+    setSubmissionId("");
+
+    const formData = new FormData(event.currentTarget);
+    const website = String(formData.get("companyWebsite") ?? "");
+    const title = String(formData.get("title") ?? "").trim();
+    const developerName = String(formData.get("developerName") ?? "").trim();
+    const developerEmail = String(formData.get("developerEmail") ?? "").trim();
+    const developerUrl = String(formData.get("developerUrl") ?? "").trim();
+    const genre = String(formData.get("genre") ?? "");
+    const kicker = String(formData.get("kicker") ?? "").trim();
+    const description = String(formData.get("description") ?? "").trim();
+    const controls = String(formData.get("controls") ?? "").trim();
+    const sourceUrl = String(formData.get("sourceUrl") ?? "").trim();
+    const coverUrl = String(formData.get("coverUrl") ?? "").trim();
+    const rightsConfirmed = formData.get("rightsConfirmed") === "on";
+
+    if (!turnstileToken) {
+      setErrorMessage("Complete the verification check before submitting.");
+      return;
+    }
+    if (sourceType === "hosted" && !safeGameLaunchUrl(sourceUrl, window.location.origin)) {
+      setErrorMessage("Enter a public HTTPS game URL on a different origin from Gamez.");
+      return;
+    }
+    if (sourceType === "uploaded" && !file) {
+      setErrorMessage("Choose the HTML5 game ZIP you want us to review.");
+      return;
+    }
+    if (developerUrl && !safeHttpsUrl(developerUrl)) {
+      setErrorMessage("Your developer website must be a public HTTPS URL.");
+      return;
+    }
+    if (coverUrl && !safeHttpsUrl(coverUrl)) {
+      setErrorMessage("Artwork must use a public HTTPS URL.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      let buildObjectPath = "";
+      const token = turnstileToken;
+
+      if (sourceType === "uploaded" && file) {
+        if (!file.name.toLowerCase().endsWith(".zip") || file.size < 1 || file.size > maxZipBytes) {
+          throw new Error(`Choose a ZIP file no larger than ${Math.floor(maxZipBytes / (1024 * 1024))} MB.`);
+        }
+
+        const ticketResponse = await fetch("/api/game-submissions/upload-url", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ fileName: file.name, fileSize: file.size, turnstileToken: token, website }),
+        });
+        const ticket = await readApiResponse(ticketResponse, "A secure upload could not be prepared.");
+        if (!ticket.path || !ticket.token || !ticket.bucket) throw new Error("A secure upload could not be prepared.");
+
+        const storage = createClient(supabaseUrl, supabaseAnonKey, {
+          auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+        });
+        const { error: uploadError } = await storage.storage
+          .from(ticket.bucket || bucketName)
+          .uploadToSignedUrl(ticket.path, ticket.token, file, { contentType: "application/zip", upsert: false });
+        if (uploadError) throw new Error("The ZIP upload did not finish. Please try again.");
+
+        buildObjectPath = ticket.path;
+        setTurnstileToken("");
+        setTurnstileResetNonce((current) => current + 1);
+      }
+
+      const submitResponse = await fetch("/api/game-submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          title,
+          developerName,
+          developerEmail,
+          developerUrl,
+          genre,
+          kicker,
+          description,
+          controls,
+          coverUrl,
+          sourceType,
+          sourceUrl: sourceType === "hosted" ? sourceUrl : "",
+          buildObjectPath,
+          rightsConfirmed,
+          turnstileToken: sourceType === "hosted" ? token : "",
+          website,
+        }),
+      });
+      const result = await readApiResponse(submitResponse, "Your submission could not be saved.");
+      setSubmissionId(result.id ?? "received");
+      setTurnstileToken("");
+      setTurnstileResetNonce((current) => current + 1);
+      setFile(null);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Something went wrong. Please try again.");
+      setTurnstileToken("");
+      setTurnstileResetNonce((current) => current + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="submission-form" onSubmit={handleSubmit}>
+      {submissionId ? (
+        <div className="submission-success" role="status" aria-live="polite">
+          <span className="submission-success-mark"><Check size={18} aria-hidden="true" /></span>
+          <div>
+            <strong>Thanks — your game is in the review queue.</strong>
+            <p>We won&apos;t publish it until the build, rights, and listing details have been reviewed and a separate publishing agreement is in place.</p>
+            {submissionId !== "received" && <small>Reference: {submissionId.slice(0, 8)}</small>}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="submission-form-grid">
+            <label className="form-field">
+              <span>Game title <i>*</i></span>
+              <input name="title" type="text" required maxLength={80} autoComplete="off" placeholder="The name players will see" />
+            </label>
+            <label className="form-field">
+              <span>Developer / studio <i>*</i></span>
+              <input name="developerName" type="text" required maxLength={100} autoComplete="organization" placeholder="Your name or studio" />
+            </label>
+            <label className="form-field">
+              <span>Contact email <i>*</i></span>
+              <input name="developerEmail" type="email" required maxLength={254} autoComplete="email" placeholder="you@example.com" />
+            </label>
+            <label className="form-field">
+              <span>Developer website <small>Optional</small></span>
+              <input name="developerUrl" type="url" maxLength={2048} placeholder="https://yourstudio.com" />
+            </label>
+            <label className="form-field">
+              <span>Genre <i>*</i></span>
+              <select name="genre" required defaultValue="">
+                <option value="" disabled>Choose a genre</option>
+                <option>Arcade</option>
+                <option>Puzzle</option>
+                <option>Racing</option>
+                <option>Casual</option>
+                <option>Action</option>
+                <option>Adventure</option>
+                <option>Sports</option>
+                <option>Other</option>
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Controls <small>Optional</small></span>
+              <input name="controls" type="text" maxLength={120} placeholder="Arrow keys, touch, mouse…" />
+            </label>
+            <label className="form-field form-field-wide">
+              <span>Short tagline <small>Optional</small></span>
+              <input name="kicker" type="text" maxLength={110} placeholder="A one-line reason to play" />
+            </label>
+            <label className="form-field form-field-wide">
+              <span>Game description <i>*</i></span>
+              <textarea name="description" required minLength={20} maxLength={240} rows={4} placeholder="What do players do, and what makes the game fun?" />
+              <small>20–240 characters. Keep it original and useful to players.</small>
+            </label>
+            <label className="form-field form-field-wide">
+              <span>Artwork URL <small>Optional</small></span>
+              <input name="coverUrl" type="url" maxLength={2048} placeholder="https://… (use artwork you have rights to)" />
+            </label>
+          </div>
+
+          <fieldset className="source-choice">
+            <legend>How should we review the game? <i>*</i></legend>
+            <label className={`source-choice-card${sourceType === "hosted" ? " source-choice-active" : ""}`}>
+              <input type="radio" name="sourceType" value="hosted" checked={sourceType === "hosted"} onChange={() => setSourceType("hosted")} />
+              <span className="source-choice-icon"><Link2 size={18} aria-hidden="true" /></span>
+              <span><strong>Hosted HTTPS URL</strong><small>We&apos;ll test the game in an isolated player.</small></span>
+            </label>
+            <label className={`source-choice-card${sourceType === "uploaded" ? " source-choice-active" : ""}`}>
+              <input type="radio" name="sourceType" value="uploaded" checked={sourceType === "uploaded"} onChange={() => setSourceType("uploaded")} />
+              <span className="source-choice-icon"><FileArchive size={18} aria-hidden="true" /></span>
+              <span><strong>HTML5 ZIP build</strong><small>Private for review; not published when uploaded.</small></span>
+            </label>
+          </fieldset>
+
+          {sourceType === "hosted" ? (
+            <label className="form-field form-field-wide source-input-field">
+              <span>Playable game URL <i>*</i></span>
+              <input name="sourceUrl" type="url" required maxLength={2048} placeholder="https://games.yourstudio.com/my-game/" />
+              <small>The URL must allow embedding from Gamez. We&apos;ll also provide an &quot;open on developer site&quot; link.</small>
+            </label>
+          ) : (
+            <label className="form-field form-field-wide source-input-field file-picker-field">
+              <span>HTML5 build ZIP <i>*</i></span>
+              <input
+                name="gameZip"
+                type="file"
+                required
+                accept=".zip,application/zip,application/x-zip-compressed"
+                onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)}
+              />
+              <small>Maximum {Math.floor(maxZipBytes / (1024 * 1024))} MB. Keep <code>index.html</code> at the ZIP root; see the review guide before uploading.</small>
+            </label>
+          )}
+
+          <label className="rights-confirmation">
+            <input name="rightsConfirmed" type="checkbox" required />
+            <span>I have authority to submit this game and its artwork, and can provide proof of the necessary rights. I understand this grants Gamez permission to review the submission only; publication and monetization require a separate written agreement.</span>
+          </label>
+
+          <div className="submission-privacy-note">
+            <ShieldCheck size={16} aria-hidden="true" />
+            <span>ZIPs are uploaded to private review storage. Only approved games can enter the public catalogue.</span>
+          </div>
+          <TurnstileWidget siteKey={turnstileSiteKey} onToken={onTurnstileToken} resetNonce={turnstileResetNonce} />
+
+          <label className="submission-honeypot" aria-hidden="true">
+            Company website
+            <input name="companyWebsite" tabIndex={-1} autoComplete="off" />
+          </label>
+
+          {errorMessage && <p className="submission-error" role="alert">{errorMessage}</p>}
+          <div className="submission-form-actions">
+            <p>Submissions are reviewed manually. Sending the form does not grant a publishing license.</p>
+            <button className="button button-primary submission-submit" type="submit" disabled={busy}>
+              {busy ? <><LoaderCircle size={16} className="submission-spinner" aria-hidden="true" /> Sending…</> : <>Send for review <ArrowUpRight size={16} aria-hidden="true" /></>}
+            </button>
+          </div>
+        </>
+      )}
+    </form>
+  );
+}
