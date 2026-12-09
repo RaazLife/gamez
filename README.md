@@ -29,7 +29,7 @@ Add a `Game` entry to `src/lib/games.ts`, create a matching cover illustration i
 - `VideoGame`, `CollectionPage`/`ItemList`, `WebSite`, `Organization`, and breadcrumb JSON-LD.
 - Generated `sitemap.xml` and a permissive `robots.txt`.
 - Semantic headings, descriptive internal links, accessible controls, responsive local artwork, and no heavy third-party script in the initial page.
-- Set `NEXT_PUBLIC_SITE_URL` to the public canonical origin before a production build. It defaults to `https://gamez-raazlifes-projects.vercel.app` for local previews.
+- Set `NEXT_PUBLIC_SITE_URL` to the public canonical origin before a production build. It defaults to `https://gamez-psi.vercel.app` for local previews.
 
 SEO rankings depend on content quality, links, performance, competition, and ongoing publishing; technical SEO is a foundation, not a ranking guarantee.
 
