@@ -164,9 +164,9 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
             <button className="player-auth-close" type="button" onClick={() => setDialogOpen(false)} disabled={busy} aria-label="Close sign-in dialog">
               <X size={18} aria-hidden="true" />
             </button>
-            <span className="player-auth-kicker">OPTIONAL PLAYER ACCOUNT</span>
+            <span className="player-auth-kicker">GAMEZ ACCOUNT</span>
             <h2 id="player-auth-title">{mode === "signin" ? "Welcome back." : "Make it yours."}</h2>
-            <p>Sign in to sync supported game saves. You can always play as a guest.</p>
+            <p>Sync supported game saves and use verified developer tools. You can always play as a guest.</p>
             <form className="player-auth-form" onSubmit={submitAccount}>
               <label>
                 Email address

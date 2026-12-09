@@ -1,4 +1,5 @@
 import { adminJson, requireAdmin } from "@/lib/admin-auth";
+import { getGameArtworkReviewBucket } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -39,11 +40,80 @@ export async function GET(request: Request) {
       ? [[game.source_submission_id, { slug: game.slug, is_published: game.is_published, license_status: game.license_status }] as const]
       : []),
   );
+
+  const { data: pendingArtwork, error: artworkError } = await reviewer.database
+    .from("published_games")
+    .select("id,slug,title,cover_url,pending_cover_object_path,pending_cover_requested_at,source_submission_id,is_published,license_status")
+    .not("pending_cover_object_path", "is", null)
+    .order("pending_cover_requested_at", { ascending: true })
+    .limit(100);
+  if (artworkError) return adminJson({ error: "Could not load pending artwork requests. Apply the developer artwork migration, then retry." }, 503);
+
+  const { data: adInterestGames, error: adInterestError } = await reviewer.database
+    .from("published_games")
+    .select("id,slug,title,developer_ads_interest_updated_at,source_submission_id")
+    .eq("developer_ads_interest", true)
+    .eq("is_published", true)
+    .eq("license_status", "signed")
+    .order("developer_ads_interest_updated_at", { ascending: false })
+    .limit(100);
+  if (adInterestError) return adminJson({ error: "Could not load developer monetization interest. Apply the developer artwork migration, then retry." }, 503);
+
+  const sourceSubmissionIds = Array.from(new Set([
+    ...(pendingArtwork ?? []).map((game) => game.source_submission_id),
+    ...(adInterestGames ?? []).map((game) => game.source_submission_id),
+  ].filter((id): id is string => typeof id === "string")));
+  const { data: sourceSubmissions, error: sourceSubmissionError } = sourceSubmissionIds.length
+    ? await reviewer.database.from("game_submissions").select("id,developer_name,developer_email").in("id", sourceSubmissionIds)
+    : { data: [], error: null };
+  if (sourceSubmissionError) return adminJson({ error: "Could not load developer contact details for artwork review." }, 503);
+  const contactBySubmission = new Map((sourceSubmissions ?? []).map((submission) => [submission.id, submission]));
+
+  const adInterests = (adInterestGames ?? []).map((game) => {
+    const contact = typeof game.source_submission_id === "string"
+      ? contactBySubmission.get(game.source_submission_id)
+      : undefined;
+    return {
+      id: game.id,
+      slug: game.slug,
+      title: game.title,
+      requestedAt: game.developer_ads_interest_updated_at,
+      developerName: contact?.developer_name ?? null,
+      developerEmail: contact?.developer_email ?? null,
+    };
+  });
+
+  const artworkRequests = await Promise.all((pendingArtwork ?? []).map(async (game) => {
+    let previewUrl: string | null = null;
+    if (typeof game.pending_cover_object_path === "string") {
+      const { data: signedImage } = await reviewer.database.storage
+        .from(getGameArtworkReviewBucket())
+        .createSignedUrl(game.pending_cover_object_path, 10 * 60);
+      previewUrl = signedImage?.signedUrl ?? null;
+    }
+    const contact = typeof game.source_submission_id === "string"
+      ? contactBySubmission.get(game.source_submission_id)
+      : undefined;
+    return {
+      id: game.id,
+      slug: game.slug,
+      title: game.title,
+      currentCoverUrl: game.cover_url,
+      previewUrl,
+      canApprove: game.is_published === true && game.license_status === "signed",
+      requestedAt: game.pending_cover_requested_at,
+      developerName: contact?.developer_name ?? null,
+      developerEmail: contact?.developer_email ?? null,
+    };
+  }));
+
   return adminJson({
     submissions: (data ?? []).map((submission) => ({
       ...submission,
       published_game: publishedBySubmission.get(submission.id) ?? null,
     })),
+    artworkRequests,
+    adInterests,
   });
 }
 

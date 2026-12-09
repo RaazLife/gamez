@@ -6,6 +6,7 @@ This is an operational checklist, not legal advice or a publishing agreement. As
 
 Ask for:
 
+- A verified Gamez account for the developer. New submissions are associated with the signed-in account; a confirmed account may claim older submissions only when its email matches the existing contact email.
 - Developer or studio name, a contact email, developer website, game title, genre, short player-facing description, controls, age guidance, and original artwork or a cleared artwork URL.
 - Either a public HTTPS game URL that permits embedding, or a ZIP build with `index.html` at the archive root.
 - A list of third-party SDKs, analytics, ads, login or payment features, external network calls, and any personal data the game collects.
@@ -34,6 +35,8 @@ Do not copy or rehost games from other portals without explicit permission. A ga
 4. Do not execute an unreviewed build on the Gamez origin. After approval, uploaded ZIPs are extracted to a unique release path in the public `game-builds` bucket on Supabase's separate HTTPS storage origin. The submitted ZIP remains private in `game-submissions`. Supabase serves HTML objects as plain text, so the player fetches only the root `index.html`, creates a `text/html` Blob URL, and opens it in an opaque-origin sandbox; the injected base URL keeps relative assets pointed at that same release directory. Verify the generated preview works on desktop and mobile. Do not grant `allow-top-navigation`, pop-ups, or same-origin privileges to uploaded builds.
 5. Confirm the separate signed agreement, attribution, license state, public launch URL or generated ZIP launch, description, age guidance, and final preview. Reviewer approval alone is not publication. For a public release, use the private admin dashboard's separate **Set up publishing** action on an approved submission; hosted submissions need a public HTTPS URL on a separate origin, while uploaded submissions use the generated static-host URL and need no developer-supplied launch URL. Record an internal agreement reference and signed date, complete the hosting review notes, and confirm both release safeguards. The server requires an approved submission, retains HTTPS/origin and ZIP-safety checks, and records the agreement/hosting audit details before setting `license_status = 'signed'` and `is_published = true`.
 6. Keep a contact and takedown process. If a rights dispute or security issue is reported, disable the published row and remove/disable the build while investigating.
+
+Verified developers may request thumbnail changes for their own published games in `/developers/dashboard`. New JPEG, PNG, and WebP art (up to 5 MiB) is held in the private `game-artwork-review` bucket; reviewers must approve it before the asset is copied to the public `game-artwork` bucket. The current cover stays live until approval. This is a manual content/rights check, not an automated malware or image-safety scan.
 
 The initial schema provides a private submission queue and public table policy for licensed, published games. It does not replace a reviewer or automate malware/archive analysis. Supabase dashboard access should remain limited to trusted reviewers; never expose its service-role key.
 

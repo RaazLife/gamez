@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowUpRight, Check, Clock3, Download, LoaderCircle, LogIn, LogOut, RefreshCw, ShieldCheck, X } from "lucide-react";
+import Image from "next/image";
+import { ArrowUpRight, Check, Clock3, Download, Image as ImageIcon, LoaderCircle, LogIn, LogOut, Megaphone, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 type SubmissionStatus = "pending" | "reviewing" | "approved" | "rejected" | "takedown";
@@ -14,6 +15,25 @@ type PublishDraft = {
   hostingNotes: string;
   agreementConfirmed: boolean;
   hostingConfirmed: boolean;
+};
+type AdInterest = {
+  id: string;
+  slug: string;
+  title: string;
+  requestedAt: string | null;
+  developerName: string | null;
+  developerEmail: string | null;
+};
+type ArtworkRequest = {
+  id: string;
+  slug: string;
+  title: string;
+  currentCoverUrl: string | null;
+  previewUrl: string | null;
+  canApprove: boolean;
+  requestedAt: string | null;
+  developerName: string | null;
+  developerEmail: string | null;
 };
 type Submission = {
   id: string;
@@ -38,7 +58,14 @@ type Submission = {
 };
 
 type PortalView = "checking" | "signed-out" | "forbidden" | "unconfigured" | "error" | "ready";
-type ApiBody = { error?: string; submissions?: Submission[]; submission?: Pick<Submission, "id" | "title" | "status" | "reviewer_notes" | "reviewed_at"> };
+type ApiBody = {
+  error?: string;
+  submissions?: Submission[];
+  artworkRequests?: ArtworkRequest[];
+  adInterests?: AdInterest[];
+  submission?: Pick<Submission, "id" | "title" | "status" | "reviewer_notes" | "reviewed_at">;
+  result?: string;
+};
 
 const filters: Array<{ label: string; value: string }> = [
   { label: "Pending", value: "pending" },
@@ -87,6 +114,8 @@ function createPublishDraft(submission: Submission): PublishDraft {
 export function AdminDashboard() {
   const [view, setView] = useState<PortalView>("checking");
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [artworkRequests, setArtworkRequests] = useState<ArtworkRequest[]>([]);
+  const [adInterests, setAdInterests] = useState<AdInterest[]>([]);
   const [filter, setFilter] = useState("pending");
   const [refreshing, setRefreshing] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
@@ -106,6 +135,8 @@ export function AdminDashboard() {
       const body = await readBody(response);
       if (response.status === 401) {
         setSubmissions([]);
+        setArtworkRequests([]);
+        setAdInterests([]);
         setView("signed-out");
         return;
       }
@@ -127,6 +158,8 @@ export function AdminDashboard() {
 
       const loaded = Array.isArray(body.submissions) ? body.submissions : [];
       setSubmissions(loaded);
+      setArtworkRequests(Array.isArray(body.artworkRequests) ? body.artworkRequests : []);
+      setAdInterests(Array.isArray(body.adInterests) ? body.adInterests : []);
       setReviewNotes((current) => Object.fromEntries(
         loaded.map((submission) => [submission.id, current[submission.id] ?? submission.reviewer_notes ?? ""]),
       ));
@@ -189,6 +222,8 @@ export function AdminDashboard() {
         return;
       }
       setSubmissions([]);
+      setArtworkRequests([]);
+      setAdInterests([]);
       setReviewNotes({});
       setSuccessMessage("");
       setView("signed-out");
@@ -266,6 +301,42 @@ export function AdminDashboard() {
       await loadSubmissions();
     } catch {
       setActionError("Could not reach the publishing service. Please retry.");
+    } finally {
+      setBusySubmissionId("");
+    }
+  }
+
+  async function reviewArtwork(request: ArtworkRequest, decision: "approve" | "reject") {
+    if (busySubmissionId) return;
+    const action = decision === "approve" ? "approve" : "reject";
+    const prompt = decision === "approve"
+      ? `Approve the new thumbnail for “${request.title}”? It will replace the live artwork.`
+      : `Reject the proposed thumbnail for “${request.title}”?`;
+    if (!window.confirm(prompt)) return;
+
+    setBusySubmissionId(`artwork:${request.id}`);
+    setActionError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch("/api/admin/artwork", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: request.id, decision: action }),
+        cache: "no-store",
+      });
+      const body = await readBody(response);
+      if (!response.ok) {
+        setActionError(body.error || "Could not save this artwork review.");
+        if (response.status === 401) setView("signed-out");
+        if (response.status === 403) setView("forbidden");
+        return;
+      }
+      setSuccessMessage(decision === "approve"
+        ? `The thumbnail for “${request.title}” is now approved and public.`
+        : `The thumbnail request for “${request.title}” was rejected.`);
+      await loadSubmissions();
+    } catch {
+      setActionError("Could not reach the artwork review service. Please retry.");
     } finally {
       setBusySubmissionId("");
     }
@@ -371,6 +442,49 @@ export function AdminDashboard() {
         <ShieldCheck size={17} aria-hidden="true" />
         <p>Approval records a review decision only. ZIPs remain private during review; public listing requires a separate signed publishing agreement and a safely hosted build.</p>
       </div>
+
+      {artworkRequests.length > 0 && (
+        <section className="admin-artwork-queue" aria-labelledby="admin-artwork-title">
+          <div className="admin-artwork-heading">
+            <div><span className="article-index">PENDING ARTWORK</span><h3 id="admin-artwork-title">Thumbnail changes awaiting review</h3><p>Proposed images stay private. Live artwork changes only after approval while the listing remains published.</p></div>
+            <span className="admin-artwork-count">{artworkRequests.length} pending</span>
+          </div>
+          <div className="admin-artwork-list">
+            {artworkRequests.map((request) => {
+              const busyId = `artwork:${request.id}`;
+              const isBusy = busySubmissionId === busyId;
+              return (
+                <article className="admin-artwork-card" key={request.id}>
+                  <div className="admin-artwork-title-row"><div><h4>{request.title}</h4><span>/{request.slug} · {request.developerName || "Developer account"}{request.requestedAt ? ` · requested ${formatDate(request.requestedAt)}` : ""}</span>{request.developerEmail && <a href={`mailto:${request.developerEmail}`}>{request.developerEmail}</a>}</div><ImageIcon size={17} aria-hidden="true" /></div>
+                  <div className="admin-artwork-previews">
+                    <div><span>Current</span><Image src={request.currentCoverUrl || "/games/partner-placeholder.svg"} alt={`${request.title} current artwork`} width={180} height={112} unoptimized /></div>
+                    <div><span>Proposed</span>{request.previewUrl ? <Image src={request.previewUrl} alt={`${request.title} proposed artwork`} width={180} height={112} unoptimized /> : <div className="admin-artwork-missing">Private preview unavailable</div>}</div>
+                  </div>
+                  {!request.canApprove && <p className="admin-artwork-ineligible">Cannot approve until the listing is live under a signed license. Rejection remains available.</p>}
+                  <div className="admin-artwork-actions">
+                    <button className="button button-quiet admin-reject-button" type="button" disabled={Boolean(busySubmissionId)} onClick={() => void reviewArtwork(request, "reject")}>{isBusy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} Reject</button>
+                    <button className="button button-primary" type="button" disabled={Boolean(busySubmissionId) || !request.previewUrl || !request.canApprove} onClick={() => void reviewArtwork(request, "approve")}>{isBusy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} Approve thumbnail</button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {adInterests.length > 0 && (
+        <section className="admin-ad-interest" aria-labelledby="admin-ad-interest-title">
+          <div className="admin-ad-interest-heading"><Megaphone size={17} aria-hidden="true" /><div><span className="article-index">NOT AN AD ACTIVATION</span><h3 id="admin-ad-interest-title">Developer monetization interest</h3><p>These developers asked about future Gamez-managed placements. No ad provider or slots are active.</p></div></div>
+          <ul>
+            {adInterests.map((interest) => (
+              <li key={interest.id}>
+                <div><strong>{interest.title}</strong><span>/{interest.slug} · {interest.developerName || "Developer"}</span>{interest.developerEmail && <a href={`mailto:${interest.developerEmail}`}>{interest.developerEmail}</a>}</div>
+                <time>{interest.requestedAt ? formatDate(interest.requestedAt) : "Date unavailable"}</time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="admin-filters" aria-label="Filter submissions by status">
         {filters.map((item) => (

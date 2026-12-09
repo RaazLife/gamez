@@ -20,6 +20,14 @@ export function getGameBuildBucket() {
   return process.env.GAME_BUILD_BUCKET || "game-builds";
 }
 
+export function getGameArtworkBucket() {
+  return "game-artwork";
+}
+
+export function getGameArtworkReviewBucket() {
+  return "game-artwork-review";
+}
+
 export function getMaximumZipBytes() {
   const configured = Number(process.env.MAX_GAME_ZIP_BYTES);
   return Number.isSafeInteger(configured) && configured > 0 ? Math.min(configured, 50 * 1024 * 1024) : 50 * 1024 * 1024;

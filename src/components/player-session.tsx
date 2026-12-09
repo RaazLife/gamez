@@ -274,6 +274,7 @@ export function PlayerAccountPanel() {
     client,
     user,
     gameSlug,
+    gameMode,
     supportsProgress,
     sessionLoaded,
     savedSession,
@@ -312,7 +313,8 @@ export function PlayerAccountPanel() {
         </div>
       </div>
 
-      {!supportsProgress && <div className="player-account-limited"><Cloud size={16} aria-hidden="true" /><span>This uploaded game is isolated for safety and does not expose its game state to Gamez. Guest play is still available; the game may have its own save system. Your account can sync supported games.</span></div>}
+      {gameMode === null && supportsProgress && <div className="player-account-limited"><Cloud size={16} aria-hidden="true" /><span>Partner games save only when their developer implements the Gamez session bridge. Uploaded builds remain in an opaque-origin sandbox; the bridge shares game state only and never gives a game your account credentials.</span></div>}
+      {!supportsProgress && <div className="player-account-limited"><Cloud size={16} aria-hidden="true" /><span>This game does not provide a Gamez progress bridge. Guest play is still available, and the game may have its own save system.</span></div>}
       {user ? (
         <div className="player-account-signed-in">
           <div><span className="player-account-status"><span /> SIGNED IN</span><strong>{user.email ?? "Player account"}</strong></div>
@@ -335,7 +337,11 @@ export function PlayerAccountPanel() {
             <span className="player-saved-icon"><Save size={15} aria-hidden="true" /></span>
             <div>
               <strong>{!sessionLoaded ? "Checking for a saved session…" : savedSession ? "Your session is saved" : "No saved session yet"}</strong>
-              <span>{savedSession ? `Last saved ${updatedLabel} · score ${savedSession.score} · ${saveLocation === "account" ? "account" : "this device"}` : "Your current game will save here as you play."}</span>
+              <span>{savedSession
+                ? `Last saved ${updatedLabel} · score ${savedSession.score} · ${saveLocation === "account" ? "account" : "this device"}`
+                : gameMode === null
+                  ? "This developer game must send checkpoints through the Gamez save bridge before progress appears here."
+                  : "Your current game will save here as you play."}</span>
             </div>
           </div>
           <div className="player-saved-actions">

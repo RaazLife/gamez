@@ -1,40 +1,47 @@
-# Optional player accounts and saved sessions
+# Player accounts, saved progress, and developer accounts
 
-Players can always start games as guests. Guest session checkpoints are stored in the current browser only. Signing in with a Gamez account stores checkpoints in Supabase for that account, so a supported game can be resumed on another device. Account email and password authentication is handled by Supabase Auth; Gamez never receives or stores the password itself.
+Players can always start games as guests. Guest checkpoints stay in the current browser; signing in with a Gamez account syncs supported sessions through Supabase. The same verified Gamez account can open `/developers/dashboard` to manage its own approved titles. Account email/password authentication is handled by Supabase Auth; Gamez never receives or stores the password itself.
 
 ## Supabase setup
 
-1. Apply both `supabase/migrations/20261209032131_create_player_game_sessions.sql` and `supabase/migrations/20261209032226_tighten_player_game_session_privileges.sql` to the Gamez project.
-2. Confirm the app has `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set. These are the public client credentials; never expose `SUPABASE_SERVICE_ROLE_KEY` in browser code.
-3. In Supabase Auth, choose whether new accounts require email confirmation and configure the site's production URL and allowed redirect URLs. If confirmations are enabled, players must confirm their email before they can sign in.
-4. Redeploy the application after changing environment variables. The account panel remains optional and the game remains playable if Auth or cloud saves are not configured.
+1. Apply the migrations in `supabase/migrations/`, including the player-session and developer-artwork migrations.
+2. Confirm the app has `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set. These are public client credentials; never expose `SUPABASE_SERVICE_ROLE_KEY` in browser code.
+3. In Supabase Auth, configure the production site URL and allowed redirect URLs. Keep email confirmation enabled for developer ownership; the current account UI does not yet provide a self-service password-recovery flow, so configure and test recovery links separately before inviting users.
+4. Redeploy after changing environment variables. Players can still play as guests when Auth or cloud saves are not configured.
 
-The `player_game_sessions` table is protected by row-level security. Authenticated players can read, write, and delete only rows whose `user_id` matches `auth.uid()`. Anonymous access is revoked. The app uses the public/anon client and does not use a service-role key for player saves. State is limited to 48 KiB in the client and 64 KiB in the database; it must be a JSON object.
+The `player_game_sessions` table is protected by row-level security: an authenticated player can read, write, and delete only rows whose `user_id` matches `auth.uid()`. Anonymous access is revoked. The app writes through the public/anon client, not a service-role key. State must be a JSON object no larger than 48 KiB in the client; the database has a 64 KiB limit.
 
-## Game support and limitations
+## Developer account and ownership
 
-- Gamez's first-party mini-game modes checkpoint their current state automatically and let the player resume it from the account panel.
-- A developer-hosted/link game can opt into the small `postMessage` protocol below. Gamez verifies both the iframe's `contentWindow` and the exact HTTPS origin configured for that game before accepting save messages. Gamez never sends the player's email, user ID, password, or Supabase token to the frame.
-- Uploaded ZIP builds intentionally run in a more restrictive opaque-origin sandbox. Gamez does **not** send account state to those frames or accept their messages; this avoids weakening the uploaded-game sandbox just to enable saves. Such a game can use its own save behavior if it has one.
-- A hosted game's state is passed back to that game. Keep it small and non-sensitive; do not put personal data, credentials, payment data, or secrets in session state. A player can clear the Gamez save from the account panel.
+- The developer dashboard uses the same Gamez account as player saves. A confirmed email is required for developer APIs and new submissions.
+- New submissions are associated with the authenticated user ID but remain private and pending. Reviewer approval, a signed agreement, and the separate publication action are still required.
+- Older submissions can be linked only after signing into a confirmed account whose email exactly matches the contact email recorded on those submissions. A claim never takes ownership away from another account.
+- A developer can request a new thumbnail only for a published game linked to their account. JPEG, PNG, and WebP files up to 5 MiB are uploaded to a private review bucket. The public thumbnail does not change until an allowlisted reviewer approves it. The current public artwork remains live while a change is pending.
+- Developers can register interest in future Gamez-managed ad placements. This is only an expression of interest—not a live ad slot, ad agreement, or revenue-share approval.
 
-## Hosted-game message protocol, version 1
+## Game state and saved sessions
 
-The iframe receives a `gamez:session:restore` message after it loads and again when the player's saved session is explicitly resumed. It may request the latest state at any time:
+First-party game modes checkpoint their state automatically. Hosted partner games and uploaded ZIP builds can save through the Gamez message bridge below; the developer must implement it. Put game-specific data such as levels, coins, unlocked items, or campaign progress in the JSON `state` object. Optional non-negative score and played-time totals are stored separately. Save at meaningful checkpoints, not every animation frame.
+
+Gamez scopes each save to the published game's slug. A frame cannot select another game's record. Game state is untrusted game data: do not include personal data, credentials, payment data, or secrets. Gamez never sends a player email, user ID, password, or Supabase token to a game frame. A player can resume or clear a save from the account panel.
+
+### Hosted-game message protocol, version 1
+
+For hosted games, the parent accepts messages only from that game's configured frame window and exact HTTPS origin. The iframe receives a `gamez:session:restore` message after it loads and again when a player explicitly resumes a checkpoint. Use the production Gamez origin (and explicitly allow a separate test origin when testing); never use `"*"` as the hosted game's reply target.
 
 ```js
+const allowedGamezOrigin = "https://gamez-psi.vercel.app";
 let gamezOrigin = "";
 
 window.addEventListener("message", (event) => {
-  if (event.source !== window.parent || !event.origin) return;
+  if (event.source !== window.parent || event.origin !== allowedGamezOrigin) return;
   const message = event.data;
   if (!message || message.channel !== "gamez") return;
   if (message.type !== "gamez:session:restore" || message.version !== 1) return;
 
-  // Learn the exact parent origin from its verified session message.
   gamezOrigin = event.origin;
   const savedState = message.state; // null when there is no prior save
-  // Restore only the state fields your game recognizes, then acknowledge it.
+  // Restore only state fields your game recognizes.
   window.parent.postMessage(
     { channel: "gamez", type: "gamez:session:ready" },
     gamezOrigin,
@@ -48,24 +55,54 @@ function requestSavedSession() {
     gamezOrigin,
   );
 }
-```
 
-To save progress, send a JSON-serializable object (48 KiB maximum) and optional non-negative score/time totals. The parent associates the save with the published game's slug; a frame cannot choose another game's record. Use the previously received `gamezOrigin`, not `"*"`, as the target origin.
-
-```js
 function saveGamezSession(state, score, playedSeconds) {
   if (!gamezOrigin) return;
   window.parent.postMessage(
-    {
-      channel: "gamez",
-      type: "gamez:session:save",
-      state,
-      score,
-      playedSeconds,
-    },
+    { channel: "gamez", type: "gamez:session:save", state, score, playedSeconds },
+    gamezOrigin,
+  );
+}
+
+// Example game-specific state:
+saveGamezSession({ level: 4, coins: 125, unlockedItems: ["blue-key"] }, 980, 420);
+```
+
+### Uploaded ZIP bridge
+
+Uploaded builds retain the stricter sandbox: no `allow-same-origin`, top-navigation, or popup privileges are added. That gives the child an opaque origin, serialized as `"null"`; there is no safe exact `targetOrigin` string for a parent-to-child message. Gamez therefore sends restore messages with `"*"` **only to the exact uploaded iframe window**, and includes a random token that is unique to that player frame. The parent accepts a save only when all of these match: the exact iframe `WindowProxy`, `event.origin === "null"`, a prior restore was sent, and the frame repeats its token. The bridge is limited to the current game's progress and is rate-limited.
+
+The child still sees the real Gamez origin on messages it receives from the parent. Check that origin against the production Gamez origin before accepting the restore. Echo the token with each uploaded-game bridge message, but do not store it or send it to another origin.
+
+```js
+const allowedGamezOrigin = "https://gamez-psi.vercel.app";
+let gamezOrigin = "";
+let bridgeToken = "";
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent || event.origin !== allowedGamezOrigin) return;
+  const message = event.data;
+  if (!message || message.channel !== "gamez") return;
+  if (message.type !== "gamez:session:restore" || message.version !== 1) return;
+  if (typeof message.bridgeToken !== "string" || message.bridgeToken.length < 32) return;
+
+  gamezOrigin = event.origin;
+  bridgeToken = message.bridgeToken;
+  const savedState = message.state; // null when there is no prior save
+  // Validate and restore level, currency, inventory, etc. before acknowledging.
+  window.parent.postMessage(
+    { channel: "gamez", type: "gamez:session:ready", bridgeToken },
+    gamezOrigin,
+  );
+});
+
+function saveUploadedGamezSession(state, score, playedSeconds) {
+  if (!gamezOrigin || !bridgeToken) return;
+  window.parent.postMessage(
+    { channel: "gamez", type: "gamez:session:save", bridgeToken, state, score, playedSeconds },
     gamezOrigin,
   );
 }
 ```
 
-Use the `event.origin` from a verified `gamez:session:restore` event as the target origin for later messages, not `"*"`. Save only at meaningful checkpoints (and not every animation frame). Guest saves stay local; signed-in saves sync through Gamez. When no save exists, the restore message's `state` and `updatedAt` fields are `null`. If a save exists, Gamez holds automatic writes until the game acknowledges the restored state with `gamez:session:ready` or the player explicitly chooses to resume or keep the current run; this prevents a fresh game state from overwriting an un-restored checkpoint.
+The iframe does not need same-origin access to the Gamez page. Keep the existing sandbox restrictions; do not add `allow-same-origin` to make the save bridge work. Uploaded builds that do not implement this protocol remain playable but will not save Gamez progress.

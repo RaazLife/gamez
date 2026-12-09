@@ -48,7 +48,7 @@ export function ArcadeGame({ game }: ArcadeGameProps) {
     <PlayerSessionProvider
       gameSlug={game.slug}
       gameMode={game.mode}
-      supportsProgress={game.mode !== null || game.source?.type === "hosted"}
+      supportsProgress={game.mode !== null || Boolean(game.source)}
     >
       <div className={`arcade-window arcade-window-${game.mode ?? "external"}`} ref={frameRef}>
         <div className="arcade-topbar">

@@ -9,6 +9,11 @@ import { usePlayerSession } from "@/components/player-session";
 
 type PartnerGameFrameProps = { game: Game };
 
+function createBridgeToken() {
+  const bytes = window.crypto.getRandomValues(new Uint8Array(24));
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
 export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
   const source = game.source;
   const { savedSession, sessionLoaded, resumeVersion, saveSession, claimCurrentGame } = usePlayerSession();
@@ -22,6 +27,8 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
   const objectUrlsRef = useRef<string[]>([]);
   const savedSessionRef = useRef(savedSession);
   const lastMessageSaveRef = useRef(0);
+  const bridgeTokenRef = useRef<string | null>(null);
+  const restoreSentRef = useRef(false);
 
   useEffect(() => {
     savedSessionRef.current = savedSession;
@@ -44,6 +51,9 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
 
     launchAbortControllerRef.current?.abort();
     launchAbortControllerRef.current = null;
+    bridgeTokenRef.current = source.type === "uploaded" ? createBridgeToken() : null;
+    restoreSentRef.current = false;
+    lastMessageSaveRef.current = 0;
     for (const objectUrl of objectUrlsRef.current) URL.revokeObjectURL(objectUrl);
     objectUrlsRef.current = [];
     setFrameLoaded(false);
@@ -87,42 +97,58 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
   };
 
   const sendSessionToFrame = useCallback(() => {
-    if (source?.type !== "hosted" || !launchUrl) return;
+    if (!source || !sessionLoaded) return;
     const frameWindow = frameRef.current?.contentWindow;
     if (!frameWindow) return;
-    const targetOrigin = new URL(launchUrl).origin;
     const session = savedSessionRef.current;
-    frameWindow.postMessage({
+    const restoreMessage = {
       channel: "gamez",
       type: "gamez:session:restore",
       version: 1,
       gameSlug: game.slug,
       state: session?.state ?? null,
       updatedAt: session?.updatedAt ?? null,
-    }, targetOrigin);
-  }, [game.slug, launchUrl, source?.type]);
+    };
+
+    if (source.type === "hosted" && launchUrl) {
+      restoreSentRef.current = true;
+      frameWindow.postMessage(restoreMessage, new URL(launchUrl).origin);
+      return;
+    }
+
+    const bridgeToken = bridgeTokenRef.current;
+    if (source.type === "uploaded" && bridgeToken) {
+      // An opaque-origin sandbox has no stable targetOrigin. The random per-frame
+      // token plus exact WindowProxy and origin="null" checks scope this bridge.
+      restoreSentRef.current = true;
+      frameWindow.postMessage({ ...restoreMessage, bridgeToken }, "*");
+    }
+  }, [game.slug, launchUrl, sessionLoaded, source]);
 
   useEffect(() => {
-    if (!started || !frameLoaded || !sessionLoaded || source?.type !== "hosted") return;
+    if (!started || !frameLoaded || !sessionLoaded) return;
     sendSessionToFrame();
-  }, [frameLoaded, sendSessionToFrame, sessionLoaded, source?.type, started]);
+  }, [frameLoaded, sendSessionToFrame, sessionLoaded, started]);
 
   useEffect(() => {
-    if (!started || !frameLoaded || !resumeVersion || source?.type !== "hosted") return;
+    if (!started || !frameLoaded || !resumeVersion) return;
     sendSessionToFrame();
-  }, [frameLoaded, resumeVersion, sendSessionToFrame, source?.type, started]);
+  }, [frameLoaded, resumeVersion, sendSessionToFrame, started]);
 
   useEffect(() => {
-    if (!started || !launchUrl || source?.type !== "hosted") return;
-    const expectedOrigin = new URL(launchUrl).origin;
+    if (!started || !source || (source.type === "hosted" && !launchUrl)) return;
+    const sourceType = source.type;
+    const expectedOrigin = sourceType === "hosted" && launchUrl ? new URL(launchUrl).origin : "null";
     const frameWindow = frameRef.current?.contentWindow;
     if (!frameWindow) return;
 
     function onMessage(event: MessageEvent<unknown>) {
-      if (event.origin !== expectedOrigin || event.source !== frameWindow) return;
+      if (event.source !== frameWindow || event.origin !== expectedOrigin || !restoreSentRef.current) return;
       if (!event.data || typeof event.data !== "object" || Array.isArray(event.data)) return;
       const message = event.data as Record<string, unknown>;
       if (message.channel !== "gamez") return;
+      if (sourceType === "uploaded" && (!bridgeTokenRef.current || message.bridgeToken !== bridgeTokenRef.current)) return;
+
       if (message.type === "gamez:session:ready") {
         claimCurrentGame();
       } else if (message.type === "gamez:session:request") {
@@ -140,7 +166,7 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [claimCurrentGame, launchUrl, saveSession, sendSessionToFrame, source?.type, started]);
+  }, [bridgeTokenRef, claimCurrentGame, frameUrl, launchUrl, saveSession, sendSessionToFrame, source, started]);
 
   if (!source || !launchUrl) {
     return (

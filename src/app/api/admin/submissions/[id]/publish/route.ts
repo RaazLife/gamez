@@ -156,7 +156,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { data: submission, error: submissionError } = await reviewer.database
     .from("game_submissions")
-    .select("id,title,developer_name,developer_url,genre,kicker,description,controls,cover_url,source_type,source_url,build_object_path,status")
+    .select("id,title,developer_name,developer_email,developer_user_id,developer_url,genre,kicker,description,controls,cover_url,source_type,source_url,build_object_path,status")
     .eq("id", id)
     .maybeSingle();
 
@@ -241,6 +241,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     .from("published_games")
     .insert({
       source_submission_id: submission.id,
+      developer_user_id: submission.developer_user_id,
       slug,
       title: submission.title,
       genre: submission.genre,
