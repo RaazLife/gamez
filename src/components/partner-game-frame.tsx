@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ExternalLink, Gamepad2, ShieldCheck } from "lucide-react";
 import type { Game } from "@/lib/games";
 import { safeGameLaunchUrl } from "@/lib/game-source";
+import { addUploadedGameBaseHref, readUploadedGameHtml } from "@/lib/uploaded-game-html";
 import { usePlayerSession } from "@/components/player-session";
 
 type PartnerGameFrameProps = { game: Game };
@@ -14,7 +15,11 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
   const [launchUrl, setLaunchUrl] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [frameLoaded, setFrameLoaded] = useState(false);
+  const [frameUrl, setFrameUrl] = useState<string | null>(null);
+  const [launchError, setLaunchError] = useState(false);
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const launchAbortControllerRef = useRef<AbortController | null>(null);
+  const objectUrlsRef = useRef<string[]>([]);
   const savedSessionRef = useRef(savedSession);
   const lastMessageSaveRef = useRef(0);
 
@@ -28,6 +33,58 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Resolve the browser origin after hydration before enabling an external frame.
     setLaunchUrl(safeGameLaunchUrl(source.url, window.location.origin));
   }, [source]);
+
+  useEffect(() => () => {
+    launchAbortControllerRef.current?.abort();
+    for (const objectUrl of objectUrlsRef.current) URL.revokeObjectURL(objectUrl);
+  }, []);
+
+  const startGame = async () => {
+    if (!source || !launchUrl) return;
+
+    launchAbortControllerRef.current?.abort();
+    launchAbortControllerRef.current = null;
+    for (const objectUrl of objectUrlsRef.current) URL.revokeObjectURL(objectUrl);
+    objectUrlsRef.current = [];
+    setFrameLoaded(false);
+    setFrameUrl(null);
+    setLaunchError(false);
+    setStarted(true);
+
+    if (source.type === "hosted") {
+      setFrameUrl(launchUrl);
+      return;
+    }
+
+    const controller = new AbortController();
+    launchAbortControllerRef.current = controller;
+    try {
+      // Supabase Storage deliberately serves uploaded HTML as text/plain. Read
+      // the bytes here and re-wrap them as HTML while keeping the iframe opaque-origin sandbox.
+      const response = await fetch(launchUrl, {
+        cache: "force-cache",
+        credentials: "omit",
+        mode: "cors",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error("The uploaded game could not be downloaded.");
+
+      const html = await readUploadedGameHtml(response);
+      const htmlWithBuildBase = addUploadedGameBaseHref(html, launchUrl);
+      const objectUrl = URL.createObjectURL(new Blob([htmlWithBuildBase], { type: "text/html;charset=utf-8" }));
+      if (controller.signal.aborted) {
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
+
+      objectUrlsRef.current.push(objectUrl);
+      setFrameUrl(objectUrl);
+    } catch {
+      if (!controller.signal.aborted) setLaunchError(true);
+    }
+  };
 
   const sendSessionToFrame = useCallback(() => {
     if (source?.type !== "hosted" || !launchUrl) return;
@@ -97,12 +154,12 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
 
   return (
     <div className="partner-game-shell">
-      {started ? (
+      {started ? frameUrl ? (
         <iframe
           className="partner-game-iframe"
           ref={frameRef}
-          key={launchUrl}
-          src={launchUrl}
+          key={frameUrl}
+          src={frameUrl}
           onLoad={() => { setFrameLoaded(true); sendSessionToFrame(); }}
           title={`${game.title} by ${source.developerName}`}
           loading="eager"
@@ -114,6 +171,16 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
           allowFullScreen
         />
       ) : (
+        <div className="partner-game-loading" role={launchError ? "alert" : "status"}>
+          {launchError ? (
+            <>
+              <strong>This game couldn&apos;t be loaded.</strong>
+              <span>Please check your connection and try again.</span>
+              <button className="partner-game-start" type="button" onClick={() => { void startGame(); }}>Try again</button>
+            </>
+          ) : <span>Loading game…</span>}
+        </div>
+      ) : (
         <div
           className="partner-game-launch"
           style={{ backgroundImage: `linear-gradient(180deg, rgba(16, 27, 22, .12), rgba(16, 27, 22, .78)), url("${game.cover}")` }}
@@ -123,10 +190,10 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
             <span className="partner-game-byline">A GAME BY {source.developerName.toUpperCase()}</span>
             <strong>{game.title}</strong>
             <span>{source.type === "uploaded"
-              ? "Gamez will serve this uploaded build from a separate static host in a sandboxed player."
+              ? "Gamez loads this uploaded build from a separate static host and renders it in an isolated sandbox."
               : "Gamez will load this game from its developer in a sandboxed player."}</span>
           </span>
-          <button className="partner-game-start" type="button" onClick={() => { setFrameLoaded(false); setStarted(true); }}>
+          <button className="partner-game-start" type="button" onClick={() => { void startGame(); }}>
             Play game <ArrowUpRight size={16} aria-hidden="true" />
           </button>
           {source.type === "hosted" && (
