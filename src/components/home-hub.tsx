@@ -1,0 +1,220 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  Clock3,
+  Gamepad2,
+  Heart,
+  Search,
+  Sparkles,
+} from "lucide-react";
+import { games, genres } from "@/lib/games";
+import { GameCard } from "@/components/game-card";
+import { SiteHeader } from "@/components/site-header";
+
+type Category = (typeof genres)[number];
+
+export function HomeHub() {
+  const router = useRouter();
+  const [search, setSearch] = useState("");
+  const [activeGenre, setActiveGenre] = useState<Category>("All games");
+  const [savedGames, setSavedGames] = useState<string[]>([]);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("q");
+    if (fromUrl) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Read the submitted search after client hydration to avoid SSR mismatch.
+      setSearch(fromUrl);
+    }
+
+    try {
+      const saved = window.localStorage.getItem("gamez:saved-games");
+      if (saved) setSavedGames(JSON.parse(saved) as string[]);
+    } catch {
+      // Keep the page useful when storage is unavailable or blocked.
+    }
+  }, []);
+
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (event.key === "/" && !["INPUT", "TEXTAREA"].includes((event.target as HTMLElement)?.tagName)) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (event.key === "Escape" && document.activeElement === searchRef.current) {
+        setSearch("");
+        searchRef.current?.blur();
+      }
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
+
+  const filteredGames = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return games.filter((game) => {
+      const matchesGenre = activeGenre === "All games" || game.genre === activeGenre;
+      const matchesSearch = !query || `${game.title} ${game.genre} ${game.kicker} ${game.description}`.toLowerCase().includes(query);
+      return matchesGenre && matchesSearch;
+    });
+  }, [activeGenre, search]);
+
+  function toggleSaved(slug: string) {
+    setSavedGames((current) => {
+      const updated = current.includes(slug) ? current.filter((item) => item !== slug) : [...current, slug];
+      try {
+        window.localStorage.setItem("gamez:saved-games", JSON.stringify(updated));
+      } catch {
+        // Saving is a nice-to-have, not a blocker for playing.
+      }
+      return updated;
+    });
+  }
+
+  function surpriseMe() {
+    const game = games[Math.floor(Math.random() * games.length)];
+    router.push(`/games/${game.slug}`);
+  }
+
+  return (
+    <>
+      <SiteHeader currentSearch={search} onSearchChange={setSearch} inputRef={searchRef} />
+      <main>
+        <div className="page-shell">
+          <section className="hero-panel" aria-labelledby="hero-title">
+            <div className="hero-copy">
+              <p className="eyebrow"><span className="eyebrow-dot" /> A LITTLE ARCADE FOR THE IN-BETWEEN</p>
+              <h1 id="hero-title">Good games.<br /><span>Great breaks.</span></h1>
+              <p className="hero-description">A handpicked corner of the internet for your next five-minute escape. Find something fun, press play, and get right to it.</p>
+              <div className="hero-actions">
+                <Link className="button button-primary" href="/games/neon-drift">
+                  Play today&apos;s pick <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+                <a className="button button-quiet" href="#explore">Browse the arcade</a>
+              </div>
+              <div className="hero-notes" aria-label="Gamez highlights">
+                <span><Check size={14} aria-hidden="true" /> Free to play</span>
+                <span><Check size={14} aria-hidden="true" /> No downloads</span>
+                <span><Check size={14} aria-hidden="true" /> Mouse, keys or touch</span>
+              </div>
+            </div>
+            <div className="hero-visual">
+              <Image
+                src="/games/neon-drift.svg"
+                alt="A neon-lit road winding toward a sunset in Neon Drift"
+                fill
+                priority
+                sizes="(max-width: 800px) 100vw, 52vw"
+                className="hero-cover"
+              />
+              <div className="hero-visual-shade" aria-hidden="true" />
+              <span className="hero-stamp"><Sparkles size={13} aria-hidden="true" /> THE DAILY PICK</span>
+              <Link className="hero-game-label" href="/games/neon-drift">
+                <span className="hero-game-meta">RACING <span>·</span> 2–5 MIN</span>
+                <strong>Neon Drift</strong>
+                <span className="hero-game-play">Take it for a spin <ArrowUpRight size={15} aria-hidden="true" /></span>
+              </Link>
+              <span className="hero-orbit hero-orbit-one" aria-hidden="true" />
+              <span className="hero-orbit hero-orbit-two" aria-hidden="true" />
+            </div>
+          </section>
+
+          <section className="lobby-section" id="explore" aria-labelledby="lobby-title">
+            <div className="section-heading">
+              <div>
+                <p className="section-kicker">THE LOBBY <span>·</span> {games.length} GAMES, ZERO WAITING</p>
+                <h2 id="lobby-title">Find your kind of fun<span className="heading-period">.</span></h2>
+              </div>
+              <button className="surprise-button" type="button" onClick={surpriseMe}>
+                <Sparkles size={15} aria-hidden="true" /> Surprise me <ArrowUpRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="discover-row" id="categories">
+              <div className="genre-list" role="tablist" aria-label="Filter games by category">
+                {genres.map((genre) => (
+                  <button
+                    key={genre}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeGenre === genre}
+                    className={`genre-chip${activeGenre === genre ? " genre-chip-active" : ""}`}
+                    onClick={() => setActiveGenre(genre)}
+                  >
+                    {genre === "All games" && <Gamepad2 size={15} aria-hidden="true" />}
+                    {genre}
+                  </button>
+                ))}
+              </div>
+              <span className="result-count">{filteredGames.length} {filteredGames.length === 1 ? "game" : "games"}</span>
+            </div>
+
+            {filteredGames.length ? (
+              <div className="game-grid">
+                {filteredGames.map((game, index) => (
+                  <GameCard
+                    key={game.slug}
+                    game={game}
+                    saved={savedGames.includes(game.slug)}
+                    onToggleSaved={toggleSaved}
+                    featured={index === 0 && activeGenre === "All games" && !search}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <span className="empty-state-icon"><Search size={21} aria-hidden="true" /></span>
+                <h3>No games in this corner yet.</h3>
+                <p>Try another search or switch the category. The good stuff is just a tap away.</p>
+                <button type="button" className="button button-dark" onClick={() => { setSearch(""); setActiveGenre("All games"); }}>Show me everything</button>
+              </div>
+            )}
+          </section>
+
+          <section className="saved-note" aria-label="Saved games tip">
+            <div className="saved-note-icon"><Heart size={18} aria-hidden="true" /></div>
+            <div><strong>Found a keeper?</strong><p>Tap the little heart on any game to save it for next time. Your list stays right here on this device.</p></div>
+            <span className="saved-note-count">{savedGames.length ? `${savedGames.length} SAVED` : "YOUR OWN SHORTLIST"}</span>
+          </section>
+
+          <section className="about-section" id="about" aria-labelledby="about-title">
+            <div className="about-heading">
+              <span className="about-index">01 / ABOUT THE ARCADE</span>
+              <h2 id="about-title">Big fun.<br /><em>Small commitment.</em></h2>
+            </div>
+            <div className="about-copy">
+              <p>Sometimes you want a whole adventure. Sometimes you just want to make a sundae tower before your tea gets cold. Gamez is a growing collection of free online games made for the little gaps in your day.</p>
+              <p>Every game here runs right in your browser. Pick an arcade challenge, a gentle puzzle or a quick race; play with a keyboard, mouse or touch screen, and come back whenever you feel like it. No install, no fuss, no account to get in the way.</p>
+              <div className="about-facts">
+                <span><Clock3 size={15} aria-hidden="true" /> Games for a spare minute</span>
+                <span><Gamepad2 size={15} aria-hidden="true" /> Built for the browser</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <footer className="site-footer">
+          <div className="footer-inner">
+            <Link className="brand footer-brand" href="/">
+              <Image src="/brand-mark.svg" alt="" width={30} height={30} />
+              <span>gamez<span className="brand-period">.</span></span>
+            </Link>
+            <p>Good games for the gaps in your day.</p>
+            <span className="footer-made">MADE FOR THE IN-BETWEEN <span>✳</span></span>
+          </div>
+        </footer>
+      </main>
+    </>
+  );
+}
