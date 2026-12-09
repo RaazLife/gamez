@@ -150,7 +150,7 @@ export const games: Game[] = [
 
 export const genres = ["All games", "Arcade", "Puzzle", "Racing", "Casual"] as const;
 
-export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://gamez.vercel.app";
+export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://gamez-raazlifes-projects.vercel.app";
 
 export function getGame(slug: string) {
   return games.find((game) => game.slug === slug);
