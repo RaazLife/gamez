@@ -27,7 +27,24 @@ export async function GET(request: Request) {
 
   const { data, error } = await query;
   if (error) return adminJson({ error: "Could not load the review queue." }, 503);
-  return adminJson({ submissions: data ?? [] });
+
+  const { data: publishedGames, error: publishedGamesError } = await reviewer.database
+    .from("published_games")
+    .select("source_submission_id,slug,is_published,license_status")
+    .not("source_submission_id", "is", null);
+  if (publishedGamesError) return adminJson({ error: "Could not load publication status. Apply the latest publishing migration, then retry." }, 503);
+
+  const publishedBySubmission = new Map(
+    (publishedGames ?? []).flatMap((game) => game.source_submission_id
+      ? [[game.source_submission_id, { slug: game.slug, is_published: game.is_published, license_status: game.license_status }] as const]
+      : []),
+  );
+  return adminJson({
+    submissions: (data ?? []).map((submission) => ({
+      ...submission,
+      published_game: publishedBySubmission.get(submission.id) ?? null,
+    })),
+  });
 }
 
 export async function PATCH(request: Request) {

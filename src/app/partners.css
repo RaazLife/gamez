@@ -250,6 +250,34 @@
 .admin-review-actions > div { display: flex; align-items: center; gap: 8px; }
 .admin-reject-button { color: #955349 !important; }
 .admin-final-status { margin: 12px 0 0; color: #8a9187; font-size: 9px; line-height: 1.5; }
+.admin-publish-panel { margin-top: 15px; padding: 14px; color: #455442; background: #f4f7ef; border: 1px solid #e2ead9; border-radius: 10px; }
+.admin-publish-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-publish-heading > div { display: grid; gap: 5px; }
+.admin-publish-kicker { color: #829274; font-size: 7px; font-weight: 850; letter-spacing: .9px; }
+.admin-publish-heading strong { color: #48583f; font-size: 10px; }
+.admin-publish-toggle { min-height: 33px; padding: 0 10px; flex: 0 0 auto; font-size: 9px; }
+.admin-publish-form { margin-top: 13px; padding-top: 12px; display: grid; gap: 11px; border-top: 1px solid #e2e9da; }
+.admin-publish-warning { padding: 10px; display: flex; align-items: flex-start; gap: 8px; color: #6e623d; background: #fbf5e6; border: 1px solid #efe4c7; border-radius: 8px; font-size: 8px; line-height: 1.55; }
+.admin-publish-warning svg { flex: 0 0 auto; color: #9a8049; }
+.admin-publish-field { min-width: 0; display: grid; gap: 5px; color: #65715e; font-size: 8px; font-weight: 750; }
+.admin-publish-field > small { color: #899183; font-size: 7px; font-weight: 500; line-height: 1.45; }
+.admin-publish-field input, .admin-publish-field textarea { width: 100%; min-width: 0; min-height: 35px; padding: 8px 9px; color: #374238; background: #fffefa; border: 1px solid #dfe5d9; border-radius: 7px; outline: none; font: inherit; font-size: 9px; font-weight: 500; }
+.admin-publish-field input:focus, .admin-publish-field textarea:focus { border-color: #92b163; box-shadow: 0 0 0 3px rgba(130, 166, 79, .12); }
+.admin-publish-field textarea { resize: vertical; line-height: 1.5; }
+.admin-publish-field .admin-slug-input { min-width: 0; min-height: 35px; display: flex; align-items: center; overflow: hidden; color: #819071; background: #fffefa; border: 1px solid #dfe5d9; border-radius: 7px; }
+.admin-slug-input > span { padding: 0 0 0 9px; flex: 0 0 auto; color: #89947e; font-size: 9px; }
+.admin-slug-input input { min-width: 0; min-height: 33px; padding-left: 3px; border: 0; outline: none; box-shadow: none !important; }
+.admin-publish-two-column { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, .56fr); gap: 10px; }
+.admin-publish-confirmation { display: flex; align-items: flex-start; gap: 8px; color: #63705e; font-size: 8px; font-weight: 550; line-height: 1.55; cursor: pointer; }
+.admin-publish-confirmation input { width: 14px; height: 14px; margin: 0; flex: 0 0 auto; accent-color: #648345; }
+.admin-publish-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-publish-actions > span { max-width: 280px; color: #899184; font-size: 7px; line-height: 1.5; }
+.admin-publish-actions .button { min-height: 36px; padding: 0 11px; flex: 0 0 auto; font-size: 9px; }
+.admin-publish-actions .button:disabled { opacity: .5; cursor: not-allowed; }
+.admin-published-state { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.admin-published-state > span { display: inline-flex; align-items: center; gap: 6px; color: #527043; font-size: 8px; font-weight: 850; letter-spacing: .35px; }
+.admin-published-state > a { display: inline-flex; align-items: center; gap: 5px; color: #5f7747; font-size: 8px; font-weight: 750; }
+.admin-published-state > a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .admin-state-card { min-height: 68px; padding: 16px; display: flex; align-items: center; gap: 11px; color: #56674d; font-size: 10px; }
 .admin-state-card p { margin: 4px 0 0; color: #788176; font-size: 9px; line-height: 1.6; }
 .admin-state-card small { display: block; margin-top: 7px; color: #777f73; font-size: 8px; line-height: 1.55; }
@@ -277,5 +305,11 @@
   .admin-review-actions { align-items: stretch; flex-direction: column; }
   .admin-review-actions > div { width: 100%; }
   .admin-review-actions .button { flex: 1; justify-content: center; }
+  .admin-publish-heading { align-items: flex-start; flex-direction: column; }
+  .admin-publish-toggle { width: 100%; justify-content: center; }
+  .admin-publish-two-column { grid-template-columns: 1fr; }
+  .admin-publish-actions { align-items: stretch; flex-direction: column; }
+  .admin-publish-actions > span { max-width: none; }
+  .admin-publish-actions .button { width: 100%; justify-content: center; }
   .admin-footer { align-items: flex-start; flex-direction: column; }
 }

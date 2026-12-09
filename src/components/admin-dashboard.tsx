@@ -1,10 +1,20 @@
 "use client";
 
-import { Check, Clock3, Download, LoaderCircle, LogIn, LogOut, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { ArrowUpRight, Check, Clock3, Download, LoaderCircle, LogIn, LogOut, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 type SubmissionStatus = "pending" | "reviewing" | "approved" | "rejected" | "takedown";
 type ReviewableStatus = "reviewing" | "approved" | "rejected";
+type Publication = { slug: string; is_published: boolean; license_status: string };
+type PublishDraft = {
+  slug: string;
+  launchUrl: string;
+  agreementReference: string;
+  agreementSignedAt: string;
+  hostingNotes: string;
+  agreementConfirmed: boolean;
+  hostingConfirmed: boolean;
+};
 type Submission = {
   id: string;
   title: string;
@@ -24,6 +34,7 @@ type Submission = {
   reviewer_notes: string | null;
   reviewed_at: string | null;
   created_at: string;
+  published_game: Publication | null;
 };
 
 type PortalView = "checking" | "signed-out" | "forbidden" | "unconfigured" | "error" | "ready";
@@ -55,6 +66,24 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
+function slugFromTitle(title: string) {
+  const slug = title.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/g, "");
+  return slug || "partner-game";
+}
+
+function createPublishDraft(submission: Submission): PublishDraft {
+  return {
+    slug: slugFromTitle(submission.title),
+    launchUrl: submission.source_type === "hosted" ? submission.source_url ?? "" : "",
+    agreementReference: "",
+    agreementSignedAt: "",
+    hostingNotes: "",
+    agreementConfirmed: false,
+    hostingConfirmed: false,
+  };
+}
+
 export function AdminDashboard() {
   const [view, setView] = useState<PortalView>("checking");
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -65,6 +94,8 @@ export function AdminDashboard() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
+  const [publishFormSubmissionId, setPublishFormSubmissionId] = useState("");
+  const [publishDrafts, setPublishDrafts] = useState<Record<string, PublishDraft>>({});
   const [loginError, setLoginError] = useState("");
   const [actionError, setActionError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -203,6 +234,38 @@ export function AdminDashboard() {
       await loadSubmissions();
     } catch {
       setActionError("Could not reach the review service. Please retry.");
+    } finally {
+      setBusySubmissionId("");
+    }
+  }
+
+  async function publishSubmission(submission: Submission, draft: PublishDraft) {
+    if (busySubmissionId || submission.status !== "approved" || submission.published_game?.is_published) return;
+    if (!window.confirm(`Publish “${submission.title}” publicly now? It will be listed on Gamez immediately.`)) return;
+
+    setBusySubmissionId(submission.id);
+    setActionError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch(`/api/admin/submissions/${encodeURIComponent(submission.id)}/publish`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(draft),
+        cache: "no-store",
+      });
+      const body = await readBody(response);
+      if (!response.ok) {
+        setActionError(body.error || "Could not publish this game.");
+        if (response.status === 401) setView("signed-out");
+        if (response.status === 403) setView("forbidden");
+        return;
+      }
+
+      setPublishFormSubmissionId("");
+      setSuccessMessage(`“${submission.title}” is now publicly listed at /games/${draft.slug}.`);
+      await loadSubmissions();
+    } catch {
+      setActionError("Could not reach the publishing service. Please retry.");
     } finally {
       setBusySubmissionId("");
     }
@@ -402,6 +465,92 @@ export function AdminDashboard() {
                   </div>
                 ) : (
                   <p className="admin-final-status">This submission has a final review status. Status and notes are read-only here.</p>
+                )}
+
+                {submission.status === "approved" && (
+                  <section className="admin-publish-panel" aria-label={`Publishing controls for ${submission.title}`}>
+                    {submission.published_game?.is_published && submission.published_game.license_status === "signed" ? (
+                      <div className="admin-published-state">
+                        <span><Check size={15} aria-hidden="true" /> PUBLICLY PUBLISHED · SIGNED</span>
+                        <a href={`/games/${submission.published_game.slug}`} target="_blank" rel="noopener noreferrer">
+                          Open /games/{submission.published_game.slug} <ArrowUpRight size={13} aria-hidden="true" />
+                        </a>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="admin-publish-heading">
+                          <div><span className="admin-publish-kicker">SEPARATE RELEASE STEP</span><strong>Approval does not publish this game.</strong></div>
+                          <button
+                            className="button button-primary admin-publish-toggle"
+                            type="button"
+                            onClick={() => {
+                              setActionError("");
+                              setPublishDrafts((current) => current[submission.id] ? current : { ...current, [submission.id]: createPublishDraft(submission) });
+                              setPublishFormSubmissionId((current) => current === submission.id ? "" : submission.id);
+                            }}
+                            disabled={Boolean(busySubmissionId)}
+                            aria-expanded={publishFormSubmissionId === submission.id}
+                          >
+                            {publishFormSubmissionId === submission.id ? <X size={14} aria-hidden="true" /> : <ArrowUpRight size={14} aria-hidden="true" />}
+                            {publishFormSubmissionId === submission.id ? "Close" : "Set up publishing"}
+                          </button>
+                        </div>
+                        {publishFormSubmissionId === submission.id && (() => {
+                          const draft = publishDrafts[submission.id] ?? createPublishDraft(submission);
+                          const updateDraft = (changes: Partial<PublishDraft>) => setPublishDrafts((current) => ({
+                            ...current,
+                            [submission.id]: { ...(current[submission.id] ?? createPublishDraft(submission)), ...changes },
+                          }));
+                          const canSubmit = draft.agreementConfirmed && draft.hostingConfirmed && !busySubmissionId;
+                          return (
+                            <form className="admin-publish-form" onSubmit={(event) => { event.preventDefault(); void publishSubmission(submission, draft); }}>
+                              <div className="admin-publish-warning"><ShieldCheck size={16} aria-hidden="true" /><span>Publishing is immediate. The ZIP stays private; an uploaded build must first be reviewed and deployed to a separate, safe HTTPS host.</span></div>
+                              <label className="admin-publish-field">
+                                Public game URL slug
+                                <div className="admin-slug-input"><span>/games/</span><input value={draft.slug} onChange={(event) => updateDraft({ slug: event.currentTarget.value.toLowerCase() })} required minLength={1} maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" autoComplete="off" /></div>
+                                <small>Lowercase letters, numbers, and single hyphens. This creates the public listing URL.</small>
+                              </label>
+                              <label className="admin-publish-field">
+                                Independently hosted game URL
+                                <input type="url" value={draft.launchUrl} onChange={(event) => updateDraft({ launchUrl: event.currentTarget.value })} required maxLength={2048} placeholder="https://your-approved-host.example/game/" />
+                                <small>Must use HTTPS and a separate host; Gamez rejects its own origin and unsafe URLs.</small>
+                              </label>
+                              <div className="admin-publish-two-column">
+                                <label className="admin-publish-field">
+                                  Internal signed-agreement record ID
+                                  <input value={draft.agreementReference} onChange={(event) => updateDraft({ agreementReference: event.currentTarget.value })} required minLength={3} maxLength={120} placeholder="e.g. contract record number" />
+                                  <small>Use a private record ID or filename, not a public document link.</small>
+                                </label>
+                                <label className="admin-publish-field">
+                                  Agreement signed on
+                                  <input type="date" value={draft.agreementSignedAt} onChange={(event) => updateDraft({ agreementSignedAt: event.currentTarget.value })} required max={new Date().toISOString().slice(0, 10)} />
+                                </label>
+                              </div>
+                              <label className="admin-publish-field">
+                                Hosting and safety review notes <small>Required · max 1,000 characters</small>
+                                <textarea value={draft.hostingNotes} onChange={(event) => updateDraft({ hostingNotes: event.currentTarget.value })} required minLength={20} maxLength={1000} rows={3} placeholder="Record the host, how the build was reviewed, and the checks completed before release…" />
+                              </label>
+                              <label className="admin-publish-confirmation">
+                                <input type="checkbox" checked={draft.agreementConfirmed} onChange={(event) => updateDraft({ agreementConfirmed: event.currentTarget.checked })} required />
+                                <span>I verified a separate written agreement is signed by the rights holder and covers this game, its assets, hosting, and Gamez&apos;s public listing.</span>
+                              </label>
+                              <label className="admin-publish-confirmation">
+                                <input type="checkbox" checked={draft.hostingConfirmed} onChange={(event) => updateDraft({ hostingConfirmed: event.currentTarget.checked })} required />
+                                <span>I verified the game is safely hosted over HTTPS on an approved origin separate from Gamez, and reviewed its final sandboxed player build.</span>
+                              </label>
+                              <div className="admin-publish-actions">
+                                <span>Review, agreement, and hosting checks are recorded with this release.</span>
+                                <button className="button button-primary" type="submit" disabled={!canSubmit}>
+                                  {isBusy ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />}
+                                  {isBusy ? "Publishing…" : "Publish game"}
+                                </button>
+                              </div>
+                            </form>
+                          );
+                        })()}
+                      </>
+                    )}
+                  </section>
                 )}
               </article>
             );
