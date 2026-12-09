@@ -39,7 +39,7 @@ The form supports a hosted HTTPS game URL or a ZIP build (50 MiB maximum by defa
 
 Do not serve unreviewed game files from the Gamez application origin. Inspect ZIP contents before extraction, reject path traversal, symlinks, oversized archives, and unexpected executables, and publish approved files only to an isolated HTTPS static origin. Set correct MIME types and test each title on desktop and mobile. Some games that depend on persistent storage, module CORS, or same-origin APIs may need changes to run in the stricter sandbox. A frame can also be blocked by its host; the player provides an external-site fallback.
 
-The code for the intake form, API routes, catalogue reader, and schema is present, but no Gamez Supabase project is connected yet. The API refuses submissions until explicitly enabled and configured. See [`docs/partner-onboarding.md`](docs/partner-onboarding.md) for a review and licensing checklist.
+The dedicated Gamez Supabase project is provisioned in `ap-south-1`, its schema migration is applied, and its environment variables are configured in Vercel. Public intake is still deliberately disabled until Cloudflare Turnstile keys are configured and the submission flags are enabled. See [`docs/partner-onboarding.md`](docs/partner-onboarding.md) for the review and licensing checklist.
 
 ## Monetization
 

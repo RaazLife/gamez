@@ -52,7 +52,7 @@ export async function POST(request: Request) {
   const buildObjectPath = cleanText(body.buildObjectPath, 160);
   const rightsConfirmed = body.rightsConfirmed === true;
 
-  if (!title || !developerName || !description || !allowedGenres.has(genre)) {
+  if (!title || !developerName || description.length < 20 || !allowedGenres.has(genre)) {
     return jsonError("Please complete the required game details.", 400);
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(developerEmail)) {
