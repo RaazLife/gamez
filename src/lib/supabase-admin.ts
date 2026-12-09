@@ -16,6 +16,10 @@ export function getSubmissionBucket() {
   return process.env.GAME_SUBMISSION_BUCKET || "game-submissions";
 }
 
+export function getGameBuildBucket() {
+  return process.env.GAME_BUILD_BUCKET || "game-builds";
+}
+
 export function getMaximumZipBytes() {
   const configured = Number(process.env.MAX_GAME_ZIP_BYTES);
   return Number.isSafeInteger(configured) && configured > 0 ? Math.min(configured, 50 * 1024 * 1024) : 50 * 1024 * 1024;

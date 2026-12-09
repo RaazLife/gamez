@@ -261,6 +261,8 @@
 .admin-publish-warning svg { flex: 0 0 auto; color: #9a8049; }
 .admin-publish-field { min-width: 0; display: grid; gap: 5px; color: #65715e; font-size: 8px; font-weight: 750; }
 .admin-publish-field > small { color: #899183; font-size: 7px; font-weight: 500; line-height: 1.45; }
+.admin-generated-host > div { min-height: 35px; padding: 8px 9px; display: flex; align-items: center; gap: 7px; color: #4e6544; background: #edf4e8; border: 1px solid #dce8d4; border-radius: 7px; font-size: 9px; font-weight: 750; }
+.admin-generated-host > div svg { flex: 0 0 auto; color: #728d54; }
 .admin-publish-field input, .admin-publish-field textarea { width: 100%; min-width: 0; min-height: 35px; padding: 8px 9px; color: #374238; background: #fffefa; border: 1px solid #dfe5d9; border-radius: 7px; outline: none; font: inherit; font-size: 9px; font-weight: 500; }
 .admin-publish-field input:focus, .admin-publish-field textarea:focus { border-color: #92b163; box-shadow: 0 0 0 3px rgba(130, 166, 79, .12); }
 .admin-publish-field textarea { resize: vertical; line-height: 1.5; }

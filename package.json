@@ -9,6 +9,7 @@
     "dev": "next dev --hostname 0.0.0.0",
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
+    "test:archive": "node --test scripts/game-build-archive.test.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },

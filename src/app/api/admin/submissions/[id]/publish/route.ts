@@ -1,14 +1,21 @@
+import { randomUUID } from "node:crypto";
 import { revalidateTag } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminJson, requireAdmin } from "@/lib/admin-auth";
+import { extractGameBuild, GameBuildArchiveError } from "@/lib/game-build-archive";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
+import { getGameBuildBucket, getMaximumZipBytes, getSubmissionBucket } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const incomingZipPattern = /^incoming\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.zip$/i;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://gamez-psi.vercel.app";
+const uploadConcurrency = 4;
 
 function isGamezOrigin(origin: string, knownOrigins: string[]) {
   try {
@@ -26,6 +33,72 @@ function validSignedDate(value: unknown) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value && value <= new Date().toISOString().slice(0, 10);
+}
+
+type AdminDatabase = SupabaseClient;
+
+async function isPublicGameBuildBucket(database: AdminDatabase, bucket: string) {
+  if (bucket === getSubmissionBucket()) return false;
+  try {
+    const { data, error } = await database.storage.getBucket(bucket);
+    return !error && data.public;
+  } catch {
+    return false;
+  }
+}
+
+async function removeBuildObjects(database: AdminDatabase, bucket: string, paths: string[]) {
+  if (paths.length === 0) return;
+  try {
+    const { error } = await database.storage.from(bucket).remove(paths);
+    if (error) console.error("Could not clean up an unpublished static game build.", error.message);
+  } catch {
+    console.error("Could not clean up an unpublished static game build after a storage request failed.");
+  }
+}
+
+async function uploadStaticBuild(database: AdminDatabase, bucket: string, releasePrefix: string, files: ReturnType<typeof extractGameBuild>) {
+  const objectPaths = new Array<string>(files.length);
+  let nextIndex = 0;
+  let uploadFailed = false;
+
+  async function worker() {
+    while (!uploadFailed) {
+      const index = nextIndex++;
+      if (index >= files.length) return;
+      const file = files[index];
+      const objectPath = `${releasePrefix}/${file.path}`;
+      objectPaths[index] = objectPath;
+      try {
+        const { error } = await database.storage.from(bucket).upload(objectPath, file.data, {
+          cacheControl: "31536000",
+          contentType: file.contentType,
+          upsert: false,
+        });
+        if (error) {
+          uploadFailed = true;
+          return;
+        }
+      } catch {
+        uploadFailed = true;
+        return;
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(uploadConcurrency, files.length) }, () => worker()));
+  if (uploadFailed) {
+    await removeBuildObjects(database, bucket, objectPaths.filter(Boolean));
+    throw new Error("The validated game files could not be deployed to static hosting.");
+  }
+
+  try {
+    const launchUrl = database.storage.from(bucket).getPublicUrl(`${releasePrefix}/index.html`).data.publicUrl;
+    return { bucket, objectPaths, launchUrl };
+  } catch {
+    await removeBuildObjects(database, bucket, objectPaths.filter(Boolean));
+    throw new Error("The validated build URL could not be created.");
+  }
 }
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -81,14 +154,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return adminJson({ error: "The Gamez site URL is not configured safely." }, 503);
   }
 
-  const launchUrl = safeGameLaunchUrl(launchInput, siteOrigin);
-  if (!launchUrl || isGamezOrigin(launchUrl, [siteOrigin, requestOrigin])) {
-    return adminJson({ error: "Use a valid public HTTPS game URL on a separate host, not the Gamez site origin." }, 400);
-  }
-
   const { data: submission, error: submissionError } = await reviewer.database
     .from("game_submissions")
-    .select("id,title,developer_name,developer_url,genre,kicker,description,controls,cover_url,source_type,status")
+    .select("id,title,developer_name,developer_url,genre,kicker,description,controls,cover_url,source_type,source_url,build_object_path,status")
     .eq("id", id)
     .maybeSingle();
 
@@ -104,10 +172,71 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     .eq("source_submission_id", id)
     .maybeSingle();
   if (existingError) return adminJson({ error: "Could not verify whether this submission has already been published." }, 503);
-  if (existing) return adminJson({ error: "This submission already has a publication record. Refresh the queue before continuing." }, 409);
+  if (existing) return adminJson({ error: "This submission already has a publication record. Refresh the queue and check the existing listing." }, 409);
+
+  const { data: slugOwner, error: slugError } = await reviewer.database
+    .from("published_games")
+    .select("slug")
+    .eq("slug", slug)
+    .maybeSingle();
+  if (slugError) return adminJson({ error: "Could not verify whether that public URL slug is available." }, 503);
+  if (slugOwner) return adminJson({ error: "A game with that URL slug already exists. Choose another slug." }, 409);
 
   const developerUrl = submission.developer_url ? safeHttpsUrl(submission.developer_url) : null;
   const coverUrl = submission.cover_url ? safeHttpsUrl(submission.cover_url) : null;
+  let launchUrl: string;
+  let uploadedBuild: { bucket: string; objectPaths: string[] } | null = null;
+
+  if (submission.source_type === "hosted") {
+    launchUrl = safeGameLaunchUrl(launchInput, siteOrigin) ?? "";
+    if (!launchUrl || isGamezOrigin(launchUrl, [siteOrigin, requestOrigin])) {
+      return adminJson({ error: "Use a valid public HTTPS game URL on a separate host, not the Gamez site origin." }, 400);
+    }
+  } else {
+    if (submission.source_type !== "uploaded") {
+      return adminJson({ error: "This submission has an unsupported game source." }, 409);
+    }
+    // For uploaded builds, the ZIP is authoritative; any stale launchUrl value is intentionally ignored.
+    const buildBucket = getGameBuildBucket();
+    if (!(await isPublicGameBuildBucket(reviewer.database, buildBucket))) {
+      return adminJson({ error: "The separate public static game host is not configured safely." }, 503);
+    }
+    if (!submission.build_object_path || !incomingZipPattern.test(submission.build_object_path)) {
+      return adminJson({ error: "The approved submission does not have a valid private ZIP build." }, 409);
+    }
+
+    const { data: zipBlob, error: downloadError } = await reviewer.database
+      .storage
+      .from(getSubmissionBucket())
+      .download(submission.build_object_path);
+    if (downloadError || !zipBlob) return adminJson({ error: "The private ZIP could not be retrieved for safe deployment." }, 503);
+    if (zipBlob.size < 1 || zipBlob.size > getMaximumZipBytes()) {
+      return adminJson({ error: "The uploaded ZIP is empty or exceeds the configured upload limit." }, 400);
+    }
+
+    let files: ReturnType<typeof extractGameBuild>;
+    try {
+      files = extractGameBuild(new Uint8Array(await zipBlob.arrayBuffer()));
+    } catch (error) {
+      if (error instanceof GameBuildArchiveError) return adminJson({ error: error.message }, 400);
+      return adminJson({ error: "The ZIP could not be validated. Download it and replace it with a clean HTML5 archive." }, 400);
+    }
+
+    const releasePrefix = `releases/${randomUUID()}`;
+    try {
+      const deployed = await uploadStaticBuild(reviewer.database, buildBucket, releasePrefix, files);
+      const safeLaunchUrl = safeGameLaunchUrl(deployed.launchUrl, siteOrigin);
+      if (!safeLaunchUrl || isGamezOrigin(safeLaunchUrl, [siteOrigin, requestOrigin])) {
+        await removeBuildObjects(reviewer.database, deployed.bucket, deployed.objectPaths);
+        return adminJson({ error: "The configured static game host is not a safe HTTPS origin separate from Gamez." }, 503);
+      }
+      launchUrl = safeLaunchUrl;
+      uploadedBuild = { bucket: deployed.bucket, objectPaths: deployed.objectPaths };
+    } catch {
+      return adminJson({ error: "The validated ZIP could not be deployed. No public listing was created; retry after checking static game hosting." }, 503);
+    }
+  }
+
   const { data: publishedGame, error: publishError } = await reviewer.database
     .from("published_games")
     .insert({
@@ -136,6 +265,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     .single();
 
   if (publishError) {
+    if (uploadedBuild) await removeBuildObjects(reviewer.database, uploadedBuild.bucket, uploadedBuild.objectPaths);
     if (publishError.code === "23505") {
       return adminJson({ error: "A game with that URL slug already exists, or this submission was already published. Refresh the queue and check the existing listing." }, 409);
     }
