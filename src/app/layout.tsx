@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { PlayerAuthProvider } from "@/components/player-auth";
 import { siteUrl } from "@/lib/games";
 import "./globals.css";
 import "./partners.css";
@@ -53,7 +54,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body><PlayerAuthProvider>{children}</PlayerAuthProvider></body>
     </html>
   );
 }

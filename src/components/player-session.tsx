@@ -1,10 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
-import type { User } from "@supabase/supabase-js";
+import type { ReactNode } from "react";
 import { Cloud, LogOut, Play, Save, Trash2, UserRound } from "lucide-react";
-import { getPlayerSupabaseClient } from "@/lib/supabase-browser";
+import { usePlayerAuth } from "@/components/player-auth";
+import type { PlayerAuthContextValue } from "@/components/player-auth";
 import {
   deletePlayerGameSession,
   loadPlayerGameSession,
@@ -17,8 +17,8 @@ import type { GameMode } from "@/lib/games";
 type StatusMessage = { tone: "error" | "info" | "success"; text: string };
 
 type PlayerSessionValue = {
-  client: ReturnType<typeof getPlayerSupabaseClient>;
-  user: User | null;
+  client: PlayerAuthContextValue["client"];
+  user: PlayerAuthContextValue["user"];
   authReady: boolean;
   gameSlug: string;
   gameMode: GameMode | null;
@@ -81,9 +81,7 @@ function readGuestSession(gameSlug: string): PlayerGameSession | null {
 }
 
 export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, children }: PlayerSessionProviderProps) {
-  const client = useMemo(() => getPlayerSupabaseClient(), []);
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(!client);
+  const { client, user, authReady } = usePlayerAuth();
   const [storedSession, setStoredSession] = useState<PlayerGameSession | null>(null);
   const [storedLocation, setStoredLocation] = useState<"device" | "account" | null>(null);
   const [loadedIdentity, setLoadedIdentity] = useState("");
@@ -101,31 +99,6 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
   const canResume = Boolean(
     supportsProgress && savedSession && (gameMode === null || savedSession.state.gamezMode === gameMode),
   );
-
-  useEffect(() => {
-    if (!client) return;
-    let active = true;
-    let authEventReceived = false;
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
-      authEventReceived = true;
-      if (!active) return;
-      setUser(session?.user ?? null);
-      setAuthReady(true);
-    });
-
-    void client.auth.getSession().then(({ data }) => {
-      if (!active || authEventReceived) return;
-      setUser(data.session?.user ?? null);
-      setAuthReady(true);
-    }).catch(() => {
-      if (active && !authEventReceived) setAuthReady(true);
-    });
-
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, [client]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -300,7 +273,6 @@ export function PlayerAccountPanel() {
   const {
     client,
     user,
-    authReady,
     gameSlug,
     supportsProgress,
     sessionLoaded,
@@ -315,57 +287,14 @@ export function PlayerAccountPanel() {
     requestResume,
     claimCurrentGame,
   } = usePlayerSession();
-  const [formMode, setFormMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [formBusy, setFormBusy] = useState(false);
+  const { openAuthDialog, signOut } = usePlayerAuth();
 
-  async function submitAccount(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!client) return;
-    const normalizedEmail = email.trim().toLowerCase();
-    if (formMode === "signup" && password.length < 8) {
-      setStatusMessage({ tone: "error", text: "Choose a password with at least 8 characters." });
-      return;
-    }
-    if (password.length < 1 || password.length > 256) {
-      setStatusMessage({ tone: "error", text: "Enter a valid password." });
-      return;
-    }
-
-    setFormBusy(true);
+  async function handleSignOut() {
     setStatusMessage(null);
-    try {
-      if (formMode === "signup") {
-        const { data, error } = await client.auth.signUp({ email: normalizedEmail, password });
-        if (error) throw error;
-        setPassword("");
-        setStatusMessage(data.session
-          ? { tone: "success", text: "Your account is ready. You are signed in." }
-          : { tone: "info", text: "Check your inbox for a confirmation link. If you already have an account, sign in instead." });
-      } else {
-        const { error } = await client.auth.signInWithPassword({ email: normalizedEmail, password });
-        if (error) throw error;
-        setPassword("");
-        setStatusMessage({ tone: "success", text: "You are signed in. Your saved session is loading." });
-      }
-    } catch {
-      setStatusMessage({ tone: "error", text: formMode === "signin" ? "Could not sign in with those details." : "Could not create an account. Check the email and try again." });
-    } finally {
-      setFormBusy(false);
-    }
-  }
-
-  async function signOut() {
-    if (!client) return;
-    setStatusMessage(null);
-    try {
-      const { error } = await client.auth.signOut();
-      if (error) setStatusMessage({ tone: "error", text: "Could not sign out. Please try again." });
-      else setStatusMessage({ tone: "info", text: "Signed out. Guest progress stays on this device." });
-    } catch {
-      setStatusMessage({ tone: "error", text: "Could not sign out. Please try again." });
-    }
+    const succeeded = await signOut();
+    setStatusMessage(succeeded
+      ? { tone: "info", text: "Signed out. Guest progress stays on this device." }
+      : { tone: "error", text: "Could not sign out. Please try again." });
   }
 
   const updatedLabel = savedSession
@@ -387,21 +316,17 @@ export function PlayerAccountPanel() {
       {user ? (
         <div className="player-account-signed-in">
           <div><span className="player-account-status"><span /> SIGNED IN</span><strong>{user.email ?? "Player account"}</strong></div>
-          <button className="player-account-secondary" type="button" onClick={() => void signOut()}><LogOut size={14} aria-hidden="true" /> Sign out</button>
+          <button className="player-account-secondary" type="button" onClick={() => void handleSignOut()}><LogOut size={14} aria-hidden="true" /> Sign out</button>
         </div>
       ) : !client ? (
         <div className="player-account-limited"><Cloud size={16} aria-hidden="true" /><span>Cloud accounts are not configured yet. You can still play as a guest; local saves stay in this browser.</span></div>
       ) : (
-        <form className="player-account-form" onSubmit={submitAccount}>
-          <label>Email address<input type="email" name="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-          <label>Password<input type="password" name="password" autoComplete={formMode === "signin" ? "current-password" : "new-password"} required minLength={formMode === "signup" ? 8 : 1} maxLength={256} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-          <div className="player-account-actions">
-            <button className="player-account-primary" type="submit" disabled={formBusy || !authReady}>{formBusy ? "Please wait…" : formMode === "signin" ? "Sign in" : "Create account"}</button>
-            <button className="player-account-link" type="button" onClick={() => { setFormMode((mode) => mode === "signin" ? "signup" : "signin"); setStatusMessage(null); }}>
-              {formMode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
-            </button>
-          </div>
-        </form>
+        <div className="player-account-signin">
+          <span>Sign in or create an account to sync supported saves across devices.</span>
+          <button className="player-account-primary" type="button" onClick={() => openAuthDialog("signin")}>
+            <UserRound size={14} aria-hidden="true" /> Sign in or sign up
+          </button>
+        </div>
       )}
 
       {supportsProgress && (

@@ -81,7 +81,7 @@ export async function getPublishedGames(): Promise<Game[]> {
 
     const response = await fetch(url, {
       headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}` },
-      next: { revalidate: revalidateSeconds },
+      next: { revalidate: revalidateSeconds, tags: ["published-games"] },
     });
     if (!response.ok) return [];
 
