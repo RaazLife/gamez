@@ -122,14 +122,18 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
           <span className="partner-game-launch-copy">
             <span className="partner-game-byline">A GAME BY {source.developerName.toUpperCase()}</span>
             <strong>{game.title}</strong>
-            <span>Gamez will load this game from its developer in a sandboxed player.</span>
+            <span>{source.type === "uploaded"
+              ? "Gamez will serve this uploaded build from a separate static host in a sandboxed player."
+              : "Gamez will load this game from its developer in a sandboxed player."}</span>
           </span>
           <button className="partner-game-start" type="button" onClick={() => { setFrameLoaded(false); setStarted(true); }}>
             Play game <ArrowUpRight size={16} aria-hidden="true" />
           </button>
-          <a className="partner-game-external" href={launchUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${game.title} on the developer's site`}>
-            <ExternalLink size={14} aria-hidden="true" /> Open on developer site
-          </a>
+          {source.type === "hosted" && (
+            <a className="partner-game-external" href={launchUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${game.title} on the developer's site`}>
+              <ExternalLink size={14} aria-hidden="true" /> Open on developer site
+            </a>
+          )}
         </div>
       )}
     </div>

@@ -369,7 +369,7 @@ export function AdminDashboard() {
 
       <div className="admin-review-notice">
         <ShieldCheck size={17} aria-hidden="true" />
-        <p>Approval records a review decision only. Keep ZIPs private; public listing requires a separate signed publishing agreement and a safely hosted build.</p>
+        <p>Approval records a review decision only. ZIPs remain private during review; public listing requires a separate signed publishing agreement and a safely hosted build.</p>
       </div>
 
       <div className="admin-filters" aria-label="Filter submissions by status">
@@ -504,17 +504,30 @@ export function AdminDashboard() {
                           const canSubmit = draft.agreementConfirmed && draft.hostingConfirmed && !busySubmissionId;
                           return (
                             <form className="admin-publish-form" onSubmit={(event) => { event.preventDefault(); void publishSubmission(submission, draft); }}>
-                              <div className="admin-publish-warning"><ShieldCheck size={16} aria-hidden="true" /><span>Publishing is immediate. The ZIP stays private; an uploaded build must first be reviewed and deployed to a separate, safe HTTPS host.</span></div>
+                              <div className="admin-publish-warning">
+                                <ShieldCheck size={16} aria-hidden="true" />
+                                <span>{submission.source_type === "uploaded"
+                                  ? "The uploaded ZIP stays private. On publish, Gamez validates it and deploys its static files to the separate HTTPS game host; no external launch URL is needed."
+                                  : "Publishing is immediate. The hosted game will load from its independently hosted HTTPS URL in a sandboxed player."}</span>
+                              </div>
                               <label className="admin-publish-field">
                                 Public game URL slug
                                 <div className="admin-slug-input"><span>/games/</span><input value={draft.slug} onChange={(event) => updateDraft({ slug: event.currentTarget.value.toLowerCase() })} required minLength={1} maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" autoComplete="off" /></div>
                                 <small>Lowercase letters, numbers, and single hyphens. This creates the public listing URL.</small>
                               </label>
-                              <label className="admin-publish-field">
-                                Independently hosted game URL
-                                <input type="url" value={draft.launchUrl} onChange={(event) => updateDraft({ launchUrl: event.currentTarget.value })} required maxLength={2048} placeholder="https://your-approved-host.example/game/" />
-                                <small>Must use HTTPS and a separate host; Gamez rejects its own origin and unsafe URLs.</small>
-                              </label>
+                              {submission.source_type === "uploaded" ? (
+                                <div className="admin-publish-field admin-generated-host">
+                                  Uploaded game hosting
+                                  <div><ShieldCheck size={14} aria-hidden="true" /> Static ZIP deployment · separate HTTPS origin</div>
+                                  <small>Gamez will use the uploaded archive&apos;s root <code>index.html</code> and safely serve the extracted build. The public player remains sandboxed; the original ZIP stays private.</small>
+                                </div>
+                              ) : (
+                                <label className="admin-publish-field">
+                                  Independently hosted game URL
+                                  <input type="url" value={draft.launchUrl} onChange={(event) => updateDraft({ launchUrl: event.currentTarget.value })} required maxLength={2048} placeholder="https://your-approved-host.example/game/" />
+                                  <small>Must use HTTPS and a separate host; Gamez rejects its own origin and unsafe URLs.</small>
+                                </label>
+                              )}
                               <div className="admin-publish-two-column">
                                 <label className="admin-publish-field">
                                   Internal signed-agreement record ID
@@ -536,7 +549,9 @@ export function AdminDashboard() {
                               </label>
                               <label className="admin-publish-confirmation">
                                 <input type="checkbox" checked={draft.hostingConfirmed} onChange={(event) => updateDraft({ hostingConfirmed: event.currentTarget.checked })} required />
-                                <span>I verified the game is safely hosted over HTTPS on an approved origin separate from Gamez, and reviewed its final sandboxed player build.</span>
+                                <span>{submission.source_type === "uploaded"
+                                  ? "I inspected the uploaded ZIP, verified this release will use the separate HTTPS static game host, and confirmed the sandboxed player restrictions."
+                                  : "I verified the game is safely hosted over HTTPS on an approved origin separate from Gamez, and reviewed its final sandboxed player build."}</span>
                               </label>
                               <div className="admin-publish-actions">
                                 <span>Review, agreement, and hosting checks are recorded with this release.</span>

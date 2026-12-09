@@ -40,8 +40,14 @@ export async function generateMetadata({ params }: GamePageProps): Promise<Metad
   };
 }
 
-function getHowToPlay(mode: GameMode | null, title: string) {
-  if (mode === null) return ["Press Play game to load the developer's HTML5 game.", "Use the controls shown inside the game. Controls can vary between partner titles.", "This game runs in a sandboxed frame. If the developer blocks embedding, use the link below the player."];
+function getHowToPlay(mode: GameMode | null, title: string, sourceType?: "hosted" | "uploaded") {
+  if (mode === null) return [
+    "Press Play game to launch the HTML5 game.",
+    "Use the controls shown inside the game. Controls can vary between partner titles.",
+    sourceType === "uploaded"
+      ? "This uploaded build runs from a separate static host inside the sandboxed player."
+      : "This hosted game runs in a sandboxed frame. If the developer blocks embedding, use the link below the player.",
+  ];
   if (mode === "lane") return ["Press Start driving to begin a run.", "Move left or right to change lanes and steer clear of traffic.", "Keep going to build your distance. If you clip a car, start a fresh run and try again."];
   if (mode === "stack") return [`Start ${title} to set the scoop in motion.`, "Tap the moving layer or press Space when it lines up with the stack.", "Keep your layers balanced and see how tall you can make your sundae."];
   if (mode === "memory") return ["Press Start matching to shuffle the cards.", "Flip any two cards. If the pictures match, they stay face-up.", "Find all six pairs. There is no timer, so take your time and remember what you have seen."];
@@ -55,7 +61,7 @@ export default async function GamePage({ params }: GamePageProps) {
   if (!game) notFound();
 
   const related = getRelatedGames(game.slug, 3, catalogue);
-  const steps = getHowToPlay(game.mode, game.title);
+  const steps = getHowToPlay(game.mode, game.title, game.source?.type);
   const gameStructuredData = {
     "@context": "https://schema.org",
     "@type": "VideoGame",

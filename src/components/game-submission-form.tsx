@@ -233,7 +233,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
             <label className={`source-choice-card${sourceType === "uploaded" ? " source-choice-active" : ""}`}>
               <input type="radio" name="sourceType" value="uploaded" checked={sourceType === "uploaded"} onChange={() => setSourceType("uploaded")} />
               <span className="source-choice-icon"><FileArchive size={18} aria-hidden="true" /></span>
-              <span><strong>HTML5 ZIP build</strong><small>Private for review; not published when uploaded.</small></span>
+              <span><strong>HTML5 ZIP build</strong><small>Private during review; approved builds can be safely hosted from the ZIP itself.</small></span>
             </label>
           </fieldset>
 
