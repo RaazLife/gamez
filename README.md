@@ -1,6 +1,6 @@
 # Gamez
 
-A responsive browser-game arcade built with the Next.js App Router. The first release includes eight original game listings and four playable, self-contained mini-game modes. The partner-game pipeline is prepared for hosted HTML5 games and ZIP builds; external submissions stay disabled until a dedicated backend is connected and configured.
+A responsive browser-game arcade built with the Next.js App Router. The first release includes eight original game listings and four playable, self-contained mini-game modes. The partner-game pipeline supports hosted HTML5 games and ZIP builds; public submissions stay disabled until the backend and anti-bot verification are configured.
 
 ## Run locally
 
@@ -27,9 +27,9 @@ Add a `Game` entry to `src/lib/games.ts`, create a matching cover illustration i
 
 Partner entries use the same `Game` catalogue shape, with `mode: null` and a `source` of `hosted` or `uploaded`. Published partner records are read from the `published_games` table when Supabase is configured; the site falls back to its built-in catalogue if it is not.
 
-The review workflow is deliberately closed by default. To open it after a dedicated Gamez backend is available:
+The review workflow is deliberately closed by default. Production has the Gamez schema and buckets in place, but public intake remains closed until Turnstile is configured and verified. For a fresh environment, prepare the backend and follow these steps before opening submissions:
 
-1. Apply `supabase/migrations/20261209000100_create_partner_game_catalog.sql` to that project.
+1. Apply `supabase/migrations/20261209010639_create_partner_game_catalog.sql` to that project.
 2. Add the variables from `.env.example` to the local environment and Vercel. Keep `SUPABASE_SERVICE_ROLE_KEY` and `TURNSTILE_SECRET_KEY` server-only; never use a service-role key in browser code or commit it.
 3. Configure a Cloudflare Turnstile site/secret key for the production domain and any preview domains you intend to use.
 4. Set both `NEXT_PUBLIC_GAME_SUBMISSIONS_ENABLED` and `GAME_SUBMISSIONS_ENABLED` to `true` only after the bucket, migration, keys, and verification challenge have been tested.

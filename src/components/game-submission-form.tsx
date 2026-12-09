@@ -40,8 +40,8 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       <div className="submission-closed" role="status">
         <span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span>
         <div>
-          <strong>Secure submissions are being set up.</strong>
-          <p>The developer intake form will open after Gamez has its private review queue and upload storage connected. Nothing is collected or uploaded on this page yet.</p>
+          <strong>Secure submissions will open soon.</strong>
+          <p>The private review queue and upload storage are ready. We&apos;re finishing the anti-spam verification setup before opening intake; nothing is collected or uploaded yet.</p>
         </div>
       </div>
     );
