@@ -264,7 +264,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
 
           <div className="submission-privacy-note">
             <ShieldCheck size={16} aria-hidden="true" />
-            <span>ZIPs are uploaded to private review storage. Only approved games can enter the public catalogue.</span>
+            <span>ZIPs stay private for review. Approval alone does not publish a game; a signed agreement and safe hosting are required first.</span>
           </div>
           <TurnstileWidget siteKey={turnstileSiteKey} onToken={onTurnstileToken} resetNonce={turnstileResetNonce} />
 

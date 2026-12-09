@@ -1,4 +1,4 @@
-import { games, type Game } from "@/lib/games";
+import type { Game } from "@/lib/games";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 
 const revalidateSeconds = 300;
@@ -70,30 +70,28 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://gamez-psi.vercel.ap
 export async function getPublishedGames(): Promise<Game[]> {
   const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
   const publicKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!projectUrl || !publicKey) return games;
+  if (!projectUrl || !publicKey) return [];
 
   try {
     const url = new URL(`${projectUrl}/rest/v1/published_games`);
     url.searchParams.set("select", partnerGameColumns);
     url.searchParams.set("is_published", "eq.true");
+    url.searchParams.set("license_status", "eq.signed");
     url.searchParams.set("order", "created_at.desc");
 
     const response = await fetch(url, {
       headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}` },
       next: { revalidate: revalidateSeconds },
     });
-    if (!response.ok) return games;
+    if (!response.ok) return [];
 
     const rows: unknown = await response.json();
-    if (!Array.isArray(rows)) return games;
+    if (!Array.isArray(rows)) return [];
 
-    const staticSlugs = new Set(games.map((game) => game.slug));
-    const partnerGames = rows
+    return rows
       .map(parsePartnerGame)
-      .filter((game): game is Game => game !== null && !staticSlugs.has(game.slug));
-
-    return [...games, ...partnerGames];
+      .filter((game): game is Game => game !== null);
   } catch {
-    return games;
+    return [];
   }
 }
