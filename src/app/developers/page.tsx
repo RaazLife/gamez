@@ -55,11 +55,11 @@ export default function DevelopersPage() {
             </article>
             <article className="developer-guide-card">
               <span className="developer-card-index">03 <Check size={18} aria-hidden="true" /></span>
-              <h2>Review, approval, then listing.</h2>
-              <p>Every title starts as private and pending. We review the build, verify the rights, test its browser behavior, and agree the commercial terms before adding an indexable Gamez page.</p>
+              <h2>Review, agreement, then listing.</h2>
+              <p>Every title starts as private and pending. Review approval is separate from publication: we verify rights, sign the publishing agreement, and confirm safe hosting before adding an indexable Gamez page.</p>
               <ul>
-                <li>Submitted ZIPs are not public and are not executed on Gamez&apos;s own origin.</li>
-                <li>Only approved games enter the public catalogue and sitemap.</li>
+                <li>Submitted ZIPs stay private and are not executed on Gamez&apos;s own origin.</li>
+                <li>Only approved, signed, safely hosted games enter the public catalogue and sitemap.</li>
                 <li>External embeds load only after a player chooses to start.</li>
               </ul>
             </article>

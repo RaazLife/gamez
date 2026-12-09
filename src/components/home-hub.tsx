@@ -22,6 +22,7 @@ type HomeHubProps = { catalogue: Game[] };
 
 export function HomeHub({ catalogue }: HomeHubProps) {
   const router = useRouter();
+  const featuredGame = catalogue[0] ?? null;
   const [search, setSearch] = useState("");
   const [activeGenre, setActiveGenre] = useState("All games");
   const [savedGames, setSavedGames] = useState<string[]>([]);
@@ -92,42 +93,68 @@ export function HomeHub({ catalogue }: HomeHubProps) {
 
   return (
     <>
-      <SiteHeader currentSearch={search} onSearchChange={setSearch} inputRef={searchRef} />
+      <SiteHeader
+        currentSearch={search}
+        onSearchChange={setSearch}
+        inputRef={searchRef}
+        playHref={featuredGame ? `/games/${featuredGame.slug}` : "/#explore"}
+        playLabel={featuredGame ? "Play now" : "Browse games"}
+      />
       <main>
         <div className="page-shell">
           <section className="hero-panel" aria-labelledby="hero-title">
             <div className="hero-copy">
-              <p className="eyebrow"><span className="eyebrow-dot" /> A LITTLE ARCADE FOR THE IN-BETWEEN</p>
-              <h1 id="hero-title">Good games.<br /><span>Great breaks.</span></h1>
-              <p className="hero-description">A handpicked corner of the internet for your next five-minute escape. Find something fun, press play, and get right to it.</p>
+              <p className="eyebrow"><span className="eyebrow-dot" /> {featuredGame ? "A LITTLE ARCADE FOR THE IN-BETWEEN" : "A PARTNER ARCADE, BUILT WITH CARE"}</p>
+              <h1 id="hero-title">
+                {featuredGame ? <>Good games.<br /><span>Great breaks.</span></> : <>The next good game<br /><span>is on its way.</span></>}
+              </h1>
+              <p className="hero-description">
+                {featuredGame
+                  ? "A handpicked corner of the internet for your next five-minute escape. Find something fun, press play, and get right to it."
+                  : "The lobby only lists reviewed games with signed publishing rights and safe hosting. New partner games will appear here once their release checks are complete."}
+              </p>
               <div className="hero-actions">
-                <Link className="button button-primary" href="/games/neon-drift">
-                  Play today&apos;s pick <ArrowRight size={17} aria-hidden="true" />
-                </Link>
+                {featuredGame ? (
+                  <Link className="button button-primary" href={`/games/${featuredGame.slug}`}>
+                    Play {featuredGame.title} <ArrowRight size={17} aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <a className="button button-primary" href="#explore">View the published catalogue <ArrowRight size={17} aria-hidden="true" /></a>
+                )}
                 <a className="button button-quiet" href="#explore">Browse the arcade</a>
               </div>
               <div className="hero-notes" aria-label="Gamez highlights">
-                <span><Check size={14} aria-hidden="true" /> Free to play</span>
-                <span><Check size={14} aria-hidden="true" /> No downloads</span>
-                <span><Check size={14} aria-hidden="true" /> Mouse, keys or touch</span>
+                <span><Check size={14} aria-hidden="true" /> Reviewed releases</span>
+                <span><Check size={14} aria-hidden="true" /> Signed rights</span>
+                <span><Check size={14} aria-hidden="true" /> Safe external hosting</span>
               </div>
             </div>
-            <div className="hero-visual">
-              <Image
-                src="/games/neon-drift.svg"
-                alt="A neon-lit road winding toward a sunset in Neon Drift"
-                fill
-                priority
-                sizes="(max-width: 800px) 100vw, 52vw"
-                className="hero-cover"
-              />
+            <div className={`hero-visual${featuredGame ? "" : " hero-visual-empty"}`}>
+              {featuredGame ? (
+                <div
+                  className="hero-cover"
+                  role="img"
+                  aria-label={`${featuredGame.title} game artwork`}
+                  style={{ backgroundImage: `url("${featuredGame.cover}")` }}
+                />
+              ) : (
+                <div className="hero-empty-art">
+                  <Gamepad2 size={42} aria-hidden="true" />
+                  <strong>Partner games coming soon</strong>
+                  <span>Only approved, safely published games appear here.</span>
+                </div>
+              )}
               <div className="hero-visual-shade" aria-hidden="true" />
-              <span className="hero-stamp"><Sparkles size={13} aria-hidden="true" /> THE DAILY PICK</span>
-              <Link className="hero-game-label" href="/games/neon-drift">
-                <span className="hero-game-meta">RACING <span>·</span> 2–5 MIN</span>
-                <strong>Neon Drift</strong>
-                <span className="hero-game-play">Take it for a spin <ArrowUpRight size={15} aria-hidden="true" /></span>
-              </Link>
+              {featuredGame && (
+                <>
+                  <span className="hero-stamp"><Sparkles size={13} aria-hidden="true" /> PUBLISHED PARTNER PICK</span>
+                  <Link className="hero-game-label" href={`/games/${featuredGame.slug}`}>
+                    <span className="hero-game-meta">{featuredGame.genre.toUpperCase()} <span>·</span> {featuredGame.playTime.toUpperCase()}</span>
+                    <strong>{featuredGame.title}</strong>
+                    <span className="hero-game-play">Play this game <ArrowUpRight size={15} aria-hidden="true" /></span>
+                  </Link>
+                </>
+              )}
               <span className="hero-orbit hero-orbit-one" aria-hidden="true" />
               <span className="hero-orbit hero-orbit-two" aria-hidden="true" />
             </div>
@@ -136,10 +163,10 @@ export function HomeHub({ catalogue }: HomeHubProps) {
           <section className="lobby-section" id="explore" aria-labelledby="lobby-title">
             <div className="section-heading">
               <div>
-                <p className="section-kicker">THE LOBBY <span>·</span> {catalogue.length} GAMES, ZERO WAITING</p>
+                <p className="section-kicker">THE LOBBY <span>·</span> {catalogue.length ? `${catalogue.length} PUBLISHED ${catalogue.length === 1 ? "GAME" : "GAMES"}` : "NO PUBLISHED GAMES YET"}</p>
                 <h2 id="lobby-title">Find your kind of fun<span className="heading-period">.</span></h2>
               </div>
-              <button className="surprise-button" type="button" onClick={surpriseMe}>
+              <button className="surprise-button" type="button" onClick={surpriseMe} disabled={!catalogue.length}>
                 <Sparkles size={15} aria-hidden="true" /> Surprise me <ArrowUpRight size={14} aria-hidden="true" />
               </button>
             </div>
@@ -178,18 +205,28 @@ export function HomeHub({ catalogue }: HomeHubProps) {
             ) : (
               <div className="empty-state">
                 <span className="empty-state-icon"><Search size={21} aria-hidden="true" /></span>
-                <h3>No games in this corner yet.</h3>
-                <p>Try another search or switch the category. The good stuff is just a tap away.</p>
-                <button type="button" className="button button-dark" onClick={() => { setSearch(""); setActiveGenre("All games"); }}>Show me everything</button>
+                <h3>{catalogue.length ? "No games match this search." : "No games are published yet."}</h3>
+                <p>
+                  {catalogue.length
+                    ? "Try another search or switch the category."
+                    : "Approval alone does not publish a game. Listings appear after the rights agreement is signed and the build is safely hosted."}
+                </p>
+                {catalogue.length ? (
+                  <button type="button" className="button button-dark" onClick={() => { setSearch(""); setActiveGenre("All games"); }}>Clear filters</button>
+                ) : (
+                  <Link className="button button-dark" href="/developers">For game developers <ArrowRight size={15} aria-hidden="true" /></Link>
+                )}
               </div>
             )}
           </section>
 
-          <section className="saved-note" aria-label="Saved games tip">
-            <div className="saved-note-icon"><Heart size={18} aria-hidden="true" /></div>
-            <div><strong>Found a keeper?</strong><p>Tap the little heart on any game to save it for next time. Your list stays right here on this device.</p></div>
-            <span className="saved-note-count">{savedGames.length ? `${savedGames.length} SAVED` : "YOUR OWN SHORTLIST"}</span>
-          </section>
+          {catalogue.length > 0 && (
+            <section className="saved-note" aria-label="Saved games tip">
+              <div className="saved-note-icon"><Heart size={18} aria-hidden="true" /></div>
+              <div><strong>Found a keeper?</strong><p>Tap the little heart on any game to save it for next time. Your list stays right here on this device.</p></div>
+              <span className="saved-note-count">{savedGames.length ? `${savedGames.length} SAVED` : "YOUR OWN SHORTLIST"}</span>
+            </section>
+          )}
 
           <section className="about-section" id="about" aria-labelledby="about-title">
             <div className="about-heading">
@@ -197,8 +234,8 @@ export function HomeHub({ catalogue }: HomeHubProps) {
               <h2 id="about-title">Big fun.<br /><em>Small commitment.</em></h2>
             </div>
             <div className="about-copy">
-              <p>Sometimes you want a whole adventure. Sometimes you just want to make a sundae tower before your tea gets cold. Gamez is a growing collection of free online games made for the little gaps in your day.</p>
-              <p>Every game here runs right in your browser. Pick an arcade challenge, a gentle puzzle or a quick race; play with a keyboard, mouse or touch screen, and come back whenever you feel like it. No install, no fuss, no account to get in the way.</p>
+              <p>Sometimes you want a whole adventure. Sometimes you just want a quick puzzle before your tea gets cold. Gamez is a growing collection of free online games made for the little gaps in your day.</p>
+              <p>Every published game runs right in your browser. Pick an arcade challenge, a gentle puzzle or a quick race; play with a keyboard, mouse or touch screen, and come back whenever you feel like it. No install, and no account is required to play.</p>
               <div className="about-facts">
                 <span><Clock3 size={15} aria-hidden="true" /> Games for a spare minute</span>
                 <span><Gamepad2 size={15} aria-hidden="true" /> Built for the browser</span>

@@ -7,16 +7,12 @@ import { ArcadeGame } from "@/components/arcade-game";
 import { GameCard } from "@/components/game-card";
 import { SiteHeader } from "@/components/site-header";
 import { getPublishedGames } from "@/lib/catalog";
-import { games, getGame, getRelatedGames, type GameMode, siteUrl } from "@/lib/games";
+import { getGame, getRelatedGames, type GameMode, siteUrl } from "@/lib/games";
 
 type GamePageProps = { params: Promise<{ slug: string }> };
 
 export const dynamicParams = true;
 export const revalidate = 300;
-
-export function generateStaticParams() {
-  return games.map((game) => ({ slug: game.slug }));
-}
 
 export async function generateMetadata({ params }: GamePageProps): Promise<Metadata> {
   const { slug } = await params;
@@ -90,7 +86,7 @@ export default async function GamePage({ params }: GamePageProps) {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(gameStructuredData).replace(/</g, "\\u003c") }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbData).replace(/</g, "\\u003c") }} />
-      <SiteHeader />
+      <SiteHeader playHref={`/games/${game.slug}`} playLabel="Play this game" />
       <main className="game-page">
         <div className="page-shell">
           <nav className="breadcrumb" aria-label="Breadcrumb">
@@ -148,7 +144,7 @@ export default async function GamePage({ params }: GamePageProps) {
 
               <section className="sidebar-note">
                 <span className="sidebar-note-mark">g<span>.</span></span>
-                <p><strong>No sign-up.</strong> No install. Just a game and the time you have.</p>
+                <p><strong>No account required to play.</strong> No install. Just a game and the time you have.</p>
               </section>
             </aside>
           </div>
@@ -169,20 +165,22 @@ export default async function GamePage({ params }: GamePageProps) {
               </details>
               <details>
                 <summary>Do I need to install anything?<span>+</span></summary>
-                <p>No. Open this page in a modern browser and press play. Your best score is saved only in this browser on this device.</p>
+                <p>No. Guest play is always available. Supported games save a session on this device, and signing in can sync supported progress between devices. Some uploaded games keep saves inside the game itself.</p>
               </details>
             </div>
           </section>
 
-          <section className="related-section" aria-labelledby="related-title">
-            <div className="section-heading related-heading">
-              <div><p className="section-kicker">KEEP THE BREAK GOING</p><h2 id="related-title">A few more from the lobby<span className="heading-period">.</span></h2></div>
-              <Link className="text-link" href="/#explore">All games <ArrowRight size={15} aria-hidden="true" /></Link>
-            </div>
-            <div className="game-grid related-grid">
-              {related.map((relatedGame) => <GameCard key={relatedGame.slug} game={relatedGame} />)}
-            </div>
-          </section>
+          {related.length > 0 && (
+            <section className="related-section" aria-labelledby="related-title">
+              <div className="section-heading related-heading">
+                <div><p className="section-kicker">KEEP THE BREAK GOING</p><h2 id="related-title">A few more from the lobby<span className="heading-period">.</span></h2></div>
+                <Link className="text-link" href="/#explore">All games <ArrowRight size={15} aria-hidden="true" /></Link>
+              </div>
+              <div className="game-grid related-grid">
+                {related.map((relatedGame) => <GameCard key={relatedGame.slug} game={relatedGame} />)}
+              </div>
+            </section>
+          )}
         </div>
 
         <footer className="site-footer game-footer">

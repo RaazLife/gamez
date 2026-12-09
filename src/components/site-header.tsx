@@ -11,9 +11,11 @@ type SiteHeaderProps = {
   currentSearch?: string;
   onSearchChange?: (value: string) => void;
   inputRef?: RefObject<HTMLInputElement | null>;
+  playHref?: string;
+  playLabel?: string;
 };
 
-export function SiteHeader({ currentSearch, onSearchChange, inputRef }: SiteHeaderProps) {
+export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, playLabel }: SiteHeaderProps) {
   const router = useRouter();
   const [localSearch, setLocalSearch] = useState("");
   const value = currentSearch ?? localSearch;
@@ -66,8 +68,8 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef }: SiteHead
               <kbd className="search-shortcut" aria-hidden="true">⌘ K</kbd>
             )}
           </form>
-          <Link className="header-cta" href="/games/neon-drift">
-            <span>Play now</span><ArrowUpRight size={16} aria-hidden="true" />
+          <Link className="header-cta" href={playHref ?? "/#explore"}>
+            <span>{playLabel ?? "Browse games"}</span><ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         </div>
       </div>

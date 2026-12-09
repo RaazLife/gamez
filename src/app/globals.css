@@ -118,17 +118,22 @@ img { max-width: 100%; }
 .hero-notes span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .hero-notes svg { color: #849e55; }
 .hero-visual { position: relative; min-width: 0; height: 335px; overflow: hidden; background: #db916d; border-radius: 17px; isolation: isolate; }
-.hero-cover { z-index: -2; object-fit: cover; transition: transform .65s cubic-bezier(.2,.8,.2,1); }
+.hero-cover { position: absolute; inset: 0; z-index: 0; background-position: center; background-size: cover; transition: transform .65s cubic-bezier(.2,.8,.2,1); }
 .hero-visual:hover .hero-cover { transform: scale(1.035); }
-.hero-visual-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(22,27,34,.04) 20%, rgba(22,27,34,.78) 100%); }
-.hero-stamp { position: absolute; top: 17px; left: 17px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; color: #f8f6e9; background: rgba(31,39,39,.56); border: 1px solid rgba(255,255,255,.21); border-radius: 7px; font-size: 9px; font-weight: 800; letter-spacing: 1px; backdrop-filter: blur(7px); }
+.hero-visual-shade { position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(22,27,34,.04) 20%, rgba(22,27,34,.78) 100%); }
+.hero-visual-empty { background: radial-gradient(circle at 75% 25%, #849a6c 0, #425643 38%, #26372f 100%); }
+.hero-empty-art { position: absolute; inset: 0; z-index: 2; padding: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #f5f4e9; text-align: center; }
+.hero-empty-art svg { color: #d2ed9b; }
+.hero-empty-art strong { font-size: clamp(18px, 2.2vw, 25px); letter-spacing: -.6px; }
+.hero-empty-art span { max-width: 280px; color: rgba(245,244,233,.78); font-size: 11px; line-height: 1.6; }
+.hero-stamp { position: absolute; z-index: 3; top: 17px; left: 17px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; color: #f8f6e9; background: rgba(31,39,39,.56); border: 1px solid rgba(255,255,255,.21); border-radius: 7px; font-size: 9px; font-weight: 800; letter-spacing: 1px; backdrop-filter: blur(7px); }
 .hero-stamp svg { color: var(--lime); }
-.hero-game-label { position: absolute; right: 21px; bottom: 18px; left: 23px; display: flex; flex-direction: column; align-items: flex-start; color: white; }
+.hero-game-label { position: absolute; z-index: 3; right: 21px; bottom: 18px; left: 23px; display: flex; flex-direction: column; align-items: flex-start; color: white; }
 .hero-game-meta { color: #e6e3d5; font-size: 9px; font-weight: 750; letter-spacing: 1.3px; }
 .hero-game-meta span { padding: 0 4px; color: var(--lime); }
 .hero-game-label strong { margin-top: 5px; font-size: 27px; font-weight: 750; letter-spacing: -1px; }
 .hero-game-play { margin-top: 9px; display: inline-flex; align-items: center; gap: 5px; color: #d8f19a; font-size: 11px; font-weight: 700; }
-.hero-orbit { position: absolute; top: 25%; right: 19%; z-index: -1; width: 70px; height: 70px; border: 1px solid rgba(255,247,222,.35); border-radius: 50%; }
+.hero-orbit { position: absolute; top: 25%; right: 19%; z-index: 2; width: 70px; height: 70px; border: 1px solid rgba(255,247,222,.35); border-radius: 50%; pointer-events: none; }
 .hero-orbit-two { top: 18%; right: 12%; width: 130px; height: 130px; border-color: rgba(255,247,222,.21); }
 
 .lobby-section { padding-top: 66px; scroll-margin-top: 95px; }
@@ -231,8 +236,48 @@ img { max-width: 100%; }
 .arcade-footbar svg { color: #c6d27d; }
 .arcade-foot-note { color: #819083; }
 .arcade-foot-dot { width: 5px; height: 5px; background: #c6e985; border-radius: 50%; }
+.player-account-card { margin-top: 15px; padding: 19px; display: grid; grid-template-columns: minmax(0, .9fr) minmax(250px, 1.1fr); gap: 16px 22px; color: #344035; background: #f0f2eb; border: 1px solid #dfe4d9; border-radius: 13px; }
+.player-account-heading { display: flex; align-items: flex-start; gap: 12px; }
+.player-account-icon, .player-saved-icon { width: 35px; height: 35px; flex: 0 0 auto; display: grid; place-items: center; color: #708c49; background: #e1e9d6; border-radius: 10px; }
+.player-account-heading .article-index { color: #85917e; }
+.player-account-heading h2 { margin: 5px 0 4px; font-size: 18px; letter-spacing: -.55px; }
+.player-account-heading p { max-width: 350px; margin: 0; color: #737d70; font-size: 10px; line-height: 1.6; }
+.player-account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 9px; }
+.player-account-form label { display: grid; gap: 5px; color: #657061; font-size: 9px; font-weight: 700; }
+.player-account-form input { width: 100%; min-width: 0; height: 36px; padding: 0 9px; color: #2e392e; background: #fffefa; border: 1px solid #dfe3d8; border-radius: 7px; outline: none; font-size: 11px; }
+.player-account-form input:focus { border-color: #9db27c; box-shadow: 0 0 0 3px rgba(132,163,77,.12); }
+.player-account-actions { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.player-account-primary, .player-account-secondary, .player-account-clear { min-height: 34px; padding: 0 11px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 7px; font-size: 10px; font-weight: 750; cursor: pointer; }
+.player-account-primary { color: #f8f8ef; background: #2e3d31; }
+.player-account-primary:hover { background: #40513f; }
+.player-account-primary:disabled { opacity: .55; cursor: wait; }
+.player-account-link { padding: 5px 0; color: #657a4a; background: transparent; border: 0; font-size: 9px; font-weight: 700; cursor: pointer; }
+.player-account-link:hover { text-decoration: underline; }
+.player-account-signed-in { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.player-account-signed-in > div { min-width: 0; display: grid; gap: 5px; }
+.player-account-signed-in strong { max-width: 100%; overflow: hidden; color: #374438; font-size: 11px; text-overflow: ellipsis; }
+.player-account-status { display: inline-flex; align-items: center; gap: 6px; color: #708451; font-size: 8px; font-weight: 800; letter-spacing: .8px; }
+.player-account-status > span { width: 6px; height: 6px; background: #92ad62; border-radius: 50%; }
+.player-account-secondary { color: #566253; background: #e4e8df; border: 1px solid #d9dfd2; }
+.player-account-limited { min-height: 46px; display: flex; align-items: center; gap: 9px; color: #73806f; font-size: 10px; line-height: 1.55; }
+.player-account-limited svg { flex: 0 0 auto; color: #839c5f; }
+.player-saved-session { grid-column: 1 / -1; min-height: 55px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: rgba(255,255,255,.57); border: 1px solid #e0e5da; border-radius: 9px; }
+.player-saved-copy { min-width: 0; display: flex; align-items: center; gap: 9px; }
+.player-saved-icon { width: 30px; height: 30px; border-radius: 8px; }
+.player-saved-copy > div { min-width: 0; display: grid; gap: 3px; }
+.player-saved-copy strong { color: #3e4b3d; font-size: 10px; }
+.player-saved-copy > div > span { overflow: hidden; color: #818a7c; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.player-saved-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; }
+.player-account-clear { width: 32px; min-height: 32px; padding: 0; color: #7d7569; background: transparent; border: 1px solid #e3e5dd; }
+.player-account-clear:hover { color: #aa514c; background: #fff5f1; }
+.player-saving-indicator { color: #839073; font-size: 8px; }
+.player-account-message { grid-column: 1 / -1; margin: -6px 0 0; font-size: 9px; line-height: 1.5; }
+.player-account-message-success { color: #55723e; }
+.player-account-message-info { color: #697866; }
+.player-account-message-error { color: #a44f47; }
+.player-account-footnote { grid-column: 1 / -1; margin: -8px 0 0; color: #939a8c; font-size: 8px; line-height: 1.5; }
 
-.lane-scene { position: absolute; inset: 0; overflow: hidden; background: #293b3b; }
+.lane-scene {  position: absolute; inset: 0; overflow: hidden; background: #293b3b; }
 .lane-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
 .lane-hud { position: absolute; top: 17px; left: 18px; z-index: 2; display: flex; gap: 9px; }
 .lane-hud span { min-width: 77px; padding: 7px 10px; display: flex; flex-direction: column; gap: 3px; background: rgba(25,35,40,.54); border: 1px solid rgba(255,255,255,.14); border-radius: 7px; backdrop-filter: blur(8px); }
@@ -412,6 +457,8 @@ img { max-width: 100%; }
   .game-sidebar { display: grid; grid-template-columns: 1.2fr .8fr; align-items: start; }
   .sidebar-note { align-self: stretch; flex-direction: column; align-items: flex-start; justify-content: center; }
   .arcade-playfield { min-height: 360px; }
+  .player-account-card { grid-template-columns: 1fr; gap: 13px; }
+  .player-account-heading p { max-width: 520px; }
   .game-faq { grid-template-columns: 1fr; gap: 19px; margin: 40px 0 50px; }
   .faq-intro h2 { max-width: none; }
 }
@@ -495,6 +542,23 @@ img { max-width: 100%; }
   .arcade-footbar svg { width: 12px; }
   .arcade-foot-note { font-size: 0; gap: 0 !important; }
   .arcade-foot-dot { width: 5px; height: 5px; }
+  .player-account-card { margin-top: 10px; padding: 13px; gap: 11px; border-radius: 10px; }
+  .player-account-heading { gap: 9px; }
+  .player-account-icon { width: 30px; height: 30px; }
+  .player-account-heading h2 { font-size: 15px; }
+  .player-account-heading p, .player-account-limited { font-size: 9px; }
+  .player-account-form { gap: 7px; }
+  .player-account-form label { font-size: 8px; }
+  .player-account-form input { height: 32px; font-size: 10px; }
+  .player-account-actions { gap: 5px 9px; }
+  .player-account-primary, .player-account-secondary { min-height: 31px; padding: 0 9px; font-size: 9px; }
+  .player-account-link { font-size: 8px; }
+  .player-saved-session { min-height: 48px; padding: 7px 8px; gap: 8px; }
+  .player-saved-icon { width: 25px; height: 25px; }
+  .player-saved-copy strong { font-size: 9px; }
+  .player-saved-copy > div > span { font-size: 7px; }
+  .player-account-clear { width: 28px; min-height: 28px; }
+  .player-account-footnote { font-size: 7px; }
   .lane-hud { top: 9px; left: 9px; gap: 5px; }
   .lane-hud span { min-width: 59px; padding: 5px 6px; gap: 2px; }
   .lane-hud small { font-size: 5px; letter-spacing: .5px; }

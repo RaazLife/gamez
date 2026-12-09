@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { Game } from "@/lib/games";
 import { PartnerGameFrame } from "@/components/partner-game-frame";
+import { PlayerAccountPanel, PlayerSessionProvider, usePlayerSession } from "@/components/player-session";
 
 type ArcadeGameProps = { game: Game };
 
@@ -44,24 +45,31 @@ export function ArcadeGame({ game }: ArcadeGameProps) {
   }
 
   return (
-    <div className={`arcade-window arcade-window-${game.mode ?? "external"}`} ref={frameRef}>
-      <div className="arcade-topbar">
-        <div className="arcade-live-label"><span className="live-dot" /> GAMEZ ARCADE <span className="arcade-divider">/</span> {game.genre.toUpperCase()}</div>
-        <div className="arcade-top-actions">
-          <span className="arcade-session-label">{game.source ? "PARTNER GAME" : "LOCAL DEMO"}</span>
-          <button className="arcade-icon-button" type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Exit full screen" : "Play in full screen"} title={fullscreen ? "Exit full screen" : "Play in full screen"}>
-            <Expand size={16} aria-hidden="true" />
-          </button>
+    <PlayerSessionProvider
+      gameSlug={game.slug}
+      gameMode={game.mode}
+      supportsProgress={game.mode !== null || game.source?.type === "hosted"}
+    >
+      <div className={`arcade-window arcade-window-${game.mode ?? "external"}`} ref={frameRef}>
+        <div className="arcade-topbar">
+          <div className="arcade-live-label"><span className="live-dot" /> GAMEZ ARCADE <span className="arcade-divider">/</span> {game.genre.toUpperCase()}</div>
+          <div className="arcade-top-actions">
+            <span className="arcade-session-label">{game.source ? "PARTNER GAME" : "LOCAL DEMO"}</span>
+            <button className="arcade-icon-button" type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Exit full screen" : "Play in full screen"} title={fullscreen ? "Exit full screen" : "Play in full screen"}>
+              <Expand size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        <div className={`arcade-playfield arcade-playfield-${game.mode ?? "external"}`}>
+          <Playable game={game} />
+        </div>
+        <div className="arcade-footbar">
+          <span><Keyboard size={14} aria-hidden="true" /> {game.controls}</span>
+          <span className="arcade-foot-note"><span className="arcade-foot-dot" /> No install. Just play.</span>
         </div>
       </div>
-      <div className={`arcade-playfield arcade-playfield-${game.mode ?? "external"}`}>
-        <Playable game={game} />
-      </div>
-      <div className="arcade-footbar">
-        <span><Keyboard size={14} aria-hidden="true" /> {game.controls}</span>
-        <span className="arcade-foot-note"><span className="arcade-foot-dot" /> No install. Just play.</span>
-      </div>
-    </div>
+      <PlayerAccountPanel />
+    </PlayerSessionProvider>
   );
 }
 
@@ -91,8 +99,10 @@ function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, wi
 }
 
 function LaneGame({ game }: PlayableProps) {
+  const { savedSession, resumeVersion, saveSession, claimCurrentGame } = usePlayerSession();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<LaneState>({ running: false, lane: 1, obstacles: [], score: 0, spawn: 0, stripe: 0, elapsed: 0 });
+  const handledResumeVersion = useRef(0);
   const [status, setStatus] = useState<"ready" | "running" | "over">("ready");
   const [score, setScore] = useState(0);
   const [best, setBest] = useState(0);
@@ -109,16 +119,74 @@ function LaneGame({ game }: PlayableProps) {
     }
   }, [game.slug]);
 
+  useEffect(() => {
+    if (!resumeVersion || resumeVersion === handledResumeVersion.current) return;
+    handledResumeVersion.current = resumeVersion;
+    const saved = savedSession?.state;
+    if (!saved || saved.gamezMode !== "lane") return;
+    const lane = saved.lane;
+    const scoreValue = saved.score;
+    const spawn = saved.spawn;
+    const stripe = saved.stripe;
+    const elapsed = saved.elapsed;
+    const obstacleRows = saved.obstacles;
+    if (
+      !Number.isInteger(lane) || typeof lane !== "number" || lane < 0 || lane > 2 ||
+      !Number.isInteger(scoreValue) || typeof scoreValue !== "number" || scoreValue < 0 ||
+      typeof spawn !== "number" || !Number.isFinite(spawn) || spawn < 0 || spawn > 5 ||
+      typeof stripe !== "number" || !Number.isFinite(stripe) || stripe < 0 ||
+      typeof elapsed !== "number" || !Number.isFinite(elapsed) || elapsed < 0 ||
+      !Array.isArray(obstacleRows) || obstacleRows.length > 100
+    ) return;
+    const obstacles = obstacleRows.flatMap((row): LaneObstacle[] => {
+      if (!row || typeof row !== "object") return [];
+      const item = row as Record<string, unknown>;
+      if (
+        !Number.isInteger(item.lane) || typeof item.lane !== "number" || item.lane < 0 || item.lane > 2 ||
+        typeof item.y !== "number" || !Number.isFinite(item.y) || item.y < 140 || item.y > 800 ||
+        !Number.isInteger(item.variant) || typeof item.variant !== "number" || item.variant < 0 || item.variant > 2
+      ) return [];
+      return [{ lane: item.lane, y: item.y, variant: item.variant }];
+    });
+    if (obstacles.length !== obstacleRows.length) return;
+
+    const finished = saved.finished === true;
+    stateRef.current = { running: !finished, lane, obstacles, score: scoreValue, spawn, stripe, elapsed };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Resume follows an explicit button press in the account panel.
+    setScore(scoreValue);
+    setStatus(finished ? "over" : "running");
+  }, [resumeVersion, savedSession]);
+
   const begin = useCallback(() => {
-    stateRef.current = { running: true, lane: 1, obstacles: [], score: 0, spawn: 0, stripe: 0, elapsed: 0 };
+    claimCurrentGame();
+    const initial: LaneState = { running: true, lane: 1, obstacles: [], score: 0, spawn: 0, stripe: 0, elapsed: 0 };
+    stateRef.current = initial;
+    void saveSession({ gamezMode: "lane", ...initial }, 0, 0);
     setScore(0);
     setStatus("running");
-  }, []);
+  }, [claimCurrentGame, saveSession]);
 
   const move = useCallback((direction: number) => {
     if (!stateRef.current.running) return;
     stateRef.current.lane = Math.max(0, Math.min(2, stateRef.current.lane + direction));
   }, []);
+
+  useEffect(() => {
+    if (status !== "running") return;
+    const checkpoint = window.setInterval(() => {
+      const state = stateRef.current;
+      void saveSession({
+        gamezMode: "lane",
+        lane: state.lane,
+        obstacles: state.obstacles,
+        score: state.score,
+        spawn: state.spawn,
+        stripe: state.stripe,
+        elapsed: state.elapsed,
+      }, state.score, state.elapsed);
+    }, 4000);
+    return () => window.clearInterval(checkpoint);
+  }, [saveSession, status]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -251,6 +319,16 @@ function LaneGame({ game }: PlayableProps) {
       bestRef.current = newBest;
       setBest(newBest);
       setScore(state.score);
+      void saveSession({
+        gamezMode: "lane",
+        lane: state.lane,
+        obstacles: state.obstacles,
+        score: state.score,
+        spawn: state.spawn,
+        stripe: state.stripe,
+        elapsed: state.elapsed,
+        finished: true,
+      }, state.score, state.elapsed);
       setStatus("over");
       try {
         window.localStorage.setItem(`gamez:best:${game.slug}`, String(newBest));
@@ -304,7 +382,7 @@ function LaneGame({ game }: PlayableProps) {
       window.cancelAnimationFrame(animationFrame);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [game.slug, move]);
+  }, [game.slug, move, saveSession]);
 
   return (
     <div className="lane-scene">
@@ -341,6 +419,8 @@ const baseLayers: Layer[] = [{ left: 32, width: 36, shade: "#e39a66" }];
 const stackColors = ["#d88391", "#7fb7b2", "#e7b460", "#9e91d0", "#89ad79", "#e89470", "#84abc7", "#e6c16f"];
 
 function StackGame({ game }: PlayableProps) {
+  const { savedSession, resumeVersion, saveSession, claimCurrentGame } = usePlayerSession();
+  const handledResumeVersion = useRef(0);
   const [layers, setLayers] = useState<Layer[]>(baseLayers);
   const [position, setPosition] = useState(14);
   const [blockWidth, setBlockWidth] = useState(36);
@@ -353,7 +433,43 @@ function StackGame({ game }: PlayableProps) {
 
   useEffect(() => { positionRef.current = position; }, [position]);
 
+  useEffect(() => {
+    if (!resumeVersion || resumeVersion === handledResumeVersion.current) return;
+    handledResumeVersion.current = resumeVersion;
+    const saved = savedSession?.state;
+    if (!saved || saved.gamezMode !== "stack" || !Array.isArray(saved.layers) || saved.layers.length < 1 || saved.layers.length > 8) return;
+    const restoredLayers = saved.layers.flatMap((value): Layer[] => {
+      if (!value || typeof value !== "object") return [];
+      const layer = value as Record<string, unknown>;
+      if (
+        typeof layer.left !== "number" || !Number.isFinite(layer.left) || layer.left < 0 || layer.left > 100 ||
+        typeof layer.width !== "number" || !Number.isFinite(layer.width) || layer.width < 2 || layer.width > 100 ||
+        typeof layer.shade !== "string" || !["#e39a66", ...stackColors].includes(layer.shade)
+      ) return [];
+      return [{ left: layer.left, width: layer.width, shade: layer.shade }];
+    });
+    const restoredPosition = saved.position;
+    const restoredWidth = saved.blockWidth;
+    if (
+      restoredLayers.length !== saved.layers.length ||
+      typeof restoredPosition !== "number" || !Number.isFinite(restoredPosition) ||
+      typeof restoredWidth !== "number" || !Number.isFinite(restoredWidth) || restoredWidth < 2 || restoredWidth > 100
+    ) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Resume follows an explicit button press in the account panel.
+    setLayers(restoredLayers);
+    setBlockWidth(restoredWidth);
+    setPosition(Math.max(14, Math.min(86 - restoredWidth, restoredPosition)));
+    positionRef.current = Math.max(14, Math.min(86 - restoredWidth, restoredPosition));
+    direction.current = 1;
+    const completed = saved.completed === true;
+    const roundFinished = saved.finished === true || completed;
+    setFinished(roundFinished);
+    setWon(completed);
+    setRunning(!roundFinished);
+  }, [resumeVersion, savedSession]);
+
   const restart = useCallback(() => {
+    claimCurrentGame();
     setLayers(baseLayers);
     setBlockWidth(36);
     setPosition(14);
@@ -362,7 +478,8 @@ function StackGame({ game }: PlayableProps) {
     setFinished(false);
     setWon(false);
     setRunning(true);
-  }, []);
+    void saveSession({ gamezMode: "stack", layers: baseLayers, position: 14, blockWidth: 36, completed: false }, 0, 0);
+  }, [claimCurrentGame, saveSession]);
 
   const drop = useCallback(() => {
     if (!running || finished) return;
@@ -371,24 +488,35 @@ function StackGame({ game }: PlayableProps) {
     const right = Math.min(positionRef.current + blockWidth, current.left + current.width);
     const overlap = right - left;
     if (overlap < 2.2) {
+      void saveSession({ gamezMode: "stack", layers, position: positionRef.current, blockWidth, completed: false, finished: true }, layers.length - 1, 0);
       setFinished(true);
       setRunning(false);
       return;
     }
     const nextLayers = [...layers, { left, width: overlap, shade: stackColors[(layers.length - 1) % stackColors.length] }];
+    const completed = nextLayers.length >= 8;
+    void saveSession({ gamezMode: "stack", layers: nextLayers, position: 14, blockWidth: overlap, completed }, nextLayers.length - 1, 0);
     setLayers(nextLayers);
     setBlockWidth(overlap);
     setPosition(14);
     positionRef.current = 14;
     direction.current = 1;
-    if (nextLayers.length >= 8) {
+    if (completed) {
       setWon(true);
       setFinished(true);
       setRunning(false);
     }
-  }, [blockWidth, finished, layers, running]);
+  }, [blockWidth, finished, layers, running, saveSession]);
 
   useEffect(() => { dropRef.current = drop; }, [drop]);
+
+  useEffect(() => {
+    if (!running || finished) return;
+    const checkpoint = window.setInterval(() => {
+      void saveSession({ gamezMode: "stack", layers, position: positionRef.current, blockWidth }, layers.length - 1, 0);
+    }, 4000);
+    return () => window.clearInterval(checkpoint);
+  }, [blockWidth, finished, layers, running, saveSession]);
 
   useEffect(() => {
     if (!running || finished) return;
@@ -470,6 +598,9 @@ function StackGame({ game }: PlayableProps) {
 
 type MemoryCard = { id: number; pair: string; emoji: string };
 
+const tinyTreasureSymbols = ["🪁", "🧸", "🪙", "🔎", "🧵", "🪄"];
+const misoSymbols = ["🍙", "🍣", "🍵", "🥟", "🍜", "🍓"];
+
 function shuffledDeck(symbols: string[]): MemoryCard[] {
   return symbols.flatMap((emoji, index) => [
     { id: index * 2, pair: String(index), emoji },
@@ -478,7 +609,9 @@ function shuffledDeck(symbols: string[]): MemoryCard[] {
 }
 
 function MemoryGame({ game }: PlayableProps) {
-  const symbols = game.slug === "tiny-treasures" ? ["🪁", "🧸", "🪙", "🔎", "🧵", "🪄"] : ["🍙", "🍣", "🍵", "🥟", "🍜", "🍓"];
+  const { savedSession, resumeVersion, saveSession, claimCurrentGame } = usePlayerSession();
+  const handledResumeVersion = useRef(0);
+  const symbols = game.slug === "tiny-treasures" ? tinyTreasureSymbols : misoSymbols;
   const [deck, setDeck] = useState<MemoryCard[]>(() => symbols.flatMap((emoji, index) => [
     { id: index * 2, pair: String(index), emoji },
     { id: index * 2 + 1, pair: String(index), emoji },
@@ -492,9 +625,47 @@ function MemoryGame({ game }: PlayableProps) {
 
   useEffect(() => () => { if (timeoutRef.current) window.clearTimeout(timeoutRef.current); }, []);
 
+  useEffect(() => {
+    if (!resumeVersion || resumeVersion === handledResumeVersion.current) return;
+    handledResumeVersion.current = resumeVersion;
+    const saved = savedSession?.state;
+    if (!saved || saved.gamezMode !== "memory" || !Array.isArray(saved.deck) || saved.deck.length !== 12 || !Array.isArray(saved.matched)) return;
+    const restoredDeck = saved.deck.flatMap((value): MemoryCard[] => {
+      if (!value || typeof value !== "object") return [];
+      const card = value as Record<string, unknown>;
+      if (
+        !Number.isInteger(card.id) || typeof card.id !== "number" || card.id < 0 || card.id > 11 ||
+        typeof card.pair !== "string" || !/^[0-5]$/.test(card.pair) ||
+        typeof card.emoji !== "string" || card.emoji !== symbols[Number(card.pair)]
+      ) return [];
+      return [{ id: card.id, pair: card.pair, emoji: card.emoji }];
+    });
+    const matchedPairs = saved.matched.filter((value): value is string => typeof value === "string" && /^[0-5]$/.test(value));
+    const movesValue = saved.moves;
+    if (
+      restoredDeck.length !== 12 || new Set(restoredDeck.map((card) => card.id)).size !== 12 ||
+      matchedPairs.length !== saved.matched.length || new Set(matchedPairs).size !== matchedPairs.length ||
+      typeof movesValue !== "number" || !Number.isInteger(movesValue) || movesValue < 0
+    ) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Resume follows an explicit button press in the account panel.
+    setDeck(restoredDeck);
+    setFlipped([]);
+    setMatched(matchedPairs);
+    setMoves(movesValue);
+    setLocked(false);
+    setPlaying(true);
+  }, [resumeVersion, savedSession, symbols]);
+
+  useEffect(() => {
+    if (!playing) return;
+    void saveSession({ gamezMode: "memory", deck, matched, moves }, matched.length, 0);
+  }, [deck, matched, moves, playing, saveSession]);
+
   function start() {
+    claimCurrentGame();
     if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
-    setDeck(shuffledDeck(symbols));
+    const newDeck = shuffledDeck(symbols);
+    setDeck(newDeck);
     setFlipped([]);
     setMatched([]);
     setMoves(0);
@@ -585,6 +756,8 @@ function makeBubbles(count: number): Bubble[] {
 }
 
 function BubbleGame({ game }: PlayableProps) {
+  const { savedSession, resumeVersion, saveSession, claimCurrentGame } = usePlayerSession();
+  const handledResumeVersion = useRef(0);
   const initialBubbles: Bubble[] = [
     { id: 1, x: 17, y: 28, size: 58, color: bubbleColors[0], emoji: bubbleEmojis[0] },
     { id: 2, x: 69, y: 20, size: 66, color: bubbleColors[1], emoji: bubbleEmojis[1] },
@@ -594,52 +767,113 @@ function BubbleGame({ game }: PlayableProps) {
     { id: 6, x: 57, y: 79, size: 43, color: bubbleColors[5], emoji: bubbleEmojis[5] },
   ];
   const [bubbles, setBubbles] = useState<Bubble[]>(initialBubbles);
+  const bubblesRef = useRef(initialBubbles);
   const [score, setScore] = useState(0);
   const scoreRef = useRef(0);
   const [time, setTime] = useState(30);
+  const timeRef = useRef(30);
   const [best, setBest] = useState(0);
+  const bestRef = useRef(0);
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
 
   useEffect(() => {
+    if (!resumeVersion || resumeVersion === handledResumeVersion.current) return;
+    handledResumeVersion.current = resumeVersion;
+    const saved = savedSession?.state;
+    if (!saved || saved.gamezMode !== "bubble" || !Array.isArray(saved.bubbles) || saved.bubbles.length < 1 || saved.bubbles.length > 20) return;
+    const restoredBubbles = saved.bubbles.flatMap((value): Bubble[] => {
+      if (!value || typeof value !== "object") return [];
+      const bubble = value as Record<string, unknown>;
+      if (
+        typeof bubble.id !== "number" || !Number.isFinite(bubble.id) ||
+        typeof bubble.x !== "number" || !Number.isFinite(bubble.x) || bubble.x < 0 || bubble.x > 100 ||
+        typeof bubble.y !== "number" || !Number.isFinite(bubble.y) || bubble.y < 0 || bubble.y > 100 ||
+        typeof bubble.size !== "number" || !Number.isFinite(bubble.size) || bubble.size < 30 || bubble.size > 100 ||
+        typeof bubble.color !== "string" || !bubbleColors.includes(bubble.color) ||
+        typeof bubble.emoji !== "string" || !bubbleEmojis.includes(bubble.emoji)
+      ) return [];
+      return [{ id: bubble.id, x: bubble.x, y: bubble.y, size: bubble.size, color: bubble.color, emoji: bubble.emoji }];
+    });
+    const scoreValue = saved.score;
+    const timeValue = saved.time;
+    if (
+      restoredBubbles.length !== saved.bubbles.length ||
+      typeof scoreValue !== "number" || !Number.isInteger(scoreValue) || scoreValue < 0 ||
+      typeof timeValue !== "number" || !Number.isInteger(timeValue) || timeValue < 0 || timeValue > 30
+    ) return;
+    bubblesRef.current = restoredBubbles;
+    scoreRef.current = scoreValue;
+    timeRef.current = timeValue;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Resume follows an explicit button press in the account panel.
+    setBubbles(restoredBubbles);
+    setScore(scoreValue);
+    setTime(timeValue);
+    setFinished(timeValue === 0);
+    setRunning(timeValue > 0);
+  }, [resumeVersion, savedSession]);
+
+  useEffect(() => {
     try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Scores live in localStorage and are read after hydration.
-      setBest(Number(window.localStorage.getItem(`gamez:best:${game.slug}`) ?? 0));
+      const stored = Number(window.localStorage.getItem(`gamez:best:${game.slug}`) ?? 0);
+      bestRef.current = Number.isFinite(stored) ? Math.max(0, stored) : 0;
+      setBest(bestRef.current);
     } catch { /* optional */ }
   }, [game.slug]);
 
   useEffect(() => {
     if (!running) return;
-    const timer = window.setInterval(() => setTime((current) => Math.max(0, current - 1)), 1000);
-    const endRound = window.setTimeout(() => {
-      setRunning(false);
-      setFinished(true);
-      setBest((current) => {
-        const next = Math.max(current, scoreRef.current);
-        try { window.localStorage.setItem(`gamez:best:${game.slug}`, String(next)); } catch { /* optional */ }
+    const timer = window.setInterval(() => {
+      setTime((current) => {
+        const next = Math.max(0, current - 1);
+        timeRef.current = next;
         return next;
       });
-    }, 30_000);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(endRound);
-    };
-  }, [game.slug, running]);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [running]);
+
+  useEffect(() => {
+    if (!running || time !== 0) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- End the timed round as soon as its countdown reaches zero.
+    setRunning(false);
+    setFinished(true);
+    const newBest = Math.max(bestRef.current, scoreRef.current);
+    bestRef.current = newBest;
+    setBest(newBest);
+    try { window.localStorage.setItem(`gamez:best:${game.slug}`, String(newBest)); } catch { /* optional */ }
+    void saveSession({ gamezMode: "bubble", bubbles: bubblesRef.current, score: scoreRef.current, time: 0 }, scoreRef.current, 30);
+  }, [game.slug, running, saveSession, time]);
+
+  useEffect(() => {
+    if (!running) return;
+    const checkpoint = window.setInterval(() => {
+      void saveSession({ gamezMode: "bubble", bubbles: bubblesRef.current, score: scoreRef.current, time: timeRef.current }, scoreRef.current, 30 - timeRef.current);
+    }, 4000);
+    return () => window.clearInterval(checkpoint);
+  }, [running, saveSession]);
 
   function start() {
-    setBubbles(makeBubbles(7));
-    setScore(0);
+    claimCurrentGame();
+    const nextBubbles = makeBubbles(7);
+    bubblesRef.current = nextBubbles;
     scoreRef.current = 0;
+    timeRef.current = 30;
+    setBubbles(nextBubbles);
+    setScore(0);
     setTime(30);
     setFinished(false);
     setRunning(true);
+    void saveSession({ gamezMode: "bubble", bubbles: nextBubbles, score: 0, time: 30 }, 0, 0);
   }
 
   function pop(id: number) {
     if (!running) return;
     scoreRef.current += 1;
     setScore(scoreRef.current);
-    setBubbles((current) => [...current.filter((bubble) => bubble.id !== id), ...makeBubbles(1)]);
+    const nextBubbles = [...bubblesRef.current.filter((bubble) => bubble.id !== id), ...makeBubbles(1)];
+    bubblesRef.current = nextBubbles;
+    setBubbles(nextBubbles);
   }
 
   return (

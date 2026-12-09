@@ -1,6 +1,6 @@
 # Gamez
 
-A responsive browser-game arcade built with the Next.js App Router. The first release includes eight original game listings and four playable, self-contained mini-game modes. The partner-game pipeline supports hosted HTML5 games and ZIP builds; public submissions stay disabled until the backend and anti-bot verification are configured.
+A responsive browser-game arcade built with the Next.js App Router. The public lobby is populated only by partner games that have completed review, safe hosting, a signed publishing agreement, and an explicit publication step. If none are published, the catalogue stays empty rather than showing built-in demos. The partner-game pipeline supports hosted HTML5 games and ZIP builds.
 
 ## Run locally
 
@@ -19,13 +19,13 @@ npm run lint
 npm run build
 ```
 
-## Add a built-in game
+## Game rendering modes
 
-Add a `Game` entry to `src/lib/games.ts`, create a matching cover illustration in `public/games/`, and select one of the built-in `GameMode` values (`lane`, `stack`, `memory`, or `bubble`). The home page, static game route, metadata, structured data, related-game links, sitemap, and category filters are generated from the catalogue.
+The client player includes a few self-contained modes (`lane`, `stack`, `memory`, and `bubble`) for first-party development and testing. They are not added to the public catalogue automatically. Public game routes, metadata, related-game links, category filters, and sitemap entries are derived only from live published partner records.
 
 ## Partner games and review submissions
 
-Partner entries use the same `Game` catalogue shape, with `mode: null` and a `source` of `hosted` or `uploaded`. Published partner records are read from the `published_games` table when Supabase is configured; the site falls back to its built-in catalogue if it is not.
+Partner records are read only from the `published_games` table when Supabase is configured and must have both `is_published = true` and `license_status = 'signed'`. There is no built-in catalogue fallback; missing configuration or an empty publication table produces an empty lobby.
 
 The review workflow is deliberately closed by default. Production has the Gamez schema and buckets in place, but public intake remains closed until Turnstile is configured and verified. For a fresh environment, prepare the backend and follow these steps before opening submissions:
 
@@ -39,7 +39,11 @@ The form supports a hosted HTTPS game URL or a ZIP build (50 MiB maximum by defa
 
 Do not serve unreviewed game files from the Gamez application origin. Inspect ZIP contents before extraction, reject path traversal, symlinks, oversized archives, and unexpected executables, and publish approved files only to an isolated HTTPS static origin. Set correct MIME types and test each title on desktop and mobile. Some games that depend on persistent storage, module CORS, or same-origin APIs may need changes to run in the stricter sandbox. A frame can also be blocked by its host; the player provides an external-site fallback.
 
-The dedicated Gamez Supabase project is provisioned in `ap-south-1`, its schema migration is applied, and its environment variables are configured in Vercel. Public intake is still deliberately disabled until Cloudflare Turnstile keys are configured and the submission flags are enabled. See [`docs/partner-onboarding.md`](docs/partner-onboarding.md) for the review and licensing checklist.
+## Optional player accounts
+
+Guest play remains available. Supported local game modes save a resumable checkpoint in the browser; players can optionally sign in to sync supported sessions with Supabase. Hosted games may implement the Gamez save bridge, while uploaded builds stay in an opaque-origin sandbox and do not receive account state. Apply `supabase/migrations/20261209020000_create_player_game_sessions.sql` before enabling cloud saves. See [`docs/player-accounts.md`](docs/player-accounts.md) for Auth configuration, row-level security, and the hosted-game message protocol.
+
+The dedicated Gamez Supabase project is provisioned in `ap-south-1`, its catalogue/review schema migration is applied, and its environment variables are configured in Vercel. Public intake is still deliberately disabled until Cloudflare Turnstile keys are configured and the submission flags are enabled. See [`docs/partner-onboarding.md`](docs/partner-onboarding.md) for the review and licensing checklist.
 
 ## Monetization
 
