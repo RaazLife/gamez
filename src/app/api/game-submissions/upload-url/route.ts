@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { NextResponse } from "next/server";
-import { getMaximumZipBytes, getSubmissionBucket, getSupabaseAdmin, submissionsAreEnabled } from "@/lib/supabase-admin";
+import { developerJson, requireDeveloperAccount } from "@/lib/developer-auth";
+import { getMaximumZipBytes, getSubmissionBucket, submissionsAreEnabled } from "@/lib/supabase-admin";
 import { requestHasSameOrigin, verifyTurnstileToken } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -8,26 +8,27 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   if (!requestHasSameOrigin(request)) {
-    return NextResponse.json({ error: "Request origin could not be verified." }, { status: 403 });
+    return developerJson({ error: "Request origin could not be verified." }, 403);
   }
   if (!submissionsAreEnabled()) {
-    return NextResponse.json({ error: "Game submissions are not open yet." }, { status: 503 });
+    return developerJson({ error: "Game submissions are not open yet." }, 503);
   }
 
-  const supabase = getSupabaseAdmin();
-  if (!supabase || !process.env.TURNSTILE_SECRET_KEY) {
-    return NextResponse.json({ error: "The secure submission service is not configured yet." }, { status: 503 });
+  const developer = await requireDeveloperAccount();
+  if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
+  if (!process.env.TURNSTILE_SECRET_KEY) {
+    return developerJson({ error: "The secure submission service is not configured yet." }, 503);
   }
 
   let body: Record<string, unknown>;
   try {
     body = await request.json() as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ error: "Please send a valid submission request." }, { status: 400 });
+    return developerJson({ error: "Please send a valid submission request." }, 400);
   }
 
   if (typeof body.website === "string" && body.website.trim()) {
-    return NextResponse.json({ error: "Please check the form and try again." }, { status: 400 });
+    return developerJson({ error: "Please check the form and try again." }, 400);
   }
 
   const fileName = typeof body.fileName === "string" ? body.fileName.trim() : "";
@@ -36,27 +37,33 @@ export async function POST(request: Request) {
   const maximumBytes = getMaximumZipBytes();
 
   if (!/^[\w .()-]{1,120}\.zip$/i.test(fileName) || !Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > maximumBytes) {
-    return NextResponse.json({ error: `Choose a ZIP build no larger than ${Math.floor(maximumBytes / (1024 * 1024))} MB.` }, { status: 400 });
+    return developerJson({ error: `Choose a ZIP build no larger than ${Math.floor(maximumBytes / (1024 * 1024))} MB.` }, 400);
   }
   if (!(await verifyTurnstileToken(token))) {
-    return NextResponse.json({ error: "Please complete the verification challenge and try again." }, { status: 400 });
+    return developerJson({ error: "Please complete the verification challenge and try again." }, 400);
   }
 
   const bucket = getSubmissionBucket();
   const objectPath = `incoming/${randomUUID()}.zip`;
-  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(objectPath, { upsert: false });
+  const { data, error } = await developer.database.storage.from(bucket).createSignedUploadUrl(objectPath, { upsert: false });
   if (error || !data?.token) {
-    return NextResponse.json({ error: "A secure upload could not be prepared. Please try again later." }, { status: 503 });
+    return developerJson({ error: "A secure upload could not be prepared. Please try again later." }, 503);
   }
 
   const expiresAt = new Date(Date.now() + 20 * 60 * 1000).toISOString();
-  const { error: ticketError } = await supabase
+  const { error: ticketError } = await developer.database
     .from("game_submission_upload_tickets")
-    .insert({ object_path: objectPath, original_file_name: fileName, expires_at: expiresAt });
+    .insert({
+      object_path: objectPath,
+      original_file_name: fileName,
+      developer_user_id: developer.user.id,
+      expires_at: expiresAt,
+    });
 
   if (ticketError) {
-    return NextResponse.json({ error: "A secure upload could not be prepared. Please try again later." }, { status: 503 });
+    await developer.database.storage.from(bucket).remove([objectPath]);
+    return developerJson({ error: "A secure upload could not be prepared. Please try again later." }, 503);
   }
 
-  return NextResponse.json({ path: objectPath, token: data.token, bucket, maximumBytes }, { status: 201 });
+  return developerJson({ path: objectPath, token: data.token, bucket, maximumBytes }, 201);
 }

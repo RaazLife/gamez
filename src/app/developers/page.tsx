@@ -24,9 +24,10 @@ export default function DevelopersPage() {
           <section className="developer-hero developer-guide-hero">
             <span className="developer-eyebrow"><span /> A HOME FOR HTML5 GAMES</span>
             <h1>Independent games.<br /><em>Thoughtfully played.</em></h1>
-            <p>Gamez is opening the lobby to licensed games from independent developers. We review each title before it appears, and we keep ownership and commercial terms explicit.</p>
+            <p>Gamez is opening the lobby to licensed games from independent developers. Verified accounts can follow submissions and request reviewed artwork changes for their published games; every new title still passes the existing review and release safeguards.</p>
             <div className="developer-hero-actions">
               <Link className="button button-primary" href="/submit-game">Submit a game <ArrowRight size={16} aria-hidden="true" /></Link>
+              <Link className="button button-quiet" href="/developers/dashboard">Developer dashboard <ArrowRight size={15} aria-hidden="true" /></Link>
               <span><ShieldCheck size={15} aria-hidden="true" /> Nothing is published automatically</span>
             </div>
           </section>
@@ -51,6 +52,7 @@ export default function DevelopersPage() {
                 <li>Display approved artwork, studio name, and attribution on the listing.</li>
                 <li>Place ads around the game, plus any agreed revenue share, reporting, and payment terms.</li>
                 <li>Define term, territory, updates, takedowns, warranties, and who handles support.</li>
+                <li>The dashboard can record interest in Gamez-managed ads; that does not activate ads or replace an approved provider and signed terms.</li>
               </ul>
             </article>
             <article className="developer-guide-card">
@@ -60,6 +62,7 @@ export default function DevelopersPage() {
               <ul>
                 <li>Submitted ZIPs stay private and are not executed on Gamez&apos;s own origin.</li>
                 <li>Only approved, signed, safely hosted games enter the public catalogue and sitemap.</li>
+                <li>Thumbnail changes from developer accounts remain private until a reviewer approves them.</li>
                 <li>External embeds load only after a player chooses to start.</li>
               </ul>
             </article>

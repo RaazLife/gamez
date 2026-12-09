@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 import { siteUrl } from "@/lib/games";
-import { getSubmissionBucket, getSupabaseAdmin, submissionsAreEnabled } from "@/lib/supabase-admin";
+import { requireDeveloperAccount } from "@/lib/developer-auth";
+import { getSubmissionBucket, submissionsAreEnabled } from "@/lib/supabase-admin";
 import { requestHasSameOrigin, verifyTurnstileToken } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -21,8 +22,10 @@ export async function POST(request: Request) {
   if (!requestHasSameOrigin(request)) return jsonError("Request origin could not be verified.", 403);
   if (!submissionsAreEnabled()) return jsonError("Game submissions are not open yet.", 503);
 
-  const supabase = getSupabaseAdmin();
-  if (!supabase || !process.env.TURNSTILE_SECRET_KEY) {
+  const developer = await requireDeveloperAccount();
+  if (!developer.ok) return jsonError(developer.error, developer.status);
+  const supabase = developer.database;
+  if (!process.env.TURNSTILE_SECRET_KEY) {
     return jsonError("The secure submission service is not configured yet.", 503);
   }
 
@@ -88,8 +91,9 @@ export async function POST(request: Request) {
 
     const { data: ticket, error: ticketError } = await supabase
       .from("game_submission_upload_tickets")
-      .select("id, original_file_name, expires_at, used_at")
+      .select("id, original_file_name, expires_at, used_at, developer_user_id")
       .eq("object_path", buildObjectPath)
+      .eq("developer_user_id", developer.user.id)
       .maybeSingle();
     if (ticketError || !ticket || ticket.used_at || Date.parse(ticket.expires_at) <= Date.now()) {
       return jsonError("The upload link expired. Please select the ZIP build and try again.", 400);
@@ -107,6 +111,7 @@ export async function POST(request: Request) {
       .from("game_submission_upload_tickets")
       .update({ used_at: now })
       .eq("id", ticket.id)
+      .eq("developer_user_id", developer.user.id)
       .is("used_at", null)
       .gt("expires_at", now)
       .select("id")
@@ -120,6 +125,7 @@ export async function POST(request: Request) {
   const { data: submission, error: insertError } = await supabase
     .from("game_submissions")
     .insert({
+      developer_user_id: developer.user.id,
       title,
       developer_name: developerName,
       developer_email: developerEmail,

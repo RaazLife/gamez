@@ -3,6 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { ArrowUpRight, Check, FileArchive, Link2, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useCallback, useState } from "react";
+import { usePlayerAuth } from "@/components/player-auth";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 
@@ -26,6 +27,7 @@ function responseError(body: unknown, fallback: string) {
 }
 
 export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
+  const { client, user, authReady, openAuthDialog } = usePlayerAuth();
   const [sourceType, setSourceType] = useState<SourceType>("hosted");
   const [file, setFile] = useState<File | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -45,6 +47,28 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
         </div>
       </div>
     );
+  }
+
+  if (!authReady) {
+    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Checking your Gamez account.</strong><p>Sign in with a verified email before sending a developer submission.</p></div></div>;
+  }
+  if (!client) {
+    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Gamez accounts are not configured.</strong><p>Developer submissions need a verified account. Please try again later or contact Gamez.</p></div></div>;
+  }
+  if (!user) {
+    return (
+      <div className="submission-closed" role="status">
+        <span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span>
+        <div>
+          <strong>Sign in to submit a game.</strong>
+          <p>Use a verified Gamez account so your submission and future approved listing can be managed by you. Guest play remains available.</p>
+          <button className="button button-primary developer-auth-button" type="button" onClick={() => openAuthDialog("signin")}>Sign in or create an account</button>
+        </div>
+      </div>
+    );
+  }
+  if (!user.email_confirmed_at) {
+    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Confirm your email first.</strong><p>Follow the confirmation link from Supabase Auth, then sign in again to send a developer submission.</p></div></div>;
   }
 
   async function readApiResponse(response: Response, fallback: string): Promise<ApiResponse> {
@@ -184,7 +208,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
             </label>
             <label className="form-field">
               <span>Contact email <i>*</i></span>
-              <input name="developerEmail" type="email" required maxLength={254} autoComplete="email" placeholder="you@example.com" />
+              <input name="developerEmail" type="email" required maxLength={254} autoComplete="email" defaultValue={user.email ?? ""} placeholder="you@example.com" />
             </label>
             <label className="form-field">
               <span>Developer website <small>Optional</small></span>
