@@ -4,7 +4,7 @@ Players can always start games as guests. Guest session checkpoints are stored i
 
 ## Supabase setup
 
-1. Apply `supabase/migrations/20261209032131_create_player_game_sessions.sql` to the Gamez project.
+1. Apply both `supabase/migrations/20261209032131_create_player_game_sessions.sql` and `supabase/migrations/20261209032226_tighten_player_game_session_privileges.sql` to the Gamez project.
 2. Confirm the app has `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set. These are the public client credentials; never expose `SUPABASE_SERVICE_ROLE_KEY` in browser code.
 3. In Supabase Auth, choose whether new accounts require email confirmation and configure the site's production URL and allowed redirect URLs. If confirmations are enabled, players must confirm their email before they can sign in.
 4. Redeploy the application after changing environment variables. The account panel remains optional and the game remains playable if Auth or cloud saves are not configured.

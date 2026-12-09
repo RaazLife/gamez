@@ -41,7 +41,7 @@ Do not serve unreviewed game files from the Gamez application origin. Inspect ZI
 
 ## Optional player accounts
 
-Guest play remains available. Supported local game modes save a resumable checkpoint in the browser; players can optionally sign in to sync supported sessions with Supabase. Hosted games may implement the Gamez save bridge, while uploaded builds stay in an opaque-origin sandbox and do not receive account state. Apply `supabase/migrations/20261209032131_create_player_game_sessions.sql` before enabling cloud saves. See [`docs/player-accounts.md`](docs/player-accounts.md) for Auth configuration, row-level security, and the hosted-game message protocol.
+Guest play remains available. Supported local game modes save a resumable checkpoint in the browser; players can optionally sign in to sync supported sessions with Supabase. Hosted games may implement the Gamez save bridge, while uploaded builds stay in an opaque-origin sandbox and do not receive account state. Apply the player-session migrations in `supabase/migrations/` before enabling cloud saves. See [`docs/player-accounts.md`](docs/player-accounts.md) for Auth configuration, row-level security, and the hosted-game message protocol.
 
 The dedicated Gamez Supabase project is provisioned in `ap-south-1`, its catalogue/review schema migration is applied, and its environment variables are configured in Vercel. Public intake is still deliberately disabled until Cloudflare Turnstile keys are configured and the submission flags are enabled. See [`docs/partner-onboarding.md`](docs/partner-onboarding.md) for the review and licensing checklist.
 
