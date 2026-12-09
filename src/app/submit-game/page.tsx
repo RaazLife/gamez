@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Download, ShieldCheck } from "lucide-react";
 import { GameSubmissionForm } from "@/components/game-submission-form";
 import { SiteHeader } from "@/components/site-header";
 
@@ -48,6 +48,13 @@ export default function SubmitGamePage() {
                 <span className="article-index">01 / GAME DETAILS</span>
                 <h2 id="submit-title">Tell us what you&apos;ve made.</h2>
                 <p>Include a working HTTPS build, a short description, and accurate developer details.</p>
+                <p className="submission-example-note">
+                  Want to check the upload format?{" "}
+                  <a href="/downloads/moonbeam-courier-sample.zip" download="moonbeam-courier-sample.zip">
+                    <Download size={13} aria-hidden="true" /> Download sample ZIP
+                  </a>
+                  {" "}It demonstrates a self-contained game with <code>index.html</code> at the archive root.
+                </p>
               </div>
               <GameSubmissionForm enabled={enabled} />
             </section>

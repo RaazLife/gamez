@@ -48,6 +48,10 @@
 .developer-section-heading { margin-bottom: 22px; }
 .developer-section-heading h2 { margin: 7px 0 4px; font-size: 26px; letter-spacing: -1.1px; }
 .developer-section-heading > p { margin: 0; color: #7b8277; font-size: 11px; line-height: 1.6; }
+.developer-section-heading .submission-example-note { margin: 9px 0 0; color: #6f796d; font-size: 10px; line-height: 1.6; }
+.submission-example-note a { display: inline-flex; align-items: center; gap: 4px; margin: 0 2px; color: #4d683c; font-weight: 750; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.submission-example-note a:hover { color: #344b2d; }
+.submission-example-note code { padding: 1px 4px; color: #516b3d; background: #eef2e8; border-radius: 3px; }
 .submission-closed { padding: 17px; display: flex; gap: 12px; color: #53624f; background: #f0f3e9; border: 1px solid #e1e8d5; border-radius: 12px; }
 .submission-closed-mark { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; color: #4d6a3a; background: #e0ebcc; border-radius: 10px; }
 .submission-closed strong { display: block; margin: 1px 0 4px; color: #344432; font-size: 12px; }
