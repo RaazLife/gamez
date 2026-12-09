@@ -6,9 +6,13 @@ import { ArrowLeft, ArrowRight, Check, Clock3, Gamepad2, Keyboard, MousePointer2
 import { ArcadeGame } from "@/components/arcade-game";
 import { GameCard } from "@/components/game-card";
 import { SiteHeader } from "@/components/site-header";
-import { games, getGame, getRelatedGames, siteUrl } from "@/lib/games";
+import { getPublishedGames } from "@/lib/catalog";
+import { games, getGame, getRelatedGames, type GameMode, siteUrl } from "@/lib/games";
 
 type GamePageProps = { params: Promise<{ slug: string }> };
+
+export const dynamicParams = true;
+export const revalidate = 300;
 
 export function generateStaticParams() {
   return games.map((game) => ({ slug: game.slug }));
@@ -16,8 +20,9 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: GamePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const game = getGame(slug);
-  if (!game) return { title: "Game not found" };
+  const catalogue = await getPublishedGames();
+  const game = getGame(slug, catalogue);
+  if (!game) return { title: "Game not found", robots: { index: false, follow: false } };
 
   return {
     title: `Play ${game.title} Free Online`,
@@ -28,18 +33,19 @@ export async function generateMetadata({ params }: GamePageProps): Promise<Metad
       title: `${game.title} — Play free online on Gamez`,
       description: game.description,
       url: `/games/${game.slug}`,
-      images: [{ url: game.cover, width: 900, height: 600, alt: `${game.title} game artwork` }],
+      images: [{ url: new URL(game.cover, siteUrl).toString(), width: 900, height: 600, alt: `${game.title} game artwork` }],
     },
     twitter: {
       card: "summary_large_image",
       title: `${game.title} — Play free online on Gamez`,
       description: game.description,
-      images: [game.cover],
+      images: [new URL(game.cover, siteUrl).toString()],
     },
   };
 }
 
-function getHowToPlay(mode: string, title: string) {
+function getHowToPlay(mode: GameMode | null, title: string) {
+  if (mode === null) return ["Press Play game to load the developer's HTML5 game.", "Use the controls shown inside the game. Controls can vary between partner titles.", "This game runs in a sandboxed frame. If the developer blocks embedding, use the link below the player."];
   if (mode === "lane") return ["Press Start driving to begin a run.", "Move left or right to change lanes and steer clear of traffic.", "Keep going to build your distance. If you clip a car, start a fresh run and try again."];
   if (mode === "stack") return [`Start ${title} to set the scoop in motion.`, "Tap the moving layer or press Space when it lines up with the stack.", "Keep your layers balanced and see how tall you can make your sundae."];
   if (mode === "memory") return ["Press Start matching to shuffle the cards.", "Flip any two cards. If the pictures match, they stay face-up.", "Find all six pairs. There is no timer, so take your time and remember what you have seen."];
@@ -48,10 +54,11 @@ function getHowToPlay(mode: string, title: string) {
 
 export default async function GamePage({ params }: GamePageProps) {
   const { slug } = await params;
-  const game = getGame(slug);
+  const catalogue = await getPublishedGames();
+  const game = getGame(slug, catalogue);
   if (!game) notFound();
 
-  const related = getRelatedGames(game.slug, 3);
+  const related = getRelatedGames(game.slug, 3, catalogue);
   const steps = getHowToPlay(game.mode, game.title);
   const gameStructuredData = {
     "@context": "https://schema.org",
@@ -59,8 +66,9 @@ export default async function GamePage({ params }: GamePageProps) {
     name: game.title,
     description: game.longDescription,
     url: `${siteUrl}/games/${game.slug}`,
-    image: `${siteUrl}${game.cover}`,
+    image: new URL(game.cover, siteUrl).toString(),
     genre: game.genre,
+    ...(game.source ? { author: { "@type": "Organization", name: game.source.developerName } } : {}),
     gamePlatform: "Web browser",
     applicationCategory: "GameApplication",
     playMode: "SinglePlayer",
@@ -115,6 +123,14 @@ export default async function GamePage({ params }: GamePageProps) {
                 </div>
                 <h2 id="about-game-title">A good little game for a spare minute.</h2>
                 <p>{game.longDescription}</p>
+                {game.source && (
+                  <p className="game-developer-credit">
+                    Game provided by <strong>{game.source.developerName}</strong>
+                    {game.source.developerUrl && (
+                      <> · <a href={game.source.developerUrl} target="_blank" rel="noopener noreferrer">Visit developer</a></>
+                    )}
+                  </p>
+                )}
               </section>
             </div>
 
@@ -176,7 +192,7 @@ export default async function GamePage({ params }: GamePageProps) {
               <span>gamez<span className="brand-period">.</span></span>
             </Link>
             <p>Good games for the gaps in your day.</p>
-            <span className="footer-made">MADE FOR THE IN-BETWEEN <span>✳</span></span>
+            <Link className="footer-made footer-developer-link" href="/developers">FOR DEVELOPERS <span>✳</span></Link>
           </div>
         </footer>
       </main>

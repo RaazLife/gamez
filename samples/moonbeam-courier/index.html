@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101326">
+  <meta name="description" content="A tiny original HTML5 arcade game: collect moonbeams, dodge comets, and guide your courier home.">
+  <title>Moonbeam Courier — HTML5 Sample Game</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --night: #101326;
+      --panel: #191d37;
+      --panel-light: #222744;
+      --ink: #f6f3ff;
+      --muted: #a9afcb;
+      --mint: #9ef4d2;
+      --violet: #c9a8ff;
+      --coral: #ff8d9d;
+      --line: rgba(225, 225, 255, .12);
+    }
+
+    * { box-sizing: border-box; }
+
+    html { min-width: 320px; min-height: 100%; background: var(--night); }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: clamp(18px, 4vw, 52px) 16px 28px;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 50% -16%, rgba(114, 89, 178, .35), transparent 56%),
+        radial-gradient(ellipse at 100% 72%, rgba(38, 123, 136, .13), transparent 42%),
+        var(--night);
+      font-family: ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    button { font: inherit; }
+
+    .page { width: min(100%, 980px); margin-inline: auto; }
+
+    .intro { margin: 0 auto 22px; text-align: center; }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--mint);
+      font-size: .72rem;
+      font-weight: 800;
+      letter-spacing: .17em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before, .eyebrow::after {
+      width: 22px;
+      height: 1px;
+      content: "";
+      background: currentColor;
+      opacity: .65;
+    }
+
+    h1 {
+      margin: 10px 0 8px;
+      font-size: clamp(2rem, 6vw, 3.5rem);
+      letter-spacing: -.055em;
+      line-height: 1;
+    }
+
+    h1 span { color: var(--mint); }
+
+    .intro p {
+      max-width: 580px;
+      margin: 0 auto;
+      color: var(--muted);
+      font-size: clamp(.92rem, 2.5vw, 1.05rem);
+      line-height: 1.55;
+    }
+
+    .game-card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: linear-gradient(145deg, rgba(29, 34, 63, .96), rgba(20, 24, 46, .97));
+      box-shadow: 0 26px 80px rgba(0, 0, 0, .34), inset 0 1px rgba(255,255,255,.04);
+    }
+
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .stat { min-width: 0; }
+    .stat-label { display: block; color: var(--muted); font-size: .63rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    .stat-value { display: block; margin-top: 2px; font-size: 1.2rem; font-variant-numeric: tabular-nums; font-weight: 800; }
+    #scoreValue { color: var(--mint); }
+    #timeValue { color: var(--violet); }
+    #lifeValue { color: var(--coral); letter-spacing: .1em; }
+
+    .pause-button, .primary-button, .touch-button {
+      border: 1px solid rgba(220, 225, 255, .2);
+      color: var(--ink);
+      background: rgba(255,255,255,.055);
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background .16s ease, border-color .16s ease, transform .16s ease;
+    }
+
+    .pause-button {
+      min-width: 82px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: .8rem;
+      font-weight: 750;
+    }
+
+    .pause-button:hover, .touch-button:hover { background: rgba(255,255,255,.12); border-color: rgba(220,225,255,.38); }
+    .pause-button:active, .primary-button:active, .touch-button:active { transform: translateY(1px) scale(.98); }
+
+    .stage {
+      position: relative;
+      overflow: hidden;
+      background: #101326;
+      isolation: isolate;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 8 / 5;
+      touch-action: none;
+    }
+
+    .overlay {
+      position: absolute;
+      z-index: 2;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(12, 15, 31, .54);
+      -webkit-backdrop-filter: blur(7px);
+      backdrop-filter: blur(7px);
+    }
+
+    .overlay[hidden] { display: none; }
+
+    .overlay-card {
+      width: min(100%, 440px);
+      padding: clamp(20px, 4vw, 32px);
+      border: 1px solid rgba(231, 231, 255, .19);
+      border-radius: 22px;
+      background: rgba(25, 29, 55, .94);
+      box-shadow: 0 24px 70px rgba(0,0,0,.35);
+      text-align: center;
+    }
+
+    .moon-mark {
+      display: grid;
+      width: 54px;
+      height: 54px;
+      margin: 0 auto 12px;
+      place-items: center;
+      border: 1px solid rgba(158,244,210,.3);
+      border-radius: 18px;
+      color: var(--mint);
+      background: rgba(158,244,210,.09);
+      font-size: 1.7rem;
+      box-shadow: 0 0 28px rgba(158,244,210,.12);
+    }
+
+    .overlay-card h2 { margin: 0 0 8px; font-size: clamp(1.35rem, 4vw, 1.8rem); letter-spacing: -.035em; }
+    .overlay-card p { margin: 0 auto 18px; color: var(--muted); font-size: .92rem; line-height: 1.6; }
+
+    .primary-button {
+      min-height: 46px;
+      padding: 11px 20px;
+      border-color: transparent;
+      border-radius: 14px;
+      color: #101326;
+      background: linear-gradient(135deg, #b2ffe3, #93e7f2);
+      font-weight: 850;
+      box-shadow: 0 8px 26px rgba(103, 227, 208, .2);
+    }
+
+    .primary-button:hover { background: linear-gradient(135deg, #d1ffef, #b6f3fa); }
+    .primary-button:focus-visible, .pause-button:focus-visible, .touch-button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+    .touch-controls {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      padding: 11px 14px 8px;
+    }
+
+    .touch-button {
+      width: 68px;
+      height: 48px;
+      border-radius: 15px;
+      color: var(--mint);
+      font-size: 1.35rem;
+      font-weight: 900;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    .touch-button[aria-pressed="true"] { border-color: var(--mint); background: rgba(158,244,210,.18); }
+
+    .instructions {
+      margin: 0;
+      padding: 0 16px 17px;
+      color: var(--muted);
+      font-size: .78rem;
+      line-height: 1.5;
+      text-align: center;
+    }
+
+    .instructions strong { color: #e5e7fa; }
+    .fine-print { margin: 13px 6px 0; color: #858ba8; font-size: .72rem; line-height: 1.5; text-align: center; }
+
+    @media (max-width: 540px) {
+      body { padding-inline: 10px; }
+      .game-card { border-radius: 19px; }
+      .hud { gap: 7px; padding: 12px 12px; }
+      .stat-label { font-size: .57rem; letter-spacing: .11em; }
+      .stat-value { font-size: 1.04rem; }
+      .pause-button { min-width: 70px; padding: 8px 9px; font-size: .74rem; }
+      .overlay-card { border-radius: 18px; }
+      .instructions { padding-inline: 11px; font-size: .73rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="intro">
+      <div class="eyebrow">Original HTML5 arcade sample</div>
+      <h1>Moonbeam <span>Courier</span></h1>
+      <p>Guide your little ship through a sleepy patch of space. Gather moonbeams, dodge comets, and make it home before sunrise.</p>
+    </header>
+
+    <section class="game-card" aria-label="Moonbeam Courier game">
+      <div class="hud" aria-label="Game status">
+        <div class="stat"><span class="stat-label">Moonbeams</span><strong class="stat-value" id="scoreValue">0 / 15</strong></div>
+        <div class="stat"><span class="stat-label">Time left</span><strong class="stat-value" id="timeValue">45</strong></div>
+        <div class="stat"><span class="stat-label">Hull</span><strong class="stat-value" id="lifeValue" aria-label="3 shields">◆ ◆ ◆</strong></div>
+        <button class="pause-button" id="pauseButton" type="button" aria-label="Pause game" disabled>Pause</button>
+      </div>
+
+      <div class="stage">
+        <canvas id="gameCanvas" width="960" height="600" aria-label="Game field. Move the courier to collect glowing stars and avoid comets."></canvas>
+        <div class="overlay" id="overlay" role="region" aria-live="polite" aria-labelledby="overlayTitle">
+          <div class="overlay-card">
+            <div class="moon-mark" aria-hidden="true">☾</div>
+            <h2 id="overlayTitle">Ready for a little space?</h2>
+            <p id="overlayMessage">Collect 15 moonbeams before the clock runs out. Comets cost a shield, so keep your eyes open.</p>
+            <button class="primary-button" id="startButton" type="button">Start a run</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="touch-controls" aria-label="Touch controls">
+        <button class="touch-button" id="leftButton" type="button" aria-label="Move left" aria-pressed="false">←</button>
+        <button class="touch-button" id="rightButton" type="button" aria-label="Move right" aria-pressed="false">→</button>
+      </div>
+      <p class="instructions"><strong>Move:</strong> ← / → or A / D · drag across the sky · hold the touch buttons<br><strong>Goal:</strong> collect 15 moonbeams and avoid comets · press P to pause</p>
+    </section>
+
+    <p class="fine-print">Single-file, original sample build · no external scripts, images, accounts, ads, or network calls.</p>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const W = 960;
+      const H = 600;
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const overlay = document.getElementById("overlay");
+      const overlayTitle = document.getElementById("overlayTitle");
+      const overlayMessage = document.getElementById("overlayMessage");
+      const startButton = document.getElementById("startButton");
+      const pauseButton = document.getElementById("pauseButton");
+      const scoreValue = document.getElementById("scoreValue");
+      const timeValue = document.getElementById("timeValue");
+      const lifeValue = document.getElementById("lifeValue");
+      const leftButton = document.getElementById("leftButton");
+      const rightButton = document.getElementById("rightButton");
+
+      const backgroundStars = Array.from({ length: 92 }, () => ({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        size: Math.random() * 1.8 + .35,
+        phase: Math.random() * Math.PI * 2,
+        speed: Math.random() * 1.4 + .35
+      }));
+
+      const state = {
+        running: false,
+        paused: false,
+        finished: false,
+        score: 0,
+        lives: 3,
+        seconds: 45,
+        streak: 0,
+        invulnerable: 0,
+        playerX: W / 2,
+        targetX: null,
+        left: false,
+        right: false,
+        stars: [],
+        comets: [],
+        starClock: .35,
+        cometClock: 1.2,
+        previousTime: 0,
+        frame: 0
+      };
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (!state.running) drawScene(0);
+      }
+
+      function random(min, max) { return min + Math.random() * (max - min); }
+      function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
+      function resetGame() {
+        state.running = true;
+        state.paused = false;
+        state.finished = false;
+        state.score = 0;
+        state.lives = 3;
+        state.seconds = 45;
+        state.streak = 0;
+        state.invulnerable = 0;
+        state.playerX = W / 2;
+        state.targetX = null;
+        state.left = false;
+        state.right = false;
+        state.stars = [];
+        state.comets = [];
+        state.starClock = .35;
+        state.cometClock = 1.15;
+        state.previousTime = performance.now();
+        overlay.hidden = true;
+        pauseButton.disabled = false;
+        pauseButton.textContent = "Pause";
+        pauseButton.setAttribute("aria-label", "Pause game");
+        updateHud();
+        cancelAnimationFrame(state.frame);
+        state.frame = requestAnimationFrame(loop);
+      }
+
+      function togglePause() {
+        if (!state.running || state.finished) return;
+        state.paused = !state.paused;
+        if (state.paused) {
+          overlayTitle.textContent = "A quiet moment";
+          overlayMessage.textContent = "Your courier is holding position. Resume when you are ready.";
+          startButton.textContent = "Resume flight";
+          overlay.hidden = false;
+          pauseButton.textContent = "Resume";
+          pauseButton.setAttribute("aria-label", "Resume game");
+          cancelAnimationFrame(state.frame);
+        } else {
+          overlay.hidden = true;
+          pauseButton.textContent = "Pause";
+          pauseButton.setAttribute("aria-label", "Pause game");
+          state.previousTime = performance.now();
+          state.frame = requestAnimationFrame(loop);
+        }
+      }
+
+      function endGame(won) {
+        if (state.finished) return;
+        state.finished = true;
+        state.running = false;
+        cancelAnimationFrame(state.frame);
+        overlayTitle.textContent = won ? "A perfect delivery!" : "Flight complete";
+        overlayMessage.textContent = won
+          ? `You brought home all 15 moonbeams with ${state.lives} shield${state.lives === 1 ? "" : "s"} left. Lovely flying.`
+          : `You gathered ${state.score} moonbeam${state.score === 1 ? "" : "s"}. Every little light counts. Want another run?`;
+        startButton.textContent = "Fly again";
+        overlay.hidden = false;
+        pauseButton.disabled = true;
+        pauseButton.textContent = "Pause";
+        pauseButton.setAttribute("aria-label", "Pause game");
+        updateHud();
+        drawScene(0);
+      }
+
+      function updateHud() {
+        scoreValue.textContent = `${state.score} / 15`;
+        timeValue.textContent = String(Math.ceil(state.seconds));
+        lifeValue.textContent = Array.from({ length: 3 }, (_, i) => i < state.lives ? "◆" : "◇").join(" ");
+        lifeValue.setAttribute("aria-label", `${state.lives} of 3 shields remaining`);
+      }
+
+      function spawnStar() {
+        state.stars.push({
+          x: random(36, W - 36),
+          y: -28,
+          r: random(11, 15),
+          speed: random(150, 230),
+          phase: random(0, Math.PI * 2),
+          spin: random(-2, 2)
+        });
+      }
+
+      function spawnComet() {
+        const x = random(45, W - 45);
+        state.comets.push({
+          x,
+          y: -48,
+          r: random(14, 19),
+          speed: random(230, 330),
+          drift: random(-48, 48),
+          phase: random(0, Math.PI * 2)
+        });
+      }
+
+      function update(dt) {
+        state.seconds = Math.max(0, state.seconds - dt);
+        state.invulnerable = Math.max(0, state.invulnerable - dt);
+
+        const direction = (state.right ? 1 : 0) - (state.left ? 1 : 0);
+        if (direction) {
+          state.playerX += direction * 520 * dt;
+          state.targetX = null;
+        } else if (state.targetX !== null) {
+          const difference = state.targetX - state.playerX;
+          state.playerX += difference * Math.min(1, dt * 11);
+          if (Math.abs(difference) < 1.5) state.targetX = null;
+        }
+        state.playerX = clamp(state.playerX, 34, W - 34);
+
+        state.starClock -= dt;
+        if (state.starClock <= 0) {
+          spawnStar();
+          state.starClock = random(.45, .82);
+        }
+        state.cometClock -= dt;
+        if (state.cometClock <= 0) {
+          spawnComet();
+          state.cometClock = random(1.15, 1.8);
+        }
+
+        const shipY = H - 76;
+        for (let i = state.stars.length - 1; i >= 0; i--) {
+          const star = state.stars[i];
+          star.y += star.speed * dt;
+          star.phase += star.spin * dt;
+          const dx = star.x - state.playerX;
+          const dy = star.y - shipY;
+          if (dx * dx + dy * dy < (star.r + 24) * (star.r + 24)) {
+            state.stars.splice(i, 1);
+            state.score = Math.min(15, state.score + 1);
+            state.streak += 1;
+            if (state.score >= 15) {
+              updateHud();
+              endGame(true);
+              return;
+            }
+          } else if (star.y > H + 30) {
+            state.stars.splice(i, 1);
+            state.streak = 0;
+          }
+        }
+
+        for (let i = state.comets.length - 1; i >= 0; i--) {
+          const comet = state.comets[i];
+          comet.y += comet.speed * dt;
+          comet.x += Math.sin(comet.phase + comet.y / 90) * comet.drift * dt;
+          comet.x = clamp(comet.x, 18, W - 18);
+          const dx = comet.x - state.playerX;
+          const dy = comet.y - shipY;
+          if (state.invulnerable <= 0 && dx * dx + dy * dy < (comet.r + 20) * (comet.r + 20)) {
+            state.comets.splice(i, 1);
+            state.lives -= 1;
+            state.streak = 0;
+            state.invulnerable = 1.35;
+            if (state.lives <= 0) {
+              updateHud();
+              endGame(false);
+              return;
+            }
+          } else if (comet.y > H + 50) {
+            state.comets.splice(i, 1);
+          }
+        }
+
+        updateHud();
+        if (state.seconds <= 0) endGame(false);
+      }
+
+      function drawStarShape(x, y, outer, inner, rotation) {
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const radius = i % 2 === 0 ? outer : inner;
+          const angle = rotation - Math.PI / 2 + i * Math.PI / 5;
+          const px = x + Math.cos(angle) * radius;
+          const py = y + Math.sin(angle) * radius;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+
+      function drawScene(time) {
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, "#171b3b");
+        sky.addColorStop(.58, "#252546");
+        sky.addColorStop(1, "#152d43");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        const glow = ctx.createRadialGradient(690, 122, 8, 690, 122, 280);
+        glow.addColorStop(0, "rgba(200, 168, 255, .18)");
+        glow.addColorStop(1, "rgba(200, 168, 255, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(370, 0, 590, 420);
+
+        for (const dot of backgroundStars) {
+          const twinkle = .35 + .65 * (Math.sin(time * dot.speed + dot.phase) * .5 + .5);
+          ctx.globalAlpha = twinkle;
+          ctx.fillStyle = "#f8f4ff";
+          ctx.beginPath();
+          ctx.arc(dot.x, dot.y, dot.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.save();
+        ctx.shadowColor = "rgba(231, 216, 255, .5)";
+        ctx.shadowBlur = 38;
+        const moon = ctx.createRadialGradient(710, 125, 4, 710, 125, 57);
+        moon.addColorStop(0, "#fff8e9");
+        moon.addColorStop(.72, "#e5d8ff");
+        moon.addColorStop(1, "#c3afea");
+        ctx.fillStyle = moon;
+        ctx.beginPath();
+        ctx.arc(710, 125, 43, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = "rgba(16, 19, 38, .48)";
+        ctx.beginPath();
+        ctx.moveTo(0, 490);
+        ctx.quadraticCurveTo(120, 430, 255, 488);
+        ctx.quadraticCurveTo(410, 548, 565, 485);
+        ctx.quadraticCurveTo(740, 414, 960, 495);
+        ctx.lineTo(960, 600);
+        ctx.lineTo(0, 600);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(158, 244, 210, .16)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 526);
+        ctx.quadraticCurveTo(260, 470, 480, 527);
+        ctx.quadraticCurveTo(710, 584, 960, 514);
+        ctx.stroke();
+
+        for (const star of state.stars) {
+          ctx.save();
+          ctx.shadowColor = "#9ef4d2";
+          ctx.shadowBlur = 18;
+          ctx.fillStyle = "#c8ffe8";
+          drawStarShape(star.x, star.y, star.r, star.r * .44, star.phase);
+          ctx.fill();
+          ctx.restore();
+          ctx.fillStyle = "rgba(255,255,255,.82)";
+          ctx.beginPath();
+          ctx.arc(star.x - 3, star.y - 4, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const comet of state.comets) {
+          ctx.save();
+          ctx.translate(comet.x, comet.y);
+          ctx.rotate(.72);
+          const tail = ctx.createLinearGradient(0, -comet.r * 4, 0, comet.r * .4);
+          tail.addColorStop(0, "rgba(255, 133, 159, 0)");
+          tail.addColorStop(1, "rgba(255, 133, 159, .72)");
+          ctx.fillStyle = tail;
+          ctx.beginPath();
+          ctx.moveTo(0, -comet.r * 4);
+          ctx.quadraticCurveTo(comet.r * .65, -comet.r * 2, comet.r * .7, 0);
+          ctx.lineTo(-comet.r * .7, 0);
+          ctx.quadraticCurveTo(-comet.r * .65, -comet.r * 2, 0, -comet.r * 4);
+          ctx.fill();
+          ctx.rotate(-.72);
+          ctx.shadowColor = "#ff8198";
+          ctx.shadowBlur = 22;
+          const rock = ctx.createRadialGradient(-comet.r * .25, -comet.r * .3, 2, 0, 0, comet.r);
+          rock.addColorStop(0, "#fff0dd");
+          rock.addColorStop(.4, "#ffb58f");
+          rock.addColorStop(1, "#f16c91");
+          ctx.fillStyle = rock;
+          ctx.beginPath();
+          ctx.arc(0, 0, comet.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const shipY = H - 76;
+        const blinking = state.invulnerable > 0 && Math.floor(time * 14) % 2 === 0;
+        if (!blinking) {
+          ctx.save();
+          ctx.translate(state.playerX, shipY);
+          ctx.shadowColor = "#78f5d0";
+          ctx.shadowBlur = 26;
+          ctx.fillStyle = "#6fe6d0";
+          ctx.beginPath();
+          ctx.moveTo(0, -27);
+          ctx.lineTo(21, 22);
+          ctx.lineTo(0, 14);
+          ctx.lineTo(-21, 22);
+          ctx.closePath();
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = "#d4fff2";
+          ctx.beginPath();
+          ctx.ellipse(0, -4, 8, 12, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#a8fff0";
+          ctx.beginPath();
+          ctx.moveTo(-7, 22);
+          ctx.lineTo(0, random(29, 44));
+          ctx.lineTo(7, 22);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = "rgba(255,255,255,.58)";
+        ctx.font = "700 14px system-ui, sans-serif";
+        ctx.fillText("NIGHT ROUTE  ·  01", 28, 38);
+      }
+
+      function loop(now) {
+        if (!state.running || state.paused) return;
+        const dt = Math.min(.05, Math.max(0, (now - state.previousTime) / 1000));
+        state.previousTime = now;
+        update(dt);
+        drawScene(now / 1000);
+        if (state.running && !state.paused) state.frame = requestAnimationFrame(loop);
+      }
+
+      function pointerToGameX(event) {
+        const rect = canvas.getBoundingClientRect();
+        return clamp(((event.clientX - rect.left) / rect.width) * W, 34, W - 34);
+      }
+
+      canvas.addEventListener("pointerdown", (event) => {
+        if (!state.running || state.paused) return;
+        event.preventDefault();
+        canvas.setPointerCapture(event.pointerId);
+        state.targetX = pointerToGameX(event);
+      });
+
+      canvas.addEventListener("pointermove", (event) => {
+        if (!state.running || state.paused) return;
+        if (event.pointerType === "mouse" || event.buttons > 0) state.targetX = pointerToGameX(event);
+      });
+
+      function bindHoldButton(button, direction) {
+        const press = (event) => {
+          event.preventDefault();
+          state[direction] = true;
+          button.setAttribute("aria-pressed", "true");
+          if (button.setPointerCapture && event.pointerId !== undefined) button.setPointerCapture(event.pointerId);
+        };
+        const release = () => {
+          state[direction] = false;
+          button.setAttribute("aria-pressed", "false");
+        };
+        button.addEventListener("pointerdown", press);
+        button.addEventListener("pointerup", release);
+        button.addEventListener("pointercancel", release);
+        button.addEventListener("lostpointercapture", release);
+        button.addEventListener("contextmenu", (event) => event.preventDefault());
+      }
+
+      bindHoldButton(leftButton, "left");
+      bindHoldButton(rightButton, "right");
+
+      window.addEventListener("keydown", (event) => {
+        const key = event.key.toLowerCase();
+        if (["arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
+        if (key === "arrowleft" || key === "a") state.left = true;
+        if (key === "arrowright" || key === "d") state.right = true;
+        if (key === "p" && !event.repeat) togglePause();
+      });
+
+      window.addEventListener("keyup", (event) => {
+        const key = event.key.toLowerCase();
+        if (key === "arrowleft" || key === "a") state.left = false;
+        if (key === "arrowright" || key === "d") state.right = false;
+      });
+
+      window.addEventListener("blur", () => {
+        state.left = false;
+        state.right = false;
+      });
+
+      startButton.addEventListener("click", () => {
+        if (state.paused) togglePause();
+        else resetGame();
+      });
+      pauseButton.addEventListener("click", togglePause);
+      window.addEventListener("resize", resizeCanvas, { passive: true });
+
+      resizeCanvas();
+    })();
+  </script>
+</body>
+</html>

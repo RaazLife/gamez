@@ -14,16 +14,16 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
-import { games, genres } from "@/lib/games";
+import type { Game } from "@/lib/games";
 import { GameCard } from "@/components/game-card";
 import { SiteHeader } from "@/components/site-header";
 
-type Category = (typeof genres)[number];
+type HomeHubProps = { catalogue: Game[] };
 
-export function HomeHub() {
+export function HomeHub({ catalogue }: HomeHubProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
-  const [activeGenre, setActiveGenre] = useState<Category>("All games");
+  const [activeGenre, setActiveGenre] = useState("All games");
   const [savedGames, setSavedGames] = useState<string[]>([]);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -61,14 +61,16 @@ export function HomeHub() {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
+  const categories = useMemo(() => ["All games", ...Array.from(new Set(catalogue.map((game) => game.genre)))], [catalogue]);
+
   const filteredGames = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return games.filter((game) => {
+    return catalogue.filter((game) => {
       const matchesGenre = activeGenre === "All games" || game.genre === activeGenre;
       const matchesSearch = !query || `${game.title} ${game.genre} ${game.kicker} ${game.description}`.toLowerCase().includes(query);
       return matchesGenre && matchesSearch;
     });
-  }, [activeGenre, search]);
+  }, [activeGenre, catalogue, search]);
 
   function toggleSaved(slug: string) {
     setSavedGames((current) => {
@@ -83,7 +85,8 @@ export function HomeHub() {
   }
 
   function surpriseMe() {
-    const game = games[Math.floor(Math.random() * games.length)];
+    if (!catalogue.length) return;
+    const game = catalogue[Math.floor(Math.random() * catalogue.length)];
     router.push(`/games/${game.slug}`);
   }
 
@@ -133,7 +136,7 @@ export function HomeHub() {
           <section className="lobby-section" id="explore" aria-labelledby="lobby-title">
             <div className="section-heading">
               <div>
-                <p className="section-kicker">THE LOBBY <span>·</span> {games.length} GAMES, ZERO WAITING</p>
+                <p className="section-kicker">THE LOBBY <span>·</span> {catalogue.length} GAMES, ZERO WAITING</p>
                 <h2 id="lobby-title">Find your kind of fun<span className="heading-period">.</span></h2>
               </div>
               <button className="surprise-button" type="button" onClick={surpriseMe}>
@@ -143,7 +146,7 @@ export function HomeHub() {
 
             <div className="discover-row" id="categories">
               <div className="genre-list" role="tablist" aria-label="Filter games by category">
-                {genres.map((genre) => (
+                {categories.map((genre) => (
                   <button
                     key={genre}
                     type="button"
@@ -211,7 +214,7 @@ export function HomeHub() {
               <span>gamez<span className="brand-period">.</span></span>
             </Link>
             <p>Good games for the gaps in your day.</p>
-            <span className="footer-made">MADE FOR THE IN-BETWEEN <span>✳</span></span>
+            <Link className="footer-made footer-developer-link" href="/developers">FOR DEVELOPERS <span>✳</span></Link>
           </div>
         </footer>
       </main>

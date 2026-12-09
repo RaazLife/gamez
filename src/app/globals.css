@@ -153,6 +153,7 @@ img { max-width: 100%; }
 .game-card-link { display: block; }
 .game-card-art { position: relative; aspect-ratio: 1.5 / 1; overflow: hidden; background: color-mix(in srgb, var(--game-accent) 23%, #e4e5d9); border-radius: 13px; isolation: isolate; }
 .cover-image { z-index: -2; object-fit: cover; transition: transform .55s cubic-bezier(.2,.8,.2,1); }
+.remote-cover-image { position: absolute; inset: 0; background-position: center; background-size: cover; }
 .game-card:hover .cover-image { transform: scale(1.055); }
 .game-card-art::after { position: absolute; inset: 38% 0 0; z-index: -1; content: ""; background: linear-gradient(180deg, transparent, rgba(21,28,30,.19)); pointer-events: none; }
 .game-card-badge { position: absolute; top: 11px; left: 11px; max-width: calc(100% - 54px); padding: 6px 8px; overflow: hidden; color: #323a31; background: rgba(249,247,236,.9); border: 1px solid rgba(255,255,255,.42); border-radius: 5px; font-size: 8px; font-weight: 800; letter-spacing: .75px; text-overflow: ellipsis; white-space: nowrap; backdrop-filter: blur(7px); }
