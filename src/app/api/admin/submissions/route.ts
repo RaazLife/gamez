@@ -20,7 +20,7 @@ export async function GET(request: Request) {
 
   let query = reviewer.database
     .from("game_submissions")
-    .select("id,title,developer_name,developer_email,developer_url,genre,kicker,description,controls,cover_url,source_type,source_url,build_object_path,uploaded_file_name,status,reviewer_notes,reviewed_at,created_at,target_published_game_id,released_at")
+    .select("id,title,developer_name,developer_email,developer_url,genre,kicker,description,controls,cover_url,source_type,build_method,source_url,build_object_path,uploaded_file_name,status,reviewer_notes,reviewed_at,created_at,target_published_game_id,released_at")
     .order("created_at", { ascending: false })
     .limit(100);
 

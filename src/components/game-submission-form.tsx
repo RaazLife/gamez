@@ -1,13 +1,16 @@
 "use client";
 
 import { createClient } from "@supabase/supabase-js";
-import { ArrowUpRight, Check, FileArchive, Link2, LoaderCircle, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Check, Code2, FileArchive, Link2, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useCallback, useState } from "react";
+import { Html5GameBuilder } from "@/components/html5-game-builder";
 import { usePlayerAuth } from "@/components/player-auth";
 import { TurnstileWidget } from "@/components/turnstile-widget";
+import { createStarterGameFiles, zipGameBuildFiles } from "@/lib/game-builder";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
+import type { BuildFiles } from "@/lib/game-build-preview";
 
-type SourceType = "hosted" | "uploaded";
+type SourceType = "hosted" | "uploaded" | "code";
 type GameSubmissionFormProps = { enabled: boolean };
 
 type ApiResponse = { error?: string; id?: string; status?: string; path?: string; token?: string; bucket?: string };
@@ -29,9 +32,11 @@ function responseError(body: unknown, fallback: string) {
 export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
   const { client, user, authReady, openAuthDialog } = usePlayerAuth();
   const [sourceType, setSourceType] = useState<SourceType>("hosted");
-  const [file, setFile] = useState<File | null>(null);
+  const [gameTitle, setGameTitle] = useState("");
+  const [buildFiles, setBuildFiles] = useState<BuildFiles | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [submissionId, setSubmissionId] = useState("");
@@ -95,7 +100,6 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     const controls = String(formData.get("controls") ?? "").trim();
     const sourceUrl = String(formData.get("sourceUrl") ?? "").trim();
     const coverUrl = String(formData.get("coverUrl") ?? "").trim();
-    const rightsConfirmed = formData.get("rightsConfirmed") === "on";
 
     if (!turnstileToken) {
       setErrorMessage("Complete the verification check before submitting.");
@@ -105,8 +109,14 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       setErrorMessage("Enter a public HTTPS game URL on a different origin from Gamez.");
       return;
     }
-    if (sourceType === "uploaded" && !file) {
-      setErrorMessage("Choose the HTML5 game ZIP you want us to review.");
+    if (sourceType !== "hosted" && (!buildFiles || !Object.hasOwn(buildFiles, "index.html"))) {
+      setErrorMessage(sourceType === "code"
+        ? "Build a game or load a ZIP before sending it for review."
+        : "Import an HTML5 ZIP or folder before sending it for review.");
+      return;
+    }
+    if (!rightsConfirmed) {
+      setErrorMessage("Confirm that you own or have permission to submit the game and artwork.");
       return;
     }
     if (developerUrl && !safeHttpsUrl(developerUrl)) {
@@ -123,15 +133,20 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       let buildObjectPath = "";
       const token = turnstileToken;
 
-      if (sourceType === "uploaded" && file) {
-        if (!file.name.toLowerCase().endsWith(".zip") || file.size < 1 || file.size > maxZipBytes) {
-          throw new Error(`Choose a ZIP file no larger than ${Math.floor(maxZipBytes / (1024 * 1024))} MB.`);
+      if (sourceType !== "hosted" && buildFiles) {
+        setErrorMessage("");
+        const archiveBytes = await zipGameBuildFiles(buildFiles);
+        if (archiveBytes.byteLength > maxZipBytes) {
+          throw new Error(`The packaged game ZIP must be no larger than ${Math.floor(maxZipBytes / (1024 * 1024))} MB.`);
         }
+        const archiveBuffer = new ArrayBuffer(archiveBytes.byteLength);
+        new Uint8Array(archiveBuffer).set(archiveBytes);
+        const archive = new File([archiveBuffer], "game-build.zip", { type: "application/zip" });
 
         const ticketResponse = await fetch("/api/game-submissions/upload-url", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ fileName: file.name, fileSize: file.size, turnstileToken: token, website }),
+          body: JSON.stringify({ fileName: archive.name, fileSize: archive.size, turnstileToken: token, website }),
         });
         const ticket = await readApiResponse(ticketResponse, "A secure upload could not be prepared.");
         if (!ticket.path || !ticket.token || !ticket.bucket) throw new Error("A secure upload could not be prepared.");
@@ -141,8 +156,8 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
         });
         const { error: uploadError } = await storage.storage
           .from(ticket.bucket || bucketName)
-          .uploadToSignedUrl(ticket.path, ticket.token, file, { contentType: "application/zip", upsert: false });
-        if (uploadError) throw new Error("The ZIP upload did not finish. Please try again.");
+          .uploadToSignedUrl(ticket.path, ticket.token, archive, { contentType: "application/zip", upsert: false });
+        if (uploadError) throw new Error("The private ZIP upload did not finish. Please try again.");
 
         buildObjectPath = ticket.path;
         setTurnstileToken("");
@@ -162,7 +177,8 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
           description,
           controls,
           coverUrl,
-          sourceType,
+          sourceType: sourceType === "hosted" ? "hosted" : "uploaded",
+          buildMethod: sourceType === "hosted" ? "hosted_url" : sourceType === "code" ? "code_editor" : "zip_upload",
           sourceUrl: sourceType === "hosted" ? sourceUrl : "",
           buildObjectPath,
           rightsConfirmed,
@@ -174,7 +190,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       setSubmissionId(result.id ?? "received");
       setTurnstileToken("");
       setTurnstileResetNonce((current) => current + 1);
-      setFile(null);
+      setBuildFiles(null);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Something went wrong. Please try again.");
       setTurnstileToken("");
@@ -182,6 +198,12 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function selectSourceType(nextType: SourceType) {
+    setSourceType(nextType);
+    setRightsConfirmed(false);
+    if (nextType === "code") setBuildFiles((current) => current ?? createStarterGameFiles());
   }
 
   return (
@@ -200,7 +222,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
           <div className="submission-form-grid">
             <label className="form-field">
               <span>Game title <i>*</i></span>
-              <input name="title" type="text" required maxLength={80} autoComplete="off" placeholder="The name players will see" />
+              <input name="title" type="text" required maxLength={80} autoComplete="off" value={gameTitle} onChange={(event) => setGameTitle(event.currentTarget.value)} placeholder="The name players will see" />
             </label>
             <label className="form-field">
               <span>Developer / studio <i>*</i></span>
@@ -248,41 +270,46 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
           </div>
 
           <fieldset className="source-choice">
-            <legend>How should we review the game? <i>*</i></legend>
+            <legend>Choose how you want to build or provide the game <i>*</i></legend>
             <label className={`source-choice-card${sourceType === "hosted" ? " source-choice-active" : ""}`}>
-              <input type="radio" name="sourceType" value="hosted" checked={sourceType === "hosted"} onChange={() => setSourceType("hosted")} />
+              <input type="radio" name="sourceType" value="hosted" checked={sourceType === "hosted"} onChange={() => selectSourceType("hosted")} />
               <span className="source-choice-icon"><Link2 size={18} aria-hidden="true" /></span>
-              <span><strong>Hosted HTTPS URL</strong><small>We&apos;ll test the game in an isolated player.</small></span>
+              <span><strong>Hosted HTTPS URL</strong><small>Point us to a public game on your own host.</small></span>
             </label>
             <label className={`source-choice-card${sourceType === "uploaded" ? " source-choice-active" : ""}`}>
-              <input type="radio" name="sourceType" value="uploaded" checked={sourceType === "uploaded"} onChange={() => setSourceType("uploaded")} />
+              <input type="radio" name="sourceType" value="uploaded" checked={sourceType === "uploaded"} onChange={() => selectSourceType("uploaded")} />
               <span className="source-choice-icon"><FileArchive size={18} aria-hidden="true" /></span>
-              <span><strong>HTML5 ZIP build</strong><small>Private during review; approved builds can be safely hosted from the ZIP itself.</small></span>
+              <span><strong>Upload an HTML5 ZIP</strong><small>Import it into the code editor, make changes, and preview it.</small></span>
+            </label>
+            <label className={`source-choice-card${sourceType === "code" ? " source-choice-active" : ""}`}>
+              <input type="radio" name="sourceType" value="code" checked={sourceType === "code"} onChange={() => selectSourceType("code")} />
+              <span className="source-choice-icon"><Code2 size={18} aria-hidden="true" /></span>
+              <span><strong>Build in Gamez</strong><small>Start from a small HTML/CSS/JS game—no ZIP or host required.</small></span>
             </label>
           </fieldset>
 
           {sourceType === "hosted" ? (
             <label className="form-field form-field-wide source-input-field">
               <span>Playable game URL <i>*</i></span>
-              <input name="sourceUrl" type="url" required maxLength={2048} placeholder="https://games.yourstudio.com/my-game/" />
-              <small>The URL must allow embedding from Gamez. We&apos;ll also provide an &quot;open on developer site&quot; link.</small>
+              <input name="sourceUrl" type="url" required maxLength={2048} placeholder="https://games.yourstudio.com/my-game/" onChange={() => setRightsConfirmed(false)} />
+              <small>The URL must allow embedding from Gamez. We&apos;ll also preview it in a restrictive sandbox.</small>
             </label>
           ) : (
-            <label className="form-field form-field-wide source-input-field file-picker-field">
-              <span>HTML5 build ZIP <i>*</i></span>
-              <input
-                name="gameZip"
-                type="file"
-                required
-                accept=".zip,application/zip,application/x-zip-compressed"
-                onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)}
-              />
-              <small>Maximum {Math.floor(maxZipBytes / (1024 * 1024))} MB. Keep <code>index.html</code> at the ZIP root; see the review guide before uploading.</small>
-            </label>
+            <Html5GameBuilder
+              title={gameTitle.trim() || "your game"}
+              files={buildFiles}
+              previewId="new-game-sandbox-preview"
+              disabled={busy}
+              allowStarter={sourceType === "code"}
+              onFilesChange={(nextFiles) => {
+                setBuildFiles(nextFiles);
+                setRightsConfirmed(false);
+              }}
+            />
           )}
 
           <label className="rights-confirmation">
-            <input name="rightsConfirmed" type="checkbox" required />
+            <input name="rightsConfirmed" type="checkbox" required checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.currentTarget.checked)} />
             <span>I have authority to submit this game and its artwork, and can provide proof of the necessary rights. I understand this grants Gamez permission to review the submission only; publication and monetization require a separate written agreement.</span>
           </label>
 

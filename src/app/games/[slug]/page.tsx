@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Clock3, Gamepad2, Keyboard, MousePointer2 } from "lucide-react";
 import { ArcadeGame } from "@/components/arcade-game";
+import { GameEngagement } from "@/components/game-engagement";
 import { GameCard } from "@/components/game-card";
 import { SiteHeader } from "@/components/site-header";
 import { getPublishedGames } from "@/lib/catalog";
@@ -134,6 +135,7 @@ export default async function GamePage({ params }: GamePageProps) {
                   </p>
                 )}
               </section>
+              {game.source && <GameEngagement slug={game.slug} title={game.title} />}
             </div>
 
             <aside className="game-sidebar">
