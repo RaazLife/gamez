@@ -29,6 +29,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<AuthMessage | null>(null);
+  const [canResendConfirmation, setCanResendConfirmation] = useState(false);
 
   useEffect(() => {
     if (!client) return;
@@ -75,6 +76,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     setEmail("");
     setPassword("");
     setMessage(null);
+    setCanResendConfirmation(false);
     setDialogOpen(true);
   }, [client]);
 
@@ -87,6 +89,30 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       return false;
     }
   }, [client]);
+
+  async function resendConfirmationEmail() {
+    if (!client || busy) return;
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setMessage({ tone: "error", text: "Enter your email address first." });
+      return;
+    }
+
+    setBusy(true);
+    setMessage(null);
+    try {
+      const { error } = await client.auth.resend({ type: "signup", email: normalizedEmail });
+      if (error) throw error;
+      setMessage({
+        tone: "success",
+        text: "If an account is waiting for confirmation, a new link has been sent. Check your inbox and spam folder.",
+      });
+    } catch {
+      setMessage({ tone: "error", text: "Could not request a confirmation link right now. Please wait a few minutes and try again." });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submitAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,27 +141,40 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
           error?: string;
           session?: { access_token: string; refresh_token: string } | null;
         };
-        if (!response.ok) throw new Error(result.error || "Could not create an account.");
+        if (!response.ok) {
+          setMessage({ tone: "error", text: result.error || "Could not create an account. Please try again." });
+          return;
+        }
         if (result.session) {
           const { error } = await client.auth.setSession(result.session);
           if (error) throw error;
         }
         setPassword("");
         if (result.session) {
+          setCanResendConfirmation(false);
           setDialogOpen(false);
         } else {
+          setCanResendConfirmation(true);
           setMessage({ tone: "success", text: "Check your inbox for a confirmation link, then sign in. Guest play stays available." });
         }
       } else {
         const { error } = await client.auth.signInWithPassword({ email: normalizedEmail, password });
-        if (error) throw error;
+        if (error) {
+          setCanResendConfirmation(true);
+          setMessage({
+            tone: "error",
+            text: "Could not sign in with those details. If you have not confirmed your email, you can request another link below.",
+          });
+          return;
+        }
         setPassword("");
+        setCanResendConfirmation(false);
         setDialogOpen(false);
       }
     } catch {
       setMessage({
         tone: "error",
-        text: mode === "signin" ? "Could not sign in with those details." : "Could not create an account. Check the email and try again.",
+        text: mode === "signin" ? "Could not sign in with those details." : "Could not create an account. Please try again.",
       });
     } finally {
       setBusy(false);
@@ -198,10 +237,21 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
                   setMode((current) => current === "signin" ? "signup" : "signin");
                   setMessage(null);
                   setPassword("");
+                  setCanResendConfirmation(false);
                 }}
               >
                 {mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
               </button>
+              {canResendConfirmation && (
+                <button
+                  className="player-auth-switch"
+                  type="button"
+                  onClick={() => void resendConfirmationEmail()}
+                  disabled={busy || !email.trim()}
+                >
+                  Resend confirmation email
+                </button>
+              )}
             </form>
             <p className="player-auth-privacy">Gamez does not store your password. Authentication and account security are handled by Supabase.</p>
           </section>
