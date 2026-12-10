@@ -4,7 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
-import { ArrowRight, BadgeCheck, Clock3, ImagePlus, LoaderCircle, LogOut, Megaphone, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowRight, BadgeCheck, Clock3, Code2, ImagePlus, LoaderCircle, LogOut, Megaphone, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { DeveloperBuildEditor } from "@/components/developer-build-editor";
 import { usePlayerAuth } from "@/components/player-auth";
 
 type DeveloperGame = {
@@ -13,14 +14,25 @@ type DeveloperGame = {
   title: string;
   coverUrl: string | null;
   developerAdsInterest: boolean;
+  sourceType: "hosted" | "uploaded";
+  currentVersionNumber: number;
   hasPendingArtwork: boolean;
   pendingArtworkPreviewUrl: string | null;
 };
+type ArchivedDeveloperGame = {
+  id: string;
+  slug: string;
+  title: string;
+  coverUrl: string | null;
+  archivedAt: string | null;
+  currentVersionNumber: number;
+};
 
-type DeveloperSubmission = { id: string; title: string; status: string; created_at: string };
+type DeveloperSubmission = { id: string; title: string; status: string; created_at: string; target_published_game_id?: string | null; released_at?: string | null };
 type ApiBody = {
   error?: string;
   games?: DeveloperGame[];
+  archivedGames?: ArchivedDeveloperGame[];
   submissions?: DeveloperSubmission[];
   claimedGames?: number;
   claimedSubmissions?: number;
@@ -44,7 +56,9 @@ function formatDate(value: string) {
 export function DeveloperDashboard() {
   const { client, user, authReady, openAuthDialog, signOut } = usePlayerAuth();
   const [games, setGames] = useState<DeveloperGame[]>([]);
+  const [archivedGames, setArchivedGames] = useState<ArchivedDeveloperGame[]>([]);
   const [submissions, setSubmissions] = useState<DeveloperSubmission[]>([]);
+  const [editorGameId, setEditorGameId] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadedUserId, setLoadedUserId] = useState("");
   const [busyId, setBusyId] = useState("");
@@ -62,15 +76,18 @@ export function DeveloperDashboard() {
       if (!response.ok) {
         setErrorMessage(body.error || "Could not load your developer account.");
         setGames([]);
+        setArchivedGames([]);
         setSubmissions([]);
         setLoadedUserId(userId);
         return;
       }
       setGames(Array.isArray(body.games) ? body.games : []);
+      setArchivedGames(Array.isArray(body.archivedGames) ? body.archivedGames : []);
       setSubmissions(Array.isArray(body.submissions) ? body.submissions : []);
       setLoadedUserId(userId);
     } catch {
       setGames([]);
+      setArchivedGames([]);
       setSubmissions([]);
       setLoadedUserId(userId);
       setErrorMessage("Could not reach the developer service. Please retry.");
@@ -156,6 +173,7 @@ export function DeveloperDashboard() {
       const updateBody = await readBody(updateResponse);
       if (!updateResponse.ok) throw new Error(updateBody.error || "Could not send the artwork for review.");
       setStatusMessage(`“${game.title}” artwork is waiting for review. The current thumbnail stays live until approval.`);
+      setRightsConfirmed((current) => ({ ...current, [game.id]: false }));
       await loadDashboard(user.id);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not update this artwork.");
@@ -189,12 +207,41 @@ export function DeveloperDashboard() {
     }
   }
 
+  async function archiveGame(game: DeveloperGame) {
+    if (!user || busyId) return;
+    const confirmed = window.confirm(
+      `Archive “${game.title}” and remove it from the public Gamez lobby? Gamez will stop launching it, but the build, artwork, submission and review history, and all player checkpoints are retained. An admin can restore the listing and its saves later.`,
+    );
+    if (!confirmed) return;
+
+    setBusyId(game.id);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const response = await fetch(`/api/developers/games/${encodeURIComponent(game.id)}`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const body = await readBody(response);
+      if (!response.ok) throw new Error(body.error || "Could not remove this project.");
+      setEditorGameId("");
+      setStatusMessage(`“${game.title}” is now archived. Its build, submission history, artwork, and player checkpoints are retained for restoration.`);
+      await loadDashboard(user.id);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not remove this project.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   async function handleSignOut() {
     const success = await signOut();
     if (success) {
       setGames([]);
+      setArchivedGames([]);
       setSubmissions([]);
       setLoadedUserId("");
+      setEditorGameId("");
     }
     setStatusMessage(success ? "You are signed out. Guest play and local saves remain available." : "Could not sign out. Please retry.");
   }
@@ -221,6 +268,7 @@ export function DeveloperDashboard() {
 
   const hasCurrentDashboard = loadedUserId === user.id;
   const visibleGames = hasCurrentDashboard ? games : [];
+  const visibleArchivedGames = hasCurrentDashboard ? archivedGames : [];
   const visibleSubmissions = hasCurrentDashboard ? submissions : [];
 
   return (
@@ -257,8 +305,31 @@ export function DeveloperDashboard() {
                 <div className="developer-managed-game-title"><span className="developer-managed-status"><BadgeCheck size={13} aria-hidden="true" /> LIVE LISTING</span><h4>{game.title}</h4><Link href={`/games/${game.slug}`} target="_blank" rel="noopener noreferrer">Open public game page <ArrowRight size={13} aria-hidden="true" /></Link></div>
               </div>
 
+              <div className="developer-project-actions">
+                <span>Current version {game.currentVersionNumber || 1}</span>
+                <div>
+                  <button className="button button-quiet" type="button" onClick={() => setEditorGameId((current) => current === game.id ? "" : game.id)} disabled={Boolean(busyId)} aria-expanded={editorGameId === game.id}>
+                    <Code2 size={14} aria-hidden="true" /> {editorGameId === game.id ? "Close editor" : "Update version"}
+                  </button>
+                  <button className="button button-quiet developer-delete-project" type="button" onClick={() => void archiveGame(game)} disabled={Boolean(busyId)}>
+                    {busyId === game.id ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />} Archive project
+                  </button>
+                </div>
+              </div>
+              {editorGameId === game.id && (
+                <DeveloperBuildEditor
+                  game={game}
+                  onCancel={() => setEditorGameId("")}
+                  onComplete={(message) => {
+                    setEditorGameId("");
+                    setStatusMessage(message);
+                    void loadDashboard(user.id);
+                  }}
+                />
+              )}
+
               <div className="developer-artwork-controls">
-                <label className="developer-artwork-rights"><input type="checkbox" checked={rightsConfirmed[game.id] ?? false} onChange={(event) => setRightsConfirmed((current) => ({ ...current, [game.id]: event.currentTarget.checked }))} /><span>I own or have permission to use the new artwork on Gamez.</span></label>
+                <label className="developer-artwork-rights"><input type="checkbox" checked={rightsConfirmed[game.id] ?? false} disabled={busyId === game.id} onChange={(event) => { const checked = event.currentTarget.checked; setRightsConfirmed((current) => ({ ...current, [game.id]: checked })); }} /><span>I own or have permission to use the new artwork on Gamez.</span></label>
                 <label className={`button button-quiet developer-upload-button${busyId === game.id ? " developer-upload-busy" : ""}`}>
                   {busyId === game.id ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <ImagePlus size={15} aria-hidden="true" />}
                   {busyId === game.id ? "Saving…" : "Request thumbnail change"}
@@ -276,16 +347,40 @@ export function DeveloperDashboard() {
         </div>
       )}
 
-      <div className="developer-dashboard-section-heading developer-submissions-heading"><div><span className="article-index">IN REVIEW</span><h3>Your submissions</h3></div><span>{visibleSubmissions.length} {visibleSubmissions.length === 1 ? "submission" : "submissions"}</span></div>
+      {visibleArchivedGames.length > 0 && (
+        <section className="developer-archived-projects" aria-labelledby="developer-archived-title">
+          <span className="article-index">REMOVED FROM THE LOBBY</span>
+          <h3 id="developer-archived-title">Archived projects</h3>
+          <div className="developer-archived-project-list">
+            {visibleArchivedGames.map((game) => (
+              <div className="developer-archived-project" key={game.id}>
+                <strong>{game.title} · version {game.currentVersionNumber || 1}</strong>
+                <span>{game.archivedAt ? `Archived ${formatDate(game.archivedAt)}` : "Archived"} · build, artwork, history, and player checkpoints retained</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <div className="developer-dashboard-section-heading developer-submissions-heading"><div><span className="article-index">SUBMISSION HISTORY</span><h3>Your submissions</h3></div><span>{visibleSubmissions.length} {visibleSubmissions.length === 1 ? "submission" : "submissions"}</span></div>
       {loading || !hasCurrentDashboard ? (
         <div className="developer-dashboard-empty" role="status"><LoaderCircle className="admin-spinner" size={17} aria-hidden="true" /> Loading submissions…</div>
       ) : visibleSubmissions.length === 0 ? (
         <div className="developer-dashboard-empty"><strong>No submissions yet.</strong><span>Start one when your HTML5 game and rights information are ready.</span></div>
       ) : (
         <ul className="developer-submission-list">
-          {visibleSubmissions.map((submission) => (
-            <li key={submission.id}><div><strong>{submission.title}</strong><span>Submitted {formatDate(submission.created_at)}</span></div><span className={`developer-submission-status developer-submission-status-${submission.status}`}>{submission.status}</span></li>
-          ))}
+          {visibleSubmissions.map((submission) => {
+            const displayedStatus = submission.released_at ? "released" : submission.status;
+            return (
+              <li key={submission.id}>
+                <div>
+                  <strong>{submission.title}{submission.target_published_game_id ? " · version update" : ""}</strong>
+                  <span>Submitted {formatDate(submission.created_at)}{submission.released_at ? ` · released ${formatDate(submission.released_at)}` : ""}</span>
+                </div>
+                <span className={`developer-submission-status developer-submission-status-${displayedStatus}`}>{displayedStatus}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
 

@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
   title: "Developer dashboard",
-  description: "Manage your verified Gamez developer account, published games, and artwork requests.",
+  description: "Manage published Gamez projects, preview version updates, request reviewed artwork changes, and archive listings safely.",
   alternates: { canonical: "/developers/dashboard" },
   robots: { index: false, follow: false },
 };
@@ -28,7 +28,7 @@ export default function DeveloperDashboardPage() {
           <section className="developer-hero developer-dashboard-hero">
             <span className="developer-eyebrow"><span /> VERIFIED DEVELOPER ACCESS</span>
             <h1>Your games.<br /><em>Your account.</em></h1>
-            <p>Use your Gamez account to follow submissions, request reviewed thumbnail changes for your published games, and register interest in future platform-managed ad placements.</p>
+            <p>Use your verified Gamez account to follow submissions, preview and submit game-version updates, request reviewed artwork changes, and reversibly archive a public listing.</p>
             <div className="developer-hero-points"><span><ShieldCheck size={14} aria-hidden="true" /> Review and publishing safeguards stay in place</span><span><ShieldCheck size={14} aria-hidden="true" /> Artwork remains private until approved</span></div>
           </section>
 

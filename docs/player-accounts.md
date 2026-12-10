@@ -17,7 +17,8 @@ The `player_game_sessions` table is protected by row-level security: an authenti
 - New submissions are associated with the authenticated user ID but remain private and pending. Reviewer approval, a signed agreement, and the separate publication action are still required.
 - Older submissions can be linked only after signing into a confirmed account whose email exactly matches the contact email recorded on those submissions. A claim never takes ownership away from another account.
 - A developer can request a new thumbnail only for a published game linked to their account. JPEG, PNG, and WebP files up to 5 MiB are uploaded to a private review bucket. The public thumbnail does not change until an allowlisted reviewer approves it. The current public artwork remains live while a change is pending.
-- Developers can register interest in future Gamez-managed ad placements. This is only an expression of interest—not a live ad slot, ad agreement, or revenue-share approval.
+- Developers can register interest in future Gamez-managed ad placements. This is only an expression of interest—not a live ad slot, ad agreement, or revenue-share approval. The Sticky Man Fights sample shows static intermission placeholders after level completion, defeat, and campaign completion; it has no provider code, ad requests, or tracking. AdSense integration remains deferred.
+- Project deletion in the dashboard is a reversible archive: it unpublishes the listing and stops Gamez launches while retaining its static build, submission/review history, artwork, account checkpoints, and guest-device checkpoints. Admins can restore it; archive never purges saves. There is no permanent-removal action in this flow.
 
 ## Game state and saved sessions
 

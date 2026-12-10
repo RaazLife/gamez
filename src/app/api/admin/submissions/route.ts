@@ -20,7 +20,7 @@ export async function GET(request: Request) {
 
   let query = reviewer.database
     .from("game_submissions")
-    .select("id,title,developer_name,developer_email,developer_url,genre,kicker,description,controls,cover_url,source_type,source_url,build_object_path,uploaded_file_name,status,reviewer_notes,reviewed_at,created_at")
+    .select("id,title,developer_name,developer_email,developer_url,genre,kicker,description,controls,cover_url,source_type,source_url,build_object_path,uploaded_file_name,status,reviewer_notes,reviewed_at,created_at,target_published_game_id,released_at")
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -31,13 +31,23 @@ export async function GET(request: Request) {
 
   const { data: publishedGames, error: publishedGamesError } = await reviewer.database
     .from("published_games")
-    .select("source_submission_id,slug,is_published,license_status")
-    .not("source_submission_id", "is", null);
+    .select("id,developer_user_id,source_submission_id,slug,title,is_published,license_status,archived_at,current_version_number,updated_at")
+    .not("source_submission_id", "is", null)
+    .order("updated_at", { ascending: false })
+    .limit(200);
   if (publishedGamesError) return adminJson({ error: "Could not load publication status. Apply the latest publishing migration, then retry." }, 503);
 
+  const publicGameById = new Map((publishedGames ?? []).map((game) => [game.id, {
+    id: game.id,
+    slug: game.slug,
+    title: game.title,
+    is_published: game.is_published,
+    license_status: game.license_status,
+    current_version_number: game.current_version_number,
+  }]));
   const publishedBySubmission = new Map(
     (publishedGames ?? []).flatMap((game) => game.source_submission_id
-      ? [[game.source_submission_id, { slug: game.slug, is_published: game.is_published, license_status: game.license_status }] as const]
+      ? [[game.source_submission_id, publicGameById.get(game.id)!] as const]
       : []),
   );
 
@@ -110,7 +120,19 @@ export async function GET(request: Request) {
   return adminJson({
     submissions: (data ?? []).map((submission) => ({
       ...submission,
-      published_game: publishedBySubmission.get(submission.id) ?? null,
+      published_game: (submission.target_published_game_id
+        ? publicGameById.get(submission.target_published_game_id)
+        : publishedBySubmission.get(submission.id)) ?? null,
+    })),
+    games: (publishedGames ?? []).filter((game) => game.is_published || game.archived_at).map((game) => ({
+      id: game.id,
+      developer_user_id: game.developer_user_id,
+      slug: game.slug,
+      title: game.title,
+      is_published: game.is_published,
+      license_status: game.license_status,
+      archived_at: game.archived_at,
+      current_version_number: game.current_version_number,
     })),
     artworkRequests,
     adInterests,

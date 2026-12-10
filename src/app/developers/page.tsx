@@ -68,6 +68,46 @@ export default function DevelopersPage() {
             </article>
           </section>
 
+          <section className="developer-save-guide" id="checkpoint-sync" aria-labelledby="checkpoint-sync-title">
+            <div className="developer-save-guide-copy">
+              <span className="article-index">OPTIONAL · PLAYER PROGRESS</span>
+              <h2 id="checkpoint-sync-title">Let players keep a checkpoint.</h2>
+              <p>Gamez can save a small JSON checkpoint per game. On launch, accept <code>gamez:session:restore</code>, restore only the fields your game understands, then acknowledge with <code>gamez:session:ready</code>. Send <code>gamez:session:save</code> after meaningful progress—not every frame.</p>
+              <ul>
+                <li>Hosted games must check the exact Gamez origin and reply to that origin.</li>
+                <li>Uploaded ZIPs use an opaque sandbox; echo the supplied <code>bridgeToken</code> on bridge messages.</li>
+                <li>Keep saves to game data. Never send emails, account IDs, passwords, or tokens.</li>
+                <li>Guest saves remain on-device; signing into Gamez lets supported saves follow the player across devices.</li>
+              </ul>
+              <p className="developer-save-guide-note">Example: <code>{'{ level: 3, bestScore: 840 }'}</code>. Gamez also accepts optional non-negative score and played-time totals. Keep the state small and validate it before using it.</p>
+              <a className="button button-quiet" href="/downloads/sticky-man-fights-gamez-sample.zip" download="sticky-man-fights-gamez-sample.zip"><FileArchive size={15} aria-hidden="true" /> Download the five-level Gamez save sample</a>
+            </div>
+            <pre aria-label="Hosted game save bridge example"><code>{`const gamezOrigin = "https://gamez-psi.vercel.app";
+let gamezReady = false;
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent || event.origin !== gamezOrigin) return;
+  const message = event.data;
+  if (message?.channel !== "gamez" ||
+      message.type !== "gamez:session:restore" ||
+      message.version !== 1) return;
+
+  restoreProgress(message.state); // null means no prior checkpoint
+  window.parent.postMessage({
+    channel: "gamez", type: "gamez:session:ready"
+  }, event.origin);
+  gamezReady = true;
+});
+
+function saveCheckpoint(state, score) {
+  if (!gamezReady) return;
+  window.parent.postMessage({
+    channel: "gamez", type: "gamez:session:save",
+    state, score
+  }, gamezOrigin);
+}`}</code></pre>
+          </section>
+
           <section className="developer-terms-note">
             <span className="developer-terms-icon"><ShieldCheck size={19} aria-hidden="true" /></span>
             <div>

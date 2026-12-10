@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { revalidateTag } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminJson, requireAdmin } from "@/lib/admin-auth";
 import { extractGameBuild, GameBuildArchiveError } from "@/lib/game-build-archive";
-import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
+import { isPublicGameBuildBucket, removeStaticGameObjects, uploadStaticGameBuild } from "@/lib/game-build-deploy";
+import { isGamezOrigin, safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 import { getGameBuildBucket, getMaximumZipBytes, getSubmissionBucket } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
@@ -15,90 +15,11 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const incomingZipPattern = /^incoming\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.zip$/i;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://gamez-psi.vercel.app";
-const uploadConcurrency = 4;
-
-function isGamezOrigin(origin: string, knownOrigins: string[]) {
-  try {
-    const hostname = new URL(origin).hostname.toLowerCase();
-    return knownOrigins.some((knownOrigin) => {
-      const knownHost = new URL(knownOrigin).hostname.toLowerCase();
-      return hostname === knownHost || hostname.endsWith(`.${knownHost}`);
-    });
-  } catch {
-    return true;
-  }
-}
 
 function validSignedDate(value: unknown) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value && value <= new Date().toISOString().slice(0, 10);
-}
-
-type AdminDatabase = SupabaseClient;
-
-async function isPublicGameBuildBucket(database: AdminDatabase, bucket: string) {
-  if (bucket === getSubmissionBucket()) return false;
-  try {
-    const { data, error } = await database.storage.getBucket(bucket);
-    return !error && data.public;
-  } catch {
-    return false;
-  }
-}
-
-async function removeBuildObjects(database: AdminDatabase, bucket: string, paths: string[]) {
-  if (paths.length === 0) return;
-  try {
-    const { error } = await database.storage.from(bucket).remove(paths);
-    if (error) console.error("Could not clean up an unpublished static game build.", error.message);
-  } catch {
-    console.error("Could not clean up an unpublished static game build after a storage request failed.");
-  }
-}
-
-async function uploadStaticBuild(database: AdminDatabase, bucket: string, releasePrefix: string, files: ReturnType<typeof extractGameBuild>) {
-  const objectPaths = new Array<string>(files.length);
-  let nextIndex = 0;
-  let uploadFailed = false;
-
-  async function worker() {
-    while (!uploadFailed) {
-      const index = nextIndex++;
-      if (index >= files.length) return;
-      const file = files[index];
-      const objectPath = `${releasePrefix}/${file.path}`;
-      objectPaths[index] = objectPath;
-      try {
-        const { error } = await database.storage.from(bucket).upload(objectPath, file.data, {
-          cacheControl: "31536000",
-          contentType: file.contentType,
-          upsert: false,
-        });
-        if (error) {
-          uploadFailed = true;
-          return;
-        }
-      } catch {
-        uploadFailed = true;
-        return;
-      }
-    }
-  }
-
-  await Promise.all(Array.from({ length: Math.min(uploadConcurrency, files.length) }, () => worker()));
-  if (uploadFailed) {
-    await removeBuildObjects(database, bucket, objectPaths.filter(Boolean));
-    throw new Error("The validated game files could not be deployed to static hosting.");
-  }
-
-  try {
-    const launchUrl = database.storage.from(bucket).getPublicUrl(`${releasePrefix}/index.html`).data.publicUrl;
-    return { bucket, objectPaths, launchUrl };
-  } catch {
-    await removeBuildObjects(database, bucket, objectPaths.filter(Boolean));
-    throw new Error("The validated build URL could not be created.");
-  }
 }
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -182,8 +103,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (slugError) return adminJson({ error: "Could not verify whether that public URL slug is available." }, 503);
   if (slugOwner) return adminJson({ error: "A game with that URL slug already exists. Choose another slug." }, 409);
 
-  const developerUrl = submission.developer_url ? safeHttpsUrl(submission.developer_url) : null;
-  const coverUrl = submission.cover_url ? safeHttpsUrl(submission.cover_url) : null;
+  if (submission.developer_url && !safeHttpsUrl(submission.developer_url)) {
+    return adminJson({ error: "The stored developer website is not a valid public HTTPS URL." }, 400);
+  }
+  if (submission.cover_url && !safeHttpsUrl(submission.cover_url)) {
+    return adminJson({ error: "The stored artwork URL is not a valid public HTTPS URL." }, 400);
+  }
   let launchUrl: string;
   let uploadedBuild: { bucket: string; objectPaths: string[] } | null = null;
 
@@ -224,10 +149,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     const releasePrefix = `releases/${randomUUID()}`;
     try {
-      const deployed = await uploadStaticBuild(reviewer.database, buildBucket, releasePrefix, files);
+      const deployed = await uploadStaticGameBuild(reviewer.database, buildBucket, releasePrefix, files);
       const safeLaunchUrl = safeGameLaunchUrl(deployed.launchUrl, siteOrigin);
       if (!safeLaunchUrl || isGamezOrigin(safeLaunchUrl, [siteOrigin, requestOrigin])) {
-        await removeBuildObjects(reviewer.database, deployed.bucket, deployed.objectPaths);
+        await removeStaticGameObjects(reviewer.database, deployed.bucket, deployed.objectPaths);
         return adminJson({ error: "The configured static game host is not a safe HTTPS origin separate from Gamez." }, 503);
       }
       launchUrl = safeLaunchUrl;
@@ -237,40 +162,37 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
   }
 
-  const { data: publishedGame, error: publishError } = await reviewer.database
-    .from("published_games")
-    .insert({
+  const hostingVerifiedBy = reviewer.user.email?.trim() ?? "";
+  if (hostingVerifiedBy.length < 3 || hostingVerifiedBy.length > 254) {
+    if (uploadedBuild) await removeStaticGameObjects(reviewer.database, uploadedBuild.bucket, uploadedBuild.objectPaths);
+    return adminJson({ error: "The reviewer account needs a verified email before a release can be recorded." }, 403);
+  }
+
+  const { data: publishedGame, error: publishError } = await reviewer.database.rpc("create_published_game_with_version", {
+    p_game: {
       source_submission_id: submission.id,
       developer_user_id: submission.developer_user_id,
       slug,
-      title: submission.title,
-      genre: submission.genre,
-      kicker: submission.kicker,
-      description: submission.description,
-      long_description: submission.description,
-      source_type: submission.source_type,
       launch_url: launchUrl,
-      developer_name: submission.developer_name,
-      developer_url: developerUrl,
-      cover_url: coverUrl,
-      controls: submission.controls,
-      license_status: "signed",
       agreement_reference: agreementReference,
       agreement_signed_at: agreementSignedAt,
       hosting_verified_at: new Date().toISOString(),
-      hosting_verified_by: reviewer.user.email,
+      hosting_verified_by: hostingVerifiedBy,
       hosting_notes: hostingNotes,
-      is_published: true,
-    })
-    .select("id,slug,title,is_published,license_status,agreement_signed_at,hosting_verified_at")
-    .single();
+      title: submission.title,
+      source_type: submission.source_type,
+    },
+  });
 
-  if (publishError) {
-    if (uploadedBuild) await removeBuildObjects(reviewer.database, uploadedBuild.bucket, uploadedBuild.objectPaths);
-    if (publishError.code === "23505") {
+  if (publishError || !publishedGame) {
+    if (uploadedBuild) await removeStaticGameObjects(reviewer.database, uploadedBuild.bucket, uploadedBuild.objectPaths);
+    if (publishError?.code === "23505") {
       return adminJson({ error: "A game with that URL slug already exists, or this submission was already published. Refresh the queue and check the existing listing." }, 409);
     }
-    return adminJson({ error: "Could not publish this game. Verify the publishing migration has been applied and try again." }, 503);
+    if (publishError?.code === "23514") {
+      return adminJson({ error: "This submission is no longer approved or no longer matches its publication record." }, 409);
+    }
+    return adminJson({ error: "Could not publish this game. Apply the latest publishing migration and retry." }, 503);
   }
 
   revalidateTag("published-games", { expire: 0 });
