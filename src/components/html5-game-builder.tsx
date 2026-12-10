@@ -5,6 +5,8 @@ import type { ChangeEvent } from "react";
 import { Archive, Code2, Copy, ExternalLink, Eye, FileCode2, FileUp, FolderOpen, LoaderCircle, Plus, RotateCcw, Share2 } from "lucide-react";
 import { useDeveloperAuth } from "@/components/player-auth";
 import { GameBuildPreview } from "@/components/game-build-preview";
+import { fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
+import { uploadSignedArchiveWithTimeout } from "@/lib/upload-signed-archive";
 import {
   createStarterGameFiles,
   isEditableGameText,
@@ -20,6 +22,8 @@ import type { BuildEditorFiles } from "@/lib/game-builder";
 import type { BuildFiles } from "@/lib/game-build-preview";
 
 const MAX_FOLDER_FILES = MAX_BUILDER_FILES;
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 
 type Html5GameBuilderProps = {
   title: string;
@@ -220,13 +224,17 @@ export function Html5GameBuilder({
       new Uint8Array(archiveBuffer).set(archiveBytes);
       const archive = new File([archiveBuffer], "game-preview.zip", { type: "application/zip" });
 
-      const ticketResponse = await fetch("/api/developers/previews", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, fileName: archive.name, fileSize: archive.size }),
-        cache: "no-store",
-      });
-      const ticket = await ticketResponse.json().catch(() => ({})) as {
+      const { response: ticketResponse, body: rawTicket } = await fetchJsonWithTimeout(
+        "/api/developers/previews",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ title, fileName: archive.name, fileSize: archive.size }),
+          cache: "no-store",
+        },
+        { timeoutMs: 20_000, timeoutMessage: "The private preview upload link took too long to prepare. Please retry." },
+      );
+      const ticket = (rawTicket ?? {}) as {
         error?: string;
         id?: string;
         path?: string;
@@ -240,16 +248,21 @@ export function Html5GameBuilder({
       }
       if (ticket.maximumBytes && archive.size > ticket.maximumBytes) throw new Error("The preview ZIP exceeds the configured upload limit.");
 
-      const { error: uploadError } = await client.storage
-        .from(ticket.bucket)
-        .uploadToSignedUrl(ticket.path, ticket.token, archive, { contentType: "application/zip", upsert: false });
-      if (uploadError) throw new Error("The private preview upload did not finish. Please retry.");
-
-      const finalizeResponse = await fetch(`/api/developers/previews/${encodeURIComponent(ticket.id)}/finalize`, {
-        method: "POST",
-        cache: "no-store",
+      await uploadSignedArchiveWithTimeout({
+        supabaseUrl,
+        supabaseAnonKey,
+        bucket: ticket.bucket,
+        path: ticket.path,
+        token: ticket.token,
+        archive,
       });
-      const result = await finalizeResponse.json().catch(() => ({})) as { error?: string; expiresAt?: string };
+
+      const { response: finalizeResponse, body: rawResult } = await fetchJsonWithTimeout(
+        `/api/developers/previews/${encodeURIComponent(ticket.id)}/finalize`,
+        { method: "POST", cache: "no-store" },
+        { timeoutMs: 20_000, timeoutMessage: "The preview could not be verified in time. Please retry." },
+      );
+      const result = (rawResult ?? {}) as { error?: string; expiresAt?: string };
       if (!finalizeResponse.ok || !result.expiresAt) throw new Error(result.error || "The preview could not be validated. Please retry.");
 
       const nextUrl = new URL(`/preview/${ticket.previewToken}`, window.location.origin).toString();

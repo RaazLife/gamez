@@ -87,6 +87,18 @@
 .source-choice-card strong { color: #364336; font-size: 10px; }
 .source-choice-card small { color: #858d80; font-size: 8px; line-height: 1.45; }
 .source-input-field { margin-top: -2px; }
+.source-input-field .hosted-game-preview-button { align-self: flex-start; }
+.submission-draft-tools { padding: 13px; display: grid; gap: 11px; background: #f7f8f2; border: 1px solid #e5e9dd; border-radius: 10px; }
+.submission-draft-tools > div:first-child { display: grid; gap: 4px; }
+.submission-draft-tools > div:first-child strong { color: #42523e; font-size: 10px; }
+.submission-draft-tools > div:first-child p { margin: 0; color: #7c8775; font-size: 9px; line-height: 1.5; }
+.submission-draft-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 7px; }
+.submission-draft-actions .button { min-height: 34px; padding: 0 10px; font-size: 8px; }
+.submission-draft-select { min-width: min(100%, 220px); display: grid; gap: 4px; color: #727f6a; font-size: 8px; font-weight: 700; }
+.submission-draft-select select { min-height: 34px; padding: 0 8px; color: #3d4d39; background: #fff; border: 1px solid #dfe5d8; border-radius: 7px; font: inherit; font-size: 9px; }
+.submission-draft-error, .submission-draft-success { margin: 0; font-size: 9px; line-height: 1.5; }
+.submission-draft-error { color: #a84139; }
+.submission-draft-success { color: #5f7a4b; }
 .rights-confirmation { min-height: 44px; padding: 10px 12px; display: flex; align-items: center; gap: 9px; color: #606b5d; background: #f8f8f2; border: 1px solid #e6e8df; border-radius: 9px; font-size: 9px; line-height: 1.6; cursor: pointer; }
 .rights-confirmation input { width: 18px; height: 18px; flex: 0 0 auto; margin: 0; accent-color: #6c8f3e; cursor: pointer; }
 .rights-confirmation:focus-within { outline: 3px solid rgba(124,174,50,.28); outline-offset: 2px; }
@@ -510,6 +522,9 @@
   .admin-publish-confirmation { font-size: 10px; }
   .submission-form-actions { align-items: stretch; flex-direction: column; }
   .submission-form-actions p { max-width: none; }
+  .submission-draft-actions { align-items: stretch; }
+  .submission-draft-select { flex: 1 1 100%; }
+  .submission-draft-actions .button { justify-content: center; }
   .submission-submit { width: 100%; }
   .developer-guide-card { padding: 17px; }
   .developer-guide-card h2 { font-size: 16px; }

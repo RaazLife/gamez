@@ -2,11 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Archive, ArrowRight, BadgeCheck, Clock3, Code2, ImagePlus, LoaderCircle, LogOut, Megaphone, MessageSquareText, RefreshCw, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { DeveloperBuildEditor } from "@/components/developer-build-editor";
 import { useDeveloperAuth } from "@/components/player-auth";
+import { fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
 
 type PlayerFeedback = { text: string; updatedAt: string };
 type GameEngagement = {
@@ -42,7 +43,7 @@ type ArchivedDeveloperGame = {
   versionHistory: GameVersion[];
 };
 
-type DeveloperSubmission = { id: string; title: string; status: string; created_at: string; target_published_game_id?: string | null; released_at?: string | null };
+type DeveloperSubmission = { id: string; title: string; status: string; created_at: string; target_published_game_id?: string | null; released_at?: string | null; reviewer_notes?: string | null; reviewed_at?: string | null };
 type DeveloperProfileChangeRequest = {
   id: string;
   displayName: string;
@@ -140,12 +141,22 @@ export function DeveloperDashboard() {
     }
   }, []);
 
-  const loadDeveloperProfile = useCallback(async (userId: string) => {
+  const profileRequestSequence = useRef(0);
+  const loadDeveloperProfile = useCallback(async (userId: string, signal?: AbortSignal) => {
+    const requestSequence = ++profileRequestSequence.current;
     setProfileStatus("loading");
     setProfileErrorMessage("");
     try {
-      const response = await fetch("/api/developers/profile", { cache: "no-store" });
-      const body = await readBody(response);
+      const { response, body: rawBody } = await fetchJsonWithTimeout(
+        "/api/developers/profile",
+        { cache: "no-store", signal },
+        {
+          timeoutMs: 12_000,
+          timeoutMessage: "The developer approval service took too long to respond. Check your connection, then retry.",
+        },
+      );
+      const body = rawBody as ApiBody;
+      if (signal?.aborted || requestSequence !== profileRequestSequence.current) return;
       if (!response.ok) throw new Error(body.error || "Could not load your developer profile.");
       if (body.status !== "not_applied" && body.status !== "pending" && body.status !== "approved" && body.status !== "rejected") {
         throw new Error("Developer approval status is unavailable. Please retry.");
@@ -154,9 +165,8 @@ export function DeveloperDashboard() {
         throw new Error("The approved developer profile is incomplete. Contact Gamez support.");
       }
       const status = body.status as DeveloperProfileStatus;
-      const profile = body.profile ?? null;
       setProfileStatus(status);
-      setDeveloperProfile(profile);
+      setDeveloperProfile(body.profile ?? null);
       setProfileChangeRequest(body.changeRequest ?? null);
       if (status === "approved") {
         await loadDashboard(userId);
@@ -167,6 +177,7 @@ export function DeveloperDashboard() {
         setLoadedUserId("");
       }
     } catch (error) {
+      if (signal?.aborted || requestSequence !== profileRequestSequence.current) return;
       setProfileStatus("error");
       setProfileErrorMessage(error instanceof Error ? error.message : "Could not load your developer profile.");
       setGames([]);
@@ -181,11 +192,11 @@ export function DeveloperDashboard() {
 
   useEffect(() => {
     if (!authReady || !userId || !userEmailConfirmed) return;
-    let active = true;
+    const controller = new AbortController();
     void Promise.resolve().then(() => {
-      if (active) return loadDeveloperProfile(userId);
+      if (!controller.signal.aborted) void loadDeveloperProfile(userId, controller.signal);
     });
-    return () => { active = false; };
+    return () => controller.abort();
   }, [authReady, loadDeveloperProfile, userEmailConfirmed, userId]);
 
   async function claimOlderGames() {
@@ -352,7 +363,7 @@ export function DeveloperDashboard() {
     return <section className="developer-portal-state"><ShieldCheck size={20} aria-hidden="true" /><div><strong>Confirm your account email.</strong><p>Follow the Supabase Auth confirmation link, then sign in again to open the developer area.</p></div></section>;
   }
   if (profileStatus === "loading") {
-    return <section className="developer-portal-state" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /><div><strong>Checking developer approval.</strong><p>Complete profiles are reviewed by a Gamez admin before any game can be submitted.</p></div></section>;
+    return <section className="developer-portal-state" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /><div><strong>Checking developer approval.</strong><p>This check should finish shortly. If it appears stuck, retry it; the form will report a service error instead of waiting forever.</p><div className="developer-approval-actions"><button className="button button-quiet" type="button" onClick={() => void loadDeveloperProfile(user.id)}><RefreshCw size={14} aria-hidden="true" /> Retry status check</button></div></div></section>;
   }
   if (profileStatus === "error") {
     return (

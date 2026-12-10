@@ -1,5 +1,6 @@
 import { adminJson, requireAdmin } from "@/lib/admin-auth";
 import { isCompleteDeveloperProfile, isValidAccountEmail } from "@/lib/developer-profile";
+import { scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -185,6 +186,19 @@ export async function PATCH(request: Request) {
       return adminJson({ error: "This profile change was reviewed by someone else. Refresh the applicant list." }, 409);
     }
 
+    scheduleDeveloperNotice({
+      to: changeRequest.contact_email,
+      eventKey: `developer-profile-change:${id}:${decision}`,
+      subject: decision === "approved" ? "Your Gamez developer profile changes were approved" : "Your Gamez developer profile changes need updates",
+      heading: decision === "approved" ? "Your developer profile changes were approved" : "Your developer profile changes were not approved yet",
+      message: decision === "approved"
+        ? "Your updated developer profile is now active. You can continue managing your games from the developer dashboard."
+        : "Your profile change request needs updates before it can be applied. Review the feedback and submit a new profile change request when ready.",
+      detail: decision === "rejected" ? reviewerNotes : null,
+      actionLabel: "Review your developer account",
+      actionPath: "/developers/account",
+    });
+
     return adminJson({ application: shapeProfileChangeRequest(reviewedChange as ProfileRow, null) });
   }
 
@@ -225,6 +239,19 @@ export async function PATCH(request: Request) {
 
   if (updateError) return adminJson({ error: "Could not save the developer decision. Apply the latest Gamez database migration and retry." }, 503);
   if (!updated) return adminJson({ error: "This application changed while it was being reviewed. Refresh the applicant list." }, 409);
+
+  scheduleDeveloperNotice({
+    to: updated.contact_email,
+    eventKey: `developer-account:${updated.user_id}:reviewed:${updated.reviewed_at ?? reviewedAt}`,
+    subject: decision === "approved" ? "Your Gamez developer account is approved" : "Your Gamez developer application needs updates",
+    heading: decision === "approved" ? "Your developer account is approved" : "Your developer application was not approved yet",
+    message: decision === "approved"
+      ? "Your developer account is verified for Gamez submissions. Sign in to your developer dashboard to manage your profile and send games for review. Game approval and publication remain separate review steps."
+      : "Your developer application needs updates before developer tools can be used. Review the feedback, update your profile, and reapply from your developer account page.",
+    detail: decision === "rejected" ? reviewerNotes : null,
+    actionLabel: "Open your developer account",
+    actionPath: "/developers/account",
+  });
 
   return adminJson({ application: shapeApplication(updated as ProfileRow) });
 }

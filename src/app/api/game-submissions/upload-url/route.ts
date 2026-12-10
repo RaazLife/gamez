@@ -20,12 +20,16 @@ export async function POST(request: Request) {
     return developerJson({ error: "The secure submission service is not configured yet." }, 503);
   }
 
-  let body: Record<string, unknown>;
+  let rawBody: unknown;
   try {
-    body = await request.json() as Record<string, unknown>;
+    rawBody = await request.json();
   } catch {
     return developerJson({ error: "Please send a valid submission request." }, 400);
   }
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return developerJson({ error: "Please send a valid submission request." }, 400);
+  }
+  const body = rawBody as Record<string, unknown>;
 
   if (typeof body.website === "string" && body.website.trim()) {
     return developerJson({ error: "Please check the form and try again." }, 400);

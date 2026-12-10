@@ -4,12 +4,15 @@ import { siteUrl } from "@/lib/games";
 import { requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { isCompleteDeveloperProfile } from "@/lib/developer-profile";
 import { getSubmissionBucket, submissionsAreEnabled } from "@/lib/supabase-admin";
+import { scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { requestHasSameOrigin, verifyTurnstileToken } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const allowedGenres = new Set(["Arcade", "Puzzle", "Racing", "Casual", "Action", "Adventure", "Sports", "Other"]);
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const incomingZipPattern = /^incoming\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.zip$/i;
 
 function cleanText(value: unknown, maxLength: number) {
   return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, maxLength) : "";
@@ -39,16 +42,23 @@ export async function POST(request: Request) {
     return jsonError("The secure submission service is not configured yet.", 503);
   }
 
-  let body: Record<string, unknown>;
+  let rawBody: unknown;
   try {
-    body = await request.json() as Record<string, unknown>;
+    rawBody = await request.json();
   } catch {
     return jsonError("Please send a valid submission.", 400);
   }
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return jsonError("Please send a valid submission.", 400);
+  }
+  const body = rawBody as Record<string, unknown>;
 
   if (typeof body.website === "string" && body.website.trim()) {
     return jsonError("Please check the form and try again.", 400);
   }
+
+  const draftId = typeof body.draftId === "string" ? body.draftId.trim() : "";
+  if (draftId && !uuidPattern.test(draftId)) return jsonError("The saved draft reference is invalid. Refresh your draft list and retry.", 400);
 
   const title = cleanText(body.title, 80);
   const developerName = cleanText(profile.display_name, 100);
@@ -83,6 +93,21 @@ export async function POST(request: Request) {
     : buildMethod === "code_editor" || buildMethod === "zip_upload";
   if (!validBuildMethod) return jsonError("Choose a valid game creation method.", 400);
 
+  let savedDraft: { id: string; build_object_path: string | null } | null = null;
+  if (draftId) {
+    const { data: draft, error: draftError } = await supabase
+      .from("developer_game_drafts")
+      .select("id,kind,target_published_game_id,build_object_path")
+      .eq("id", draftId)
+      .eq("developer_user_id", developer.user.id)
+      .maybeSingle();
+    if (draftError) return jsonError("Could not verify the saved draft. Please retry.", 503);
+    if (!draft || draft.kind !== "submission" || draft.target_published_game_id) {
+      return jsonError("This saved draft is not available for a new-game submission.", 404);
+    }
+    savedDraft = { id: draft.id, build_object_path: draft.build_object_path };
+  }
+
   const developerUrl = developerUrlInput ? safeHttpsUrl(developerUrlInput) : null;
   if (developerUrlInput && !developerUrl) return jsonError("The developer website must be a public HTTPS URL.", 400);
   const coverUrl = coverUrlInput ? safeHttpsUrl(coverUrlInput) : null;
@@ -100,7 +125,7 @@ export async function POST(request: Request) {
       return jsonError("Please complete the verification challenge and try again.", 400);
     }
   } else {
-    if (!/^incoming\/[0-9a-f-]{36}\.zip$/i.test(buildObjectPath)) {
+    if (!incomingZipPattern.test(buildObjectPath)) {
       return jsonError("The uploaded build could not be verified. Please upload it again.", 400);
     }
 
@@ -170,6 +195,30 @@ export async function POST(request: Request) {
     }
     return jsonError("We couldn’t save the submission. Please try again later.", 503);
   }
+
+  if (savedDraft) {
+    const savedBuildPath = savedDraft.build_object_path;
+    if (savedBuildPath && savedBuildPath !== (sourceType === "uploaded" ? buildObjectPath : "")) {
+      await supabase.storage.from(getSubmissionBucket()).remove([savedBuildPath]);
+      await supabase.from("game_submission_upload_tickets").delete().eq("object_path", savedBuildPath).eq("developer_user_id", developer.user.id);
+    }
+    const { error: removeDraftError } = await supabase
+      .from("developer_game_drafts")
+      .delete()
+      .eq("id", savedDraft.id)
+      .eq("developer_user_id", developer.user.id);
+    if (removeDraftError) console.warn("[developer-draft] submission succeeded but the consumed draft could not be removed.");
+  }
+
+  scheduleDeveloperNotice({
+    to: developerEmail,
+    eventKey: `game-submission:${submission.id}:received`,
+    subject: "Your Gamez submission is in review",
+    heading: "Your game is in the review queue",
+    message: `We received “${title}” and will review its build, listing details, and rights information. Approval is not publication; a separate written agreement and publishing review are still required.`,
+    actionLabel: "View your developer dashboard",
+    actionPath: "/developers/dashboard",
+  });
 
   return NextResponse.json({ id: submission.id, status: "pending" }, { status: 201 });
 }

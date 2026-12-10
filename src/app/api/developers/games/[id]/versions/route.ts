@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isGamezOrigin, safeGameLaunchUrl } from "@/lib/game-source";
 import { developerJson, requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { siteUrl } from "@/lib/games";
+import { scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { getSubmissionBucket } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
@@ -44,6 +45,23 @@ export async function POST(request: Request, context: RouteContext) {
   const values = body as Record<string, unknown>;
   if (values.rightsConfirmed !== true) {
     return developerJson({ error: "Confirm that you have authority to submit this version for review." }, 400);
+  }
+  const draftId = typeof values.draftId === "string" ? values.draftId.trim() : "";
+  if (draftId && !uuidPattern.test(draftId)) return developerJson({ error: "The saved version draft reference is invalid." }, 400);
+
+  let savedDraft: { id: string; build_object_path: string | null } | null = null;
+  if (draftId) {
+    const { data: draft, error: draftError } = await developer.database
+      .from("developer_game_drafts")
+      .select("id,kind,target_published_game_id,build_object_path")
+      .eq("id", draftId)
+      .eq("developer_user_id", developer.user.id)
+      .maybeSingle();
+    if (draftError) return developerJson({ error: "Could not verify the saved version draft. Please retry." }, 503);
+    if (!draft || draft.kind !== "version_update" || draft.target_published_game_id !== game.id) {
+      return developerJson({ error: "This saved draft is not available for the selected game." }, 404);
+    }
+    savedDraft = { id: draft.id, build_object_path: draft.build_object_path };
   }
 
   const buildObjectPath = typeof values.buildObjectPath === "string" ? values.buildObjectPath.trim() : "";
@@ -141,6 +159,30 @@ export async function POST(request: Request, context: RouteContext) {
     }
     return developerJson({ error: "Could not save this version update. Apply the latest Gamez migration and retry." }, 503);
   }
+
+  if (savedDraft) {
+    const savedBuildPath = savedDraft.build_object_path;
+    if (savedBuildPath && savedBuildPath !== (sourceType === "uploaded" ? buildObjectPath : "")) {
+      await developer.database.storage.from(getSubmissionBucket()).remove([savedBuildPath]);
+      await developer.database.from("game_submission_upload_tickets").delete().eq("object_path", savedBuildPath).eq("developer_user_id", developer.user.id);
+    }
+    const { error: removeDraftError } = await developer.database
+      .from("developer_game_drafts")
+      .delete()
+      .eq("id", savedDraft.id)
+      .eq("developer_user_id", developer.user.id);
+    if (removeDraftError) console.warn("[developer-draft] version submission succeeded but the consumed draft could not be removed.");
+  }
+
+  scheduleDeveloperNotice({
+    to: developer.user.email,
+    eventKey: `game-version-submission:${submission.id}:received`,
+    subject: `Your ${game.title} update is in review`,
+    heading: "Your version update is in the review queue",
+    message: `We received the update to “${game.title}”. The current live version remains unchanged while the new build is reviewed; approval and release are separate steps.`,
+    actionLabel: "View your developer dashboard",
+    actionPath: "/developers/dashboard",
+  });
 
   return NextResponse.json({ id: submission.id, status: "pending" }, {
     status: 201,

@@ -1,20 +1,22 @@
 "use client";
 
-import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
-import { ArrowUpRight, Check, Code2, FileArchive, Link2, LoaderCircle, ShieldCheck } from "lucide-react";
+import { Archive, ArrowUpRight, Check, Code2, FileArchive, Link2, LoaderCircle, RefreshCw, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { HostedGamePreview } from "@/components/game-build-preview";
 import { Html5GameBuilder } from "@/components/html5-game-builder";
 import { useDeveloperAuth } from "@/components/player-auth";
 import { TurnstileWidget } from "@/components/turnstile-widget";
-import { createStarterGameFiles, zipGameBuildFiles } from "@/lib/game-builder";
+import { createStarterGameFiles, importGameZip, zipGameBuildFiles } from "@/lib/game-builder";
+import { fetchBodyWithTimeout, fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
+import { uploadSignedArchiveWithTimeout } from "@/lib/upload-signed-archive";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 import type { BuildFiles } from "@/lib/game-build-preview";
 
 type SourceType = "hosted" | "uploaded" | "code";
 type GameSubmissionFormProps = { enabled: boolean };
 
-type ApiResponse = { error?: string; id?: string; status?: string; path?: string; token?: string; bucket?: string };
+type ApiResponse = { error?: string; id?: string; status?: string; path?: string; token?: string; bucket?: string; maximumBytes?: number };
 type DeveloperAccessStatus = "checking" | "not_applied" | "pending" | "approved" | "rejected" | "error";
 type DeveloperProfileSnapshot = {
   displayName: string;
@@ -26,32 +28,57 @@ type DeveloperProfileSnapshot = {
   status: "pending" | "approved" | "rejected";
 };
 type ProfileApiResponse = { error?: string; status?: string; profile?: DeveloperProfileSnapshot | null };
+type DeveloperSubmissionDraft = {
+  id: string;
+  title: string;
+  genre: string;
+  kicker: string;
+  description: string;
+  controls: string;
+  coverUrl: string | null;
+  sourceType: "hosted" | "uploaded";
+  buildMethod: "hosted_url" | "code_editor" | "zip_upload";
+  sourceUrl: string | null;
+  uploadedFileName: string | null;
+  hasBuild: boolean;
+  updatedAt: string;
+};
+type DraftApiResponse = { error?: string; draft?: DeveloperSubmissionDraft; drafts?: DeveloperSubmissionDraft[] };
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
-const bucketName = process.env.NEXT_PUBLIC_GAME_SUBMISSION_BUCKET || "game-submissions";
 const configuredMaxBytes = Number(process.env.NEXT_PUBLIC_MAX_GAME_ZIP_BYTES);
 const maxZipBytes = Number.isSafeInteger(configuredMaxBytes) && configuredMaxBytes > 0
   ? Math.min(configuredMaxBytes, 50 * 1024 * 1024)
   : 50 * 1024 * 1024;
 
-function responseError(body: unknown, fallback: string) {
-  if (body && typeof body === "object" && "error" in body && typeof body.error === "string") return body.error;
-  return fallback;
-}
-
 export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
   const { client, user, authReady, openAuthDialog } = useDeveloperAuth();
   const [sourceType, setSourceType] = useState<SourceType>("hosted");
   const [gameTitle, setGameTitle] = useState("");
+  const [genre, setGenre] = useState("");
+  const [kicker, setKicker] = useState("");
+  const [description, setDescription] = useState("");
+  const [controls, setControls] = useState("");
+  const [coverUrl, setCoverUrl] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [hostedPreviewUrl, setHostedPreviewUrl] = useState("");
   const [buildFiles, setBuildFiles] = useState<BuildFiles | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [submitStep, setSubmitStep] = useState<"idle" | "preparing" | "ticket" | "uploading" | "submitting">("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [submissionId, setSubmissionId] = useState("");
+  const [drafts, setDrafts] = useState<DeveloperSubmissionDraft[]>([]);
+  const [draftId, setDraftId] = useState("");
+  const [selectedDraftId, setSelectedDraftId] = useState("");
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [draftListBusy, setDraftListBusy] = useState(false);
+  const [draftMessage, setDraftMessage] = useState("");
+  const [draftError, setDraftError] = useState("");
   const [approvalUserId, setApprovalUserId] = useState("");
   const [approvalStatus, setApprovalStatus] = useState<DeveloperAccessStatus>("checking");
   const [approvalError, setApprovalError] = useState("");
@@ -78,8 +105,15 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     }
     setApprovalError("");
     try {
-      const response = await fetch("/api/developers/profile", { cache: "no-store", signal });
-      const body = await response.json().catch(() => ({})) as ProfileApiResponse;
+      const { response, body: rawBody } = await fetchJsonWithTimeout(
+        "/api/developers/profile",
+        { cache: "no-store", signal },
+        {
+          timeoutMs: 12_000,
+          timeoutMessage: "The developer approval service took too long to respond. Check your connection, then retry.",
+        },
+      );
+      const body = (rawBody ?? {}) as ProfileApiResponse;
       if (signal?.aborted || requestSequence !== approvalCheckSequenceRef.current || approvalUserIdRef.current !== userId) return;
       if (!response.ok) throw new Error(body.error || "Could not confirm developer approval.");
       const status = body.status;
@@ -120,7 +154,19 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     if (!hadPreviousAccount) return;
     setSourceType("hosted");
     setGameTitle("");
+    setGenre("");
+    setKicker("");
+    setDescription("");
+    setControls("");
+    setCoverUrl("");
+    setSourceUrl("");
+    setHostedPreviewUrl("");
     setBuildFiles(null);
+    setDrafts([]);
+    setDraftId("");
+    setSelectedDraftId("");
+    setDraftMessage("");
+    setDraftError("");
     setTurnstileToken("");
     setTurnstileResetNonce((current) => current + 1);
     setRightsConfirmed(false);
@@ -137,6 +183,37 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     });
     return () => controller.abort();
   }, [authReady, checkDeveloperAccess, currentUserId, enabled, userEmailConfirmed]);
+
+  useEffect(() => {
+    if (!currentUserId || visibleApprovalStatus !== "approved") return;
+    const controller = new AbortController();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active || controller.signal.aborted) return;
+      setDraftListBusy(true);
+      void fetchJsonWithTimeout(
+        "/api/developers/submission-drafts?kind=submission",
+        { cache: "no-store", signal: controller.signal },
+        { timeoutMs: 12_000, timeoutMessage: "Saved drafts could not be checked in time. You can still continue and retry." },
+      ).then(({ response, body: rawBody }) => {
+        const body = (rawBody ?? {}) as DraftApiResponse;
+        if (!response.ok) throw new Error(body.error || "Could not load saved drafts.");
+        if (active) {
+          setDrafts(Array.isArray(body.drafts) ? body.drafts : []);
+          setDraftError("");
+        }
+      }).catch((error) => {
+        if (!active || controller.signal.aborted) return;
+        setDraftError(error instanceof Error ? error.message : "Could not load saved drafts.");
+      }).finally(() => {
+        if (active) setDraftListBusy(false);
+      });
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [currentUserId, visibleApprovalStatus]);
 
   if (!enabled || !supabaseUrl || !supabaseAnonKey || !turnstileSiteKey) {
     return (
@@ -172,7 +249,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Confirm your email first.</strong><p>Follow the confirmation link from Supabase Auth, then sign in again to send a developer submission.</p></div></div>;
   }
   if (visibleApprovalStatus === "checking") {
-    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Checking developer approval.</strong><p>Game submissions open after a complete developer profile has been approved by a Gamez admin.</p></div></div>;
+    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Checking developer approval.</strong><p>We&apos;re checking your confirmed developer account. The check times out after 12 seconds and offers a retry instead of waiting indefinitely.</p><div className="developer-approval-actions"><button className="button button-quiet" type="button" onClick={() => void checkDeveloperAccess(user.id)}><ShieldCheck size={14} aria-hidden="true" /> Check again</button></div></div></div>;
   }
   if (visibleApprovalStatus !== "approved") {
     const statusMessage = visibleApprovalStatus === "pending"
@@ -197,10 +274,223 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     );
   }
 
-  async function readApiResponse(response: Response, fallback: string): Promise<ApiResponse> {
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(responseError(body, fallback));
-    return body as ApiResponse;
+  async function refreshDraftList() {
+    if (draftListBusy) return;
+    setDraftListBusy(true);
+    setDraftError("");
+    try {
+      const { response, body: rawBody } = await fetchJsonWithTimeout(
+        "/api/developers/submission-drafts?kind=submission",
+        { cache: "no-store" },
+        { timeoutMs: 12_000, timeoutMessage: "Saved drafts could not be checked in time. Please retry." },
+      );
+      const body = (rawBody ?? {}) as DraftApiResponse;
+      if (!response.ok) throw new Error(body.error || "Could not load saved drafts.");
+      const nextDrafts = Array.isArray(body.drafts) ? body.drafts : [];
+      setDrafts(nextDrafts);
+      if (selectedDraftId && !nextDrafts.some((draft) => draft.id === selectedDraftId)) setSelectedDraftId("");
+    } catch (error) {
+      setDraftError(error instanceof Error ? error.message : "Could not load saved drafts.");
+    } finally {
+      setDraftListBusy(false);
+    }
+  }
+
+  async function deleteSavedDraft(requestedDraftId = selectedDraftId) {
+    if (!requestedDraftId || draftBusy) return;
+    const draft = drafts.find((item) => item.id === requestedDraftId);
+    if (!draft || !window.confirm(`Delete the saved draft “${draft.title || "Untitled draft"}”? This also deletes its private ZIP build.`)) return;
+    setDraftBusy(true);
+    setDraftError("");
+    setDraftMessage("");
+    try {
+      const { response, body: rawBody } = await fetchJsonWithTimeout(
+        `/api/developers/submission-drafts/${encodeURIComponent(requestedDraftId)}`,
+        { method: "DELETE" },
+        { timeoutMs: 15_000, timeoutMessage: "The saved draft could not be deleted in time. Refresh the list before retrying." },
+      );
+      const body = (rawBody ?? {}) as ApiResponse;
+      if (!response.ok) throw new Error(body.error || "Could not delete this saved draft.");
+      setDrafts((current) => current.filter((item) => item.id !== requestedDraftId));
+      setSelectedDraftId("");
+      if (draftId === requestedDraftId) setDraftId("");
+      setDraftMessage(draftId === requestedDraftId
+        ? "Saved draft deleted. Your current edits remain in this form; save them as a new draft if needed."
+        : "Saved draft deleted.");
+    } catch (error) {
+      setDraftError(error instanceof Error ? error.message : "Could not delete this saved draft.");
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  function startNewDraft() {
+    setDraftId("");
+    setSelectedDraftId("");
+    setSourceType("hosted");
+    setGameTitle("");
+    setGenre("");
+    setKicker("");
+    setDescription("");
+    setControls("");
+    setCoverUrl("");
+    setSourceUrl("");
+    setHostedPreviewUrl("");
+    setBuildFiles(null);
+    setRightsConfirmed(false);
+    setTurnstileToken("");
+    setTurnstileResetNonce((current) => current + 1);
+    setSubmissionId("");
+    setErrorMessage("");
+    setDraftMessage("A new draft is ready. Your other saved drafts are unchanged.");
+    setDraftError("");
+  }
+
+  async function loadSavedDraft(requestedDraftId = selectedDraftId) {
+    if (!requestedDraftId || draftBusy) return;
+    setDraftBusy(true);
+    setDraftError("");
+    setDraftMessage("");
+    try {
+      const { response, body: rawBody } = await fetchJsonWithTimeout(
+        `/api/developers/submission-drafts?id=${encodeURIComponent(requestedDraftId)}`,
+        { cache: "no-store" },
+        { timeoutMs: 12_000, timeoutMessage: "The saved draft took too long to load. Please retry." },
+      );
+      const body = (rawBody ?? {}) as DraftApiResponse;
+      if (!response.ok || !body.draft) throw new Error(body.error || "Could not load this saved draft.");
+      const draft = body.draft;
+      let restoredFiles: BuildFiles | null = null;
+      if (draft.sourceType === "uploaded" && draft.hasBuild) {
+        const { response: archiveResponse, body: archiveBody } = await fetchBodyWithTimeout(
+          `/api/developers/submission-drafts/${encodeURIComponent(draft.id)}/archive`,
+          { cache: "no-store" },
+          async (response) => response.ok ? response.arrayBuffer() : response.json().catch(() => ({})),
+          { timeoutMs: 60_000, timeoutMessage: "The saved ZIP took too long to load. Check your connection and retry." },
+        );
+        if (!archiveResponse.ok) {
+          throw new Error((archiveBody as { error?: string }).error || "The saved build could not be loaded. Save the ZIP again.");
+        }
+        const archive = new File([archiveBody as ArrayBuffer], draft.uploadedFileName || "game-draft.zip", { type: "application/zip" });
+        restoredFiles = await importGameZip(archive);
+      }
+
+      setDraftId(draft.id);
+      setSelectedDraftId(draft.id);
+      setSourceType(draft.sourceType === "hosted" ? "hosted" : draft.buildMethod === "code_editor" ? "code" : "uploaded");
+      setGameTitle(draft.title);
+      setGenre(draft.genre);
+      setKicker(draft.kicker);
+      setDescription(draft.description);
+      setControls(draft.controls);
+      setCoverUrl(draft.coverUrl ?? "");
+      setSourceUrl(draft.sourceUrl ?? "");
+      setHostedPreviewUrl("");
+      setBuildFiles(restoredFiles);
+      setRightsConfirmed(false);
+      setTurnstileToken("");
+      setTurnstileResetNonce((current) => current + 1);
+      setSubmissionId("");
+      setErrorMessage("");
+      setDraftMessage("Saved draft loaded. Preview the build and confirm your rights before sending it for review.");
+    } catch (error) {
+      setDraftError(error instanceof Error ? error.message : "Could not load this saved draft.");
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  async function saveDraft() {
+    if (!client || busy || draftBusy) return;
+    setDraftBusy(true);
+    setDraftError("");
+    setDraftMessage("Saving a private draft…");
+    try {
+      let buildObjectPath = "";
+      if (sourceType !== "hosted" && buildFiles && Object.hasOwn(buildFiles, "index.html")) {
+        const archiveBytes = await zipGameBuildFiles(buildFiles);
+        if (archiveBytes.byteLength > maxZipBytes) {
+          throw new Error(`The draft ZIP must be no larger than ${Math.floor(maxZipBytes / (1024 * 1024))} MB.`);
+        }
+        const archiveBuffer = new ArrayBuffer(archiveBytes.byteLength);
+        new Uint8Array(archiveBuffer).set(archiveBytes);
+        const archive = new File([archiveBuffer], "game-draft.zip", { type: "application/zip" });
+        const { response: ticketResponse, body: rawTicket } = await fetchJsonWithTimeout(
+          "/api/developers/submission-drafts/upload-url",
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ fileName: archive.name, fileSize: archive.size }),
+          },
+          { timeoutMs: 15_000, timeoutMessage: "A private draft upload could not be prepared in time. Please retry." },
+        );
+        const ticket = (rawTicket ?? {}) as ApiResponse;
+        if (!ticketResponse.ok || !ticket.path || !ticket.token || !ticket.bucket) {
+          throw new Error(ticket.error || "A private draft upload could not be prepared.");
+        }
+        if (ticket.maximumBytes && archive.size > ticket.maximumBytes) {
+          throw new Error(`The draft ZIP must be no larger than ${Math.floor(ticket.maximumBytes / (1024 * 1024))} MB.`);
+        }
+        setDraftMessage("Uploading your private draft ZIP… Large builds may take a minute.");
+        await uploadSignedArchiveWithTimeout({
+          supabaseUrl,
+          supabaseAnonKey,
+          bucket: ticket.bucket,
+          path: ticket.path,
+          token: ticket.token,
+          archive,
+        });
+        buildObjectPath = ticket.path;
+      }
+
+      const previousDraft = drafts.find((draft) => draft.id === draftId);
+      const { response, body: rawBody } = await fetchJsonWithTimeout(
+        "/api/developers/submission-drafts",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            id: draftId || undefined,
+            kind: "submission",
+            title: gameTitle,
+            genre,
+            kicker,
+            description,
+            controls,
+            coverUrl,
+            sourceType: sourceType === "hosted" ? "hosted" : "uploaded",
+            buildMethod: sourceType === "hosted" ? "hosted_url" : sourceType === "code" ? "code_editor" : "zip_upload",
+            sourceUrl: sourceType === "hosted" ? sourceUrl : "",
+            buildObjectPath,
+            reuseExistingBuild: sourceType !== "hosted" && !buildObjectPath && Boolean(previousDraft?.hasBuild),
+          }),
+        },
+        { timeoutMs: 15_000, timeoutMessage: "The draft could not be saved in time. Your edits remain in this form; retry when the service is available." },
+      );
+      const body = (rawBody ?? {}) as DraftApiResponse;
+      if (!response.ok || !body.draft) throw new Error(body.error || "Could not save this draft.");
+      setDraftId(body.draft.id);
+      setSelectedDraftId(body.draft.id);
+      setDrafts((current) => [body.draft!, ...current.filter((draft) => draft.id !== body.draft!.id)].slice(0, 50));
+      setDraftMessage(`Draft saved privately${body.draft.updatedAt ? ` · ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(body.draft.updatedAt))}` : ""}.`);
+    } catch (error) {
+      setDraftError(error instanceof Error ? error.message : "Could not save this draft.");
+      setDraftMessage("");
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  function previewHostedGame() {
+    try {
+      const previewUrl = safeGameLaunchUrl(sourceUrl, window.location.origin);
+      if (!previewUrl) throw new Error("Enter a public HTTPS game URL on a different origin from Gamez.");
+      setHostedPreviewUrl(previewUrl);
+      setDraftError("");
+    } catch (error) {
+      setHostedPreviewUrl("");
+      setDraftError(error instanceof Error ? error.message : "This hosted game could not be previewed.");
+    }
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -250,6 +540,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     }
 
     setBusy(true);
+    setSubmitStep(sourceType === "hosted" ? "submitting" : "preparing");
     try {
       let buildObjectPath = "";
       const token = turnstileToken;
@@ -264,31 +555,47 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
         new Uint8Array(archiveBuffer).set(archiveBytes);
         const archive = new File([archiveBuffer], "game-build.zip", { type: "application/zip" });
 
-        const ticketResponse = await fetch("/api/game-submissions/upload-url", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ fileName: archive.name, fileSize: archive.size, turnstileToken: token, website }),
-        });
-        const ticket = await readApiResponse(ticketResponse, "A secure upload could not be prepared.");
-        if (!ticket.path || !ticket.token || !ticket.bucket) throw new Error("A secure upload could not be prepared.");
+        setSubmitStep("ticket");
+        const { response: ticketResponse, body: rawTicket } = await fetchJsonWithTimeout(
+          "/api/game-submissions/upload-url",
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ fileName: archive.name, fileSize: archive.size, turnstileToken: token, website }),
+          },
+          { timeoutMs: 20_000, timeoutMessage: "The secure upload ticket took too long to prepare. Check your connection and retry." },
+        );
+        const ticket = (rawTicket ?? {}) as ApiResponse;
+        if (!ticketResponse.ok || !ticket.path || !ticket.token || !ticket.bucket) {
+          throw new Error(ticket.error || "A secure upload could not be prepared.");
+        }
+        if (ticket.maximumBytes && archive.size > ticket.maximumBytes) {
+          throw new Error(`The packaged game ZIP must be no larger than ${Math.floor(ticket.maximumBytes / (1024 * 1024))} MB.`);
+        }
 
-        const storage = createClient(supabaseUrl, supabaseAnonKey, {
-          auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+        setSubmitStep("uploading");
+        await uploadSignedArchiveWithTimeout({
+          supabaseUrl,
+          supabaseAnonKey,
+          bucket: ticket.bucket,
+          path: ticket.path,
+          token: ticket.token,
+          archive,
         });
-        const { error: uploadError } = await storage.storage
-          .from(ticket.bucket || bucketName)
-          .uploadToSignedUrl(ticket.path, ticket.token, archive, { contentType: "application/zip", upsert: false });
-        if (uploadError) throw new Error("The private ZIP upload did not finish. Please try again.");
 
         buildObjectPath = ticket.path;
         setTurnstileToken("");
         setTurnstileResetNonce((current) => current + 1);
       }
 
-      const submitResponse = await fetch("/api/game-submissions", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
+      setSubmitStep("submitting");
+      const { response: submitResponse, body: rawResult } = await fetchJsonWithTimeout(
+        "/api/game-submissions",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+          draftId: draftId || undefined,
           title,
           developerName,
           developerEmail,
@@ -306,24 +613,33 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
           turnstileToken: sourceType === "hosted" ? token : "",
           website,
         }),
-      });
-      const result = await readApiResponse(submitResponse, "Your submission could not be saved.");
-      setSubmissionId(result.id ?? "received");
+        },
+        { timeoutMs: 20_000, timeoutMessage: "The submission service took too long to respond. Check your developer dashboard before retrying to avoid sending a duplicate." },
+      );
+      const result = (rawResult ?? {}) as ApiResponse;
+      if (!submitResponse.ok || !result.id) throw new Error(result.error || "Your submission could not be saved.");
+      setSubmissionId(result.id);
       setTurnstileToken("");
       setTurnstileResetNonce((current) => current + 1);
       setBuildFiles(null);
+      setDrafts((current) => current.filter((draft) => draft.id !== draftId));
+      setDraftId("");
+      setSelectedDraftId("");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Something went wrong. Please try again.");
       setTurnstileToken("");
       setTurnstileResetNonce((current) => current + 1);
     } finally {
       setBusy(false);
+      setSubmitStep("idle");
     }
   }
 
   function selectSourceType(nextType: SourceType) {
     setSourceType(nextType);
     setRightsConfirmed(false);
+    setHostedPreviewUrl("");
+    setDraftError("");
     if (nextType === "code") setBuildFiles((current) => current ?? createStarterGameFiles());
   }
 
@@ -342,6 +658,37 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
         </div>
       ) : (
         <>
+          <section className="submission-draft-tools" aria-label="Saved game submission drafts">
+            <div><strong>Private drafts</strong><p>Save your listing details and edited build, then return later. Draft previews stay private.</p></div>
+            <div className="submission-draft-actions">
+              {drafts.length > 0 && (
+                <>
+                  <label className="submission-draft-select">
+                    <span>Saved draft</span>
+                    <select value={selectedDraftId} onChange={(event) => setSelectedDraftId(event.currentTarget.value)} disabled={draftBusy || draftListBusy}>
+                      <option value="">Choose a saved draft</option>
+                      {drafts.map((draft) => <option key={draft.id} value={draft.id}>{draft.title || "Untitled draft"} · {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(draft.updatedAt))}</option>)}
+                    </select>
+                  </label>
+                  <button className="button button-quiet" type="button" onClick={() => void loadSavedDraft()} disabled={!selectedDraftId || draftBusy || draftListBusy}>
+                    {draftBusy ? <LoaderCircle className="submission-spinner" size={14} aria-hidden="true" /> : <Archive size={14} aria-hidden="true" />} Load draft
+                  </button>
+                  <button className="button button-quiet submission-draft-delete" type="button" onClick={() => void deleteSavedDraft()} disabled={!selectedDraftId || draftBusy || draftListBusy}>
+                    <Trash2 size={14} aria-hidden="true" /> Delete draft
+                  </button>
+                </>
+              )}
+              <button className="button button-quiet" type="button" onClick={() => void refreshDraftList()} disabled={draftListBusy || draftBusy}>
+                <RefreshCw size={14} aria-hidden="true" /> {draftListBusy ? "Checking drafts…" : "Refresh drafts"}
+              </button>
+              {draftId && <button className="button button-quiet" type="button" onClick={startNewDraft} disabled={draftBusy || busy}>Start a new draft</button>}
+              <button className="button button-primary" type="button" onClick={() => void saveDraft()} disabled={draftBusy || busy}>
+                {draftBusy ? <LoaderCircle className="submission-spinner" size={14} aria-hidden="true" /> : <Save size={14} aria-hidden="true" />} {draftBusy ? "Saving draft…" : draftId ? "Save changes" : "Save draft"}
+              </button>
+            </div>
+            {draftError && <p className="submission-draft-error" role="alert">{draftError}</p>}
+            {draftMessage && <p className="submission-draft-success" role="status">{draftMessage}</p>}
+          </section>
           <div className="submission-form-grid">
             <label className="form-field">
               <span>Game title <i>*</i></span>
@@ -364,7 +711,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
             </label>
             <label className="form-field">
               <span>Genre <i>*</i></span>
-              <select name="genre" required defaultValue="">
+              <select name="genre" required value={genre} onChange={(event) => { setGenre(event.currentTarget.value); setRightsConfirmed(false); }}>
                 <option value="" disabled>Choose a genre</option>
                 <option>Arcade</option>
                 <option>Puzzle</option>
@@ -378,20 +725,20 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
             </label>
             <label className="form-field">
               <span>Controls <small>Optional</small></span>
-              <input name="controls" type="text" maxLength={120} placeholder="Arrow keys, touch, mouse…" />
+              <input name="controls" type="text" maxLength={120} value={controls} onChange={(event) => setControls(event.currentTarget.value)} placeholder="Arrow keys, touch, mouse…" />
             </label>
             <label className="form-field form-field-wide">
               <span>Short tagline <small>Optional</small></span>
-              <input name="kicker" type="text" maxLength={110} placeholder="A one-line reason to play" />
+              <input name="kicker" type="text" maxLength={110} value={kicker} onChange={(event) => setKicker(event.currentTarget.value)} placeholder="A one-line reason to play" />
             </label>
             <label className="form-field form-field-wide">
               <span>Game description <i>*</i></span>
-              <textarea name="description" required minLength={20} maxLength={240} rows={4} placeholder="What do players do, and what makes the game fun?" />
+              <textarea name="description" required minLength={20} maxLength={240} rows={4} value={description} onChange={(event) => setDescription(event.currentTarget.value)} placeholder="What do players do, and what makes the game fun?" />
               <small>20–240 characters. Keep it original and useful to players.</small>
             </label>
             <label className="form-field form-field-wide">
               <span>Artwork URL <small>Optional</small></span>
-              <input name="coverUrl" type="url" maxLength={2048} placeholder="https://… (use artwork you have rights to)" />
+              <input name="coverUrl" type="url" maxLength={2048} value={coverUrl} onChange={(event) => setCoverUrl(event.currentTarget.value)} placeholder="https://… (use artwork you have rights to)" />
             </label>
           </div>
 
@@ -417,7 +764,8 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
           {sourceType === "hosted" ? (
             <label className="form-field form-field-wide source-input-field">
               <span>Playable game URL <i>*</i></span>
-              <input name="sourceUrl" type="url" required maxLength={2048} placeholder="https://games.yourstudio.com/my-game/" onChange={() => setRightsConfirmed(false)} />
+              <input name="sourceUrl" type="url" required maxLength={2048} value={sourceUrl} placeholder="https://games.yourstudio.com/my-game/" onChange={(event) => { setSourceUrl(event.currentTarget.value); setHostedPreviewUrl(""); setRightsConfirmed(false); }} />
+              <button className="button button-quiet hosted-game-preview-button" type="button" onClick={previewHostedGame} disabled={!sourceUrl.trim()}>Preview hosted game</button>
               <small>The URL must allow embedding from Gamez. We&apos;ll also preview it in a restrictive sandbox.</small>
             </label>
           ) : (
@@ -432,6 +780,9 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
                 setRightsConfirmed(false);
               }}
             />
+          )}
+          {sourceType === "hosted" && hostedPreviewUrl && (
+            <HostedGamePreview title={`${gameTitle.trim() || "Game"} hosted draft`} url={hostedPreviewUrl} onClose={() => setHostedPreviewUrl("")} />
           )}
 
           <label className="rights-confirmation">
@@ -452,9 +803,11 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
 
           {errorMessage && <p className="submission-error" role="alert">{errorMessage}</p>}
           <div className="submission-form-actions">
-            <p>Submissions are reviewed manually. Sending the form does not grant a publishing license.</p>
+            <p aria-live="polite">{busy
+              ? submitStep === "preparing" ? "Packaging your HTML5 build locally…" : submitStep === "ticket" ? "Preparing a secure, private upload link…" : submitStep === "uploading" ? "Uploading the private ZIP to Supabase… Large builds may take a minute." : "Saving your submission to the review queue…"
+              : "Submissions are reviewed manually. Sending the form does not grant a publishing license."}</p>
             <button className="button button-primary submission-submit" type="submit" disabled={busy || !authReady}>
-              {busy ? <><LoaderCircle size={16} className="submission-spinner" aria-hidden="true" /> Sending…</> : !authReady ? "Checking account…" : <>Send for review <ArrowUpRight size={16} aria-hidden="true" /></>}
+              {busy ? <><LoaderCircle size={16} className="submission-spinner" aria-hidden="true" /> {submitStep === "preparing" ? "Preparing build…" : submitStep === "ticket" ? "Preparing upload…" : submitStep === "uploading" ? "Uploading ZIP…" : "Sending…"}</> : !authReady ? "Checking account…" : <>Send for review <ArrowUpRight size={16} aria-hidden="true" /></>}
             </button>
           </div>
         </>

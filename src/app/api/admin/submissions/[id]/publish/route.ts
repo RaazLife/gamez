@@ -5,6 +5,7 @@ import { extractGameBuild, GameBuildArchiveError } from "@/lib/game-build-archiv
 import { isPublicGameBuildBucket, removeStaticGameObjects, uploadStaticGameBuild } from "@/lib/game-build-deploy";
 import { isGamezOrigin, safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 import { getGameBuildBucket, getMaximumZipBytes, getSubmissionBucket } from "@/lib/supabase-admin";
+import { scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -196,5 +197,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   revalidateTag("published-games", { expire: 0 });
+  scheduleDeveloperNotice({
+    to: submission.developer_email,
+    eventKey: `game-submission:${submission.id}:published`,
+    subject: `“${submission.title}” is now published on Gamez`,
+    heading: "Your game is now published",
+    message: `“${submission.title}” has been published on Gamez under the agreed release. Your public listing is live; you can manage the project and submit future version updates from your developer dashboard.`,
+    actionLabel: "Open your developer dashboard",
+    actionPath: "/developers/dashboard",
+  });
   return adminJson({ publishedGame });
 }

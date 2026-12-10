@@ -1,5 +1,6 @@
 import { adminJson, requireAdmin } from "@/lib/admin-auth";
 import { getGameArtworkReviewBucket } from "@/lib/supabase-admin";
+import { scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -175,7 +176,7 @@ export async function PATCH(request: Request) {
     })
     .eq("id", id)
     .in("status", ["pending", "reviewing"])
-    .select("id,title,status,reviewer_notes,reviewed_at")
+    .select("id,title,status,reviewer_notes,reviewed_at,developer_email")
     .maybeSingle();
 
   if (error) return adminJson({ error: "Could not save the review update." }, 503);
@@ -183,5 +184,26 @@ export async function PATCH(request: Request) {
     return adminJson({ error: "This submission is no longer pending review. Refresh the queue and try again." }, 409);
   }
 
-  return adminJson({ submission: data });
+  if (data.status === "approved" || data.status === "rejected") {
+    scheduleDeveloperNotice({
+      to: data.developer_email,
+      eventKey: `game-submission:${data.id}:review:${data.status}:${data.reviewed_at ?? "reviewed"}`,
+      subject: data.status === "approved" ? `Your Gamez submission “${data.title}” was approved` : `Your Gamez submission “${data.title}” needs changes`,
+      heading: data.status === "approved" ? "Your game submission was approved" : "Your game submission needs changes",
+      message: data.status === "approved"
+        ? `The review team approved “${data.title}”. This is not publication: public release still requires a separate written agreement, safe hosting review, and publishing approval.`
+        : `The review team did not approve “${data.title}” yet. Review the feedback below and submit an updated build or listing when ready.`,
+      detail: data.reviewer_notes,
+      actionLabel: "Open your developer dashboard",
+      actionPath: "/developers/dashboard",
+    });
+  }
+
+  return adminJson({ submission: {
+    id: data.id,
+    title: data.title,
+    status: data.status,
+    reviewer_notes: data.reviewer_notes,
+    reviewed_at: data.reviewed_at,
+  } });
 }
