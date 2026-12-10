@@ -1,0 +1,98 @@
+import { NextResponse } from "next/server";
+import { requirePlayerAccount, playerResponseHeaders } from "@/lib/player-auth-server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function json(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: playerResponseHeaders });
+}
+
+function titleFromSlug(slug: string) {
+  return slug.split("-").map((part) => part ? `${part[0].toUpperCase()}${part.slice(1)}` : "").join(" ");
+}
+
+export async function GET() {
+  const player = await requirePlayerAccount();
+  if (!player.ok) return json({ error: player.error }, player.status);
+
+  const [sessionsResult, activityResult] = await Promise.all([
+    player.database
+      .from("player_game_sessions")
+      .select("game_slug,score,played_seconds,updated_at")
+      .eq("user_id", player.user.id)
+      .order("updated_at", { ascending: false })
+      .limit(500),
+    player.database
+      .from("player_game_activity")
+      .select("game_slug,play_count,first_played_at,last_played_at")
+      .eq("user_id", player.user.id)
+      .order("last_played_at", { ascending: false })
+      .limit(500),
+  ]);
+
+  if (sessionsResult.error || activityResult.error) {
+    return json({ error: "Could not load your player account details. Apply the latest Gamez database migration and retry." }, 503);
+  }
+
+  const sessions = sessionsResult.data ?? [];
+  const activity = activityResult.data ?? [];
+  const gameSlugs = Array.from(new Set([
+    ...sessions.map((session) => session.game_slug),
+    ...activity.map((item) => item.game_slug),
+  ]));
+  const gameResult = gameSlugs.length
+    ? await player.database
+      .from("published_games")
+      .select("slug,title,cover_url,is_published,license_status,archived_at")
+      .in("slug", gameSlugs)
+    : { data: [], error: null };
+
+  if (gameResult.error) return json({ error: "Could not load game names for your player account." }, 503);
+  const gameBySlug = new Map((gameResult.data ?? []).map((game) => [game.slug, game]));
+  const shapeGame = (slug: string) => {
+    const game = gameBySlug.get(slug);
+    return {
+      gameSlug: slug,
+      title: game?.title ?? titleFromSlug(slug),
+      coverUrl: game?.cover_url ?? null,
+      available: game
+        ? game.is_published === true && game.license_status === "signed" && game.archived_at === null
+        : true,
+    };
+  };
+  const playedGames = activity.map((item) => ({
+    ...shapeGame(item.game_slug),
+    playCount: item.play_count,
+    firstPlayedAt: item.first_played_at,
+    lastPlayedAt: item.last_played_at,
+  }));
+  const savedProgress = sessions.map((session) => ({
+    ...shapeGame(session.game_slug),
+    score: session.score,
+    playedSeconds: session.played_seconds,
+    updatedAt: session.updated_at,
+  }));
+
+  const totalPlaySessions = playedGames.reduce((total, game) => total + game.playCount, 0);
+  const displayName = player.user.user_metadata?.display_name;
+
+  return json({
+    account: {
+      id: player.user.id,
+      role: "player",
+      email: player.user.email ?? null,
+      emailConfirmedAt: player.user.email_confirmed_at ?? null,
+      displayName: typeof displayName === "string" ? displayName.slice(0, 100) : null,
+      createdAt: player.user.created_at ?? null,
+      lastSignInAt: player.user.last_sign_in_at ?? null,
+    },
+    stats: {
+      gamesPlayed: playedGames.length,
+      playSessions: totalPlaySessions,
+      savedGames: savedProgress.length,
+    },
+    playedGames,
+    savedProgress,
+  });
+}

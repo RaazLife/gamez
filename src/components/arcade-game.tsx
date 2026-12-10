@@ -99,7 +99,7 @@ function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, wi
 }
 
 function LaneGame({ game }: PlayableProps) {
-  const { savedSession, resumeVersion, saveSession, claimCurrentGame } = usePlayerSession();
+  const { savedSession, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<LaneState>({ running: false, lane: 1, obstacles: [], score: 0, spawn: 0, stripe: 0, elapsed: 0 });
   const handledResumeVersion = useRef(0);
@@ -158,13 +158,14 @@ function LaneGame({ game }: PlayableProps) {
   }, [resumeVersion, savedSession]);
 
   const begin = useCallback(() => {
+    recordGamePlay();
     claimCurrentGame();
     const initial: LaneState = { running: true, lane: 1, obstacles: [], score: 0, spawn: 0, stripe: 0, elapsed: 0 };
     stateRef.current = initial;
     void saveSession({ gamezMode: "lane", ...initial }, 0, 0);
     setScore(0);
     setStatus("running");
-  }, [claimCurrentGame, saveSession]);
+  }, [claimCurrentGame, recordGamePlay, saveSession]);
 
   const move = useCallback((direction: number) => {
     if (!stateRef.current.running) return;
@@ -419,7 +420,7 @@ const baseLayers: Layer[] = [{ left: 32, width: 36, shade: "#e39a66" }];
 const stackColors = ["#d88391", "#7fb7b2", "#e7b460", "#9e91d0", "#89ad79", "#e89470", "#84abc7", "#e6c16f"];
 
 function StackGame({ game }: PlayableProps) {
-  const { savedSession, resumeVersion, saveSession, claimCurrentGame } = usePlayerSession();
+  const { savedSession, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const handledResumeVersion = useRef(0);
   const [layers, setLayers] = useState<Layer[]>(baseLayers);
   const [position, setPosition] = useState(14);
@@ -469,6 +470,7 @@ function StackGame({ game }: PlayableProps) {
   }, [resumeVersion, savedSession]);
 
   const restart = useCallback(() => {
+    recordGamePlay();
     claimCurrentGame();
     setLayers(baseLayers);
     setBlockWidth(36);
@@ -479,7 +481,7 @@ function StackGame({ game }: PlayableProps) {
     setWon(false);
     setRunning(true);
     void saveSession({ gamezMode: "stack", layers: baseLayers, position: 14, blockWidth: 36, completed: false }, 0, 0);
-  }, [claimCurrentGame, saveSession]);
+  }, [claimCurrentGame, recordGamePlay, saveSession]);
 
   const drop = useCallback(() => {
     if (!running || finished) return;
@@ -609,7 +611,7 @@ function shuffledDeck(symbols: string[]): MemoryCard[] {
 }
 
 function MemoryGame({ game }: PlayableProps) {
-  const { savedSession, resumeVersion, saveSession, claimCurrentGame } = usePlayerSession();
+  const { savedSession, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const handledResumeVersion = useRef(0);
   const symbols = game.slug === "tiny-treasures" ? tinyTreasureSymbols : misoSymbols;
   const [deck, setDeck] = useState<MemoryCard[]>(() => symbols.flatMap((emoji, index) => [
@@ -662,6 +664,7 @@ function MemoryGame({ game }: PlayableProps) {
   }, [deck, matched, moves, playing, saveSession]);
 
   function start() {
+    recordGamePlay();
     claimCurrentGame();
     if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
     const newDeck = shuffledDeck(symbols);
@@ -756,7 +759,7 @@ function makeBubbles(count: number): Bubble[] {
 }
 
 function BubbleGame({ game }: PlayableProps) {
-  const { savedSession, resumeVersion, saveSession, claimCurrentGame } = usePlayerSession();
+  const { savedSession, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const handledResumeVersion = useRef(0);
   const initialBubbles: Bubble[] = [
     { id: 1, x: 17, y: 28, size: 58, color: bubbleColors[0], emoji: bubbleEmojis[0] },
@@ -854,6 +857,7 @@ function BubbleGame({ game }: PlayableProps) {
   }, [running, saveSession]);
 
   function start() {
+    recordGamePlay();
     claimCurrentGame();
     const nextBubbles = makeBubbles(7);
     bubblesRef.current = nextBubbles;

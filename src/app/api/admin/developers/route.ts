@@ -8,10 +8,16 @@ export const dynamic = "force-dynamic";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const applicationStatuses = new Set(["pending", "approved", "rejected"]);
 const decisions = new Set(["approved", "rejected"]);
+const profileFields = "user_id,contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at";
+const changeRequestFields = "id,user_id,contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at";
 
-function shapeApplication(profile: Record<string, unknown>) {
+type ProfileRow = Record<string, unknown>;
+
+function shapeApplication(profile: ProfileRow) {
   return {
+    kind: "application",
     id: profile.user_id,
+    userId: profile.user_id,
     email: profile.contact_email,
     emailConfirmedAt: profile.email_confirmed_at,
     displayName: profile.display_name,
@@ -22,6 +28,31 @@ function shapeApplication(profile: Record<string, unknown>) {
     reviewerNotes: profile.reviewer_notes,
     submittedAt: profile.submitted_at,
     reviewedAt: profile.reviewed_at,
+    currentProfile: null,
+  };
+}
+
+function shapeProfileChangeRequest(request: ProfileRow, currentProfile: ProfileRow | null) {
+  return {
+    kind: "profile_change",
+    id: request.id,
+    userId: request.user_id,
+    email: request.contact_email,
+    emailConfirmedAt: request.email_confirmed_at,
+    displayName: request.display_name,
+    socialUrl: request.social_url,
+    websiteUrl: request.website_url,
+    bio: request.bio,
+    status: request.status,
+    reviewerNotes: request.reviewer_notes,
+    submittedAt: request.submitted_at,
+    reviewedAt: request.reviewed_at,
+    currentProfile: currentProfile ? {
+      displayName: currentProfile.display_name,
+      socialUrl: currentProfile.social_url,
+      websiteUrl: currentProfile.website_url,
+      bio: currentProfile.bio,
+    } : null,
   };
 }
 
@@ -34,16 +65,50 @@ export async function GET(request: Request) {
     return adminJson({ error: "Choose a valid developer application status." }, 400);
   }
 
-  let query = reviewer.database
+  let profileQuery = reviewer.database
     .from("developer_profiles")
-    .select("user_id,contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at")
+    .select(profileFields)
     .order("submitted_at", { ascending: false })
     .limit(100);
-  if (requestedStatus !== "all") query = query.eq("status", requestedStatus);
+  let changeRequestQuery = reviewer.database
+    .from("developer_profile_change_requests")
+    .select(changeRequestFields)
+    .order("submitted_at", { ascending: false })
+    .limit(100);
+  if (requestedStatus !== "all") {
+    profileQuery = profileQuery.eq("status", requestedStatus);
+    changeRequestQuery = changeRequestQuery.eq("status", requestedStatus);
+  }
 
-  const { data, error } = await query;
-  if (error) return adminJson({ error: "Could not load developer applications. Apply the latest Gamez database migration and retry." }, 503);
-  return adminJson({ applications: (data ?? []).map((profile) => shapeApplication(profile)) });
+  const [profilesResult, requestsResult] = await Promise.all([profileQuery, changeRequestQuery]);
+  if (profilesResult.error || requestsResult.error) {
+    return adminJson({ error: "Could not load developer applications and profile changes. Apply the latest Gamez database migration and retry." }, 503);
+  }
+
+  const changeRequests = requestsResult.data ?? [];
+  const requestUserIds = Array.from(new Set(changeRequests.map((requestRow) => requestRow.user_id)));
+  const currentProfilesResult = requestUserIds.length
+    ? await reviewer.database
+      .from("developer_profiles")
+      .select("user_id,display_name,social_url,website_url,bio")
+      .in("user_id", requestUserIds)
+    : { data: [], error: null };
+  if (currentProfilesResult.error) return adminJson({ error: "Could not load current developer profile details." }, 503);
+
+  const profileByUserId = new Map((currentProfilesResult.data ?? []).map((profile) => [profile.user_id, profile as ProfileRow]));
+  const applications = [
+    ...(profilesResult.data ?? []).map((profile) => shapeApplication(profile as ProfileRow)),
+    ...changeRequests.map((changeRequest) => shapeProfileChangeRequest(
+      changeRequest as ProfileRow,
+      profileByUserId.get(changeRequest.user_id) ?? null,
+    )),
+  ].sort((left, right) => {
+    const leftTime = typeof left.submittedAt === "string" ? Date.parse(left.submittedAt) : 0;
+    const rightTime = typeof right.submittedAt === "string" ? Date.parse(right.submittedAt) : 0;
+    return rightTime - leftTime;
+  });
+
+  return adminJson({ applications });
 }
 
 export async function PATCH(request: Request) {
@@ -66,6 +131,7 @@ export async function PATCH(request: Request) {
 
   const values = body as Record<string, unknown>;
   const id = typeof values.id === "string" ? values.id : "";
+  const kind = values.kind === "profile_change" ? "profile_change" : "application";
   const decision = typeof values.status === "string" ? values.status : "";
   const notesValue = values.reviewerNotes;
   const reviewerNotes = typeof notesValue === "string" ? notesValue.trim() : "";
@@ -73,12 +139,58 @@ export async function PATCH(request: Request) {
     return adminJson({ error: "Check the developer decision and note, then try again." }, 400);
   }
   if (decision === "rejected" && reviewerNotes.length < 10) {
-    return adminJson({ error: "Add at least 10 characters of helpful feedback before rejecting an application." }, 400);
+    return adminJson({ error: "Add at least 10 characters of helpful feedback before rejecting an application or profile change." }, 400);
+  }
+
+  if (kind === "profile_change") {
+    const { data: changeRequest, error: requestError } = await reviewer.database
+      .from("developer_profile_change_requests")
+      .select(changeRequestFields)
+      .eq("id", id)
+      .maybeSingle();
+    if (requestError) return adminJson({ error: "Could not verify this developer profile change." }, 503);
+    if (!changeRequest) return adminJson({ error: "This developer profile change could not be found." }, 404);
+    if (changeRequest.status !== "pending") return adminJson({ error: "This profile change has already been reviewed. Refresh the applicant list." }, 409);
+
+    if (decision === "approved") {
+      const { data: authResult, error: authError } = await reviewer.database.auth.admin.getUserById(changeRequest.user_id);
+      const authUser = authResult?.user;
+      const requestedProfile = {
+        contact_email: changeRequest.contact_email,
+        display_name: changeRequest.display_name,
+        social_url: changeRequest.social_url,
+        website_url: changeRequest.website_url,
+        bio: changeRequest.bio,
+      };
+      if (authError || !authUser?.email || !authUser.email_confirmed_at || !isValidAccountEmail(authUser.email)) {
+        return adminJson({ error: "The developer needs a valid, currently confirmed account email before profile changes can be approved." }, 409);
+      }
+      if (
+        !changeRequest.email_confirmed_at ||
+        changeRequest.contact_email.trim().toLowerCase() !== authUser.email.trim().toLowerCase() ||
+        !isCompleteDeveloperProfile(requestedProfile, authUser.email)
+      ) {
+        return adminJson({ error: "This proposed developer profile is incomplete or no longer matches the verified account email." }, 409);
+      }
+    }
+
+    const { data: reviewedChange, error: reviewError } = await reviewer.database.rpc("review_developer_profile_change", {
+      p_request_id: id,
+      p_decision: decision,
+      p_reviewer_notes: reviewerNotes || null,
+      p_reviewer_id: reviewer.user.id,
+    });
+    if (reviewError) return adminJson({ error: "Could not save the developer profile decision. Apply the latest Gamez database migration and retry." }, 503);
+    if (!reviewedChange || typeof reviewedChange !== "object") {
+      return adminJson({ error: "This profile change was reviewed by someone else. Refresh the applicant list." }, 409);
+    }
+
+    return adminJson({ application: shapeProfileChangeRequest(reviewedChange as ProfileRow, null) });
   }
 
   const { data: profile, error: profileError } = await reviewer.database
     .from("developer_profiles")
-    .select("user_id,contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status")
+    .select(profileFields)
     .eq("user_id", id)
     .maybeSingle();
   if (profileError) return adminJson({ error: "Could not verify this developer application." }, 503);
@@ -108,11 +220,11 @@ export async function PATCH(request: Request) {
     })
     .eq("user_id", id)
     .eq("status", "pending")
-    .select("user_id,contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at")
+    .select(profileFields)
     .maybeSingle();
 
   if (updateError) return adminJson({ error: "Could not save the developer decision. Apply the latest Gamez database migration and retry." }, 503);
   if (!updated) return adminJson({ error: "This application changed while it was being reviewed. Refresh the applicant list." }, 409);
 
-  return adminJson({ application: shapeApplication(updated) });
+  return adminJson({ application: shapeApplication(updated as ProfileRow) });
 }

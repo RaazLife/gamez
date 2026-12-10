@@ -5,6 +5,9 @@ import { requestHasSameOrigin } from "@/lib/turnstile-server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const profileFields = "display_name,contact_email,email_confirmed_at,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at";
+const changeRequestFields = "id,user_id,contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at";
+
 function shapeProfile(profile: Record<string, unknown> | null) {
   if (!profile) return null;
   return {
@@ -21,13 +24,28 @@ function shapeProfile(profile: Record<string, unknown> | null) {
   };
 }
 
+function shapeChangeRequest(request: Record<string, unknown> | null) {
+  if (!request) return null;
+  return {
+    id: request.id,
+    displayName: request.display_name,
+    socialUrl: request.social_url,
+    websiteUrl: request.website_url,
+    bio: request.bio,
+    status: request.status,
+    reviewerNotes: request.reviewer_notes,
+    submittedAt: request.submitted_at,
+    reviewedAt: request.reviewed_at,
+  };
+}
+
 export async function GET() {
   const developer = await requireDeveloperAccount();
   if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
 
   const { data: profile, error } = await developer.database
     .from("developer_profiles")
-    .select("display_name,contact_email,email_confirmed_at,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at")
+    .select(profileFields)
     .eq("user_id", developer.user.id)
     .maybeSingle();
 
@@ -38,7 +56,34 @@ export async function GET() {
     return developerJson({ error: "Your approved developer profile no longer matches your verified account. Contact Gamez support before using developer tools." }, 403);
   }
 
-  return developerJson({ status: profile?.status ?? "not_applied", profile: shapeProfile(profile) });
+  let changeRequest = null;
+  if (profile?.status === "approved") {
+    const result = await developer.database
+      .from("developer_profile_change_requests")
+      .select(changeRequestFields)
+      .eq("user_id", developer.user.id)
+      .order("submitted_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (result.error) {
+      return developerJson({ error: "Developer profile change requests are not ready. Apply the latest Gamez database migration and retry." }, 503);
+    }
+    changeRequest = result.data;
+  }
+
+  return developerJson({
+    account: {
+      id: developer.user.id,
+      role: "developer",
+      email: developer.user.email,
+      emailConfirmedAt: developer.user.email_confirmed_at,
+      createdAt: developer.user.created_at ?? null,
+      lastSignInAt: developer.user.last_sign_in_at ?? null,
+    },
+    status: profile?.status ?? "not_applied",
+    profile: shapeProfile(profile),
+    changeRequest: shapeChangeRequest(changeRequest),
+  });
 }
 
 export async function PUT(request: Request) {
@@ -61,16 +106,66 @@ export async function PUT(request: Request) {
 
   const { data: existing, error: existingError } = await developer.database
     .from("developer_profiles")
-    .select("status,contact_email")
+    .select(profileFields)
     .eq("user_id", developer.user.id)
     .maybeSingle();
   if (existingError) return developerJson({ error: "Could not check your developer application. Please retry." }, 503);
 
   if (existing?.status === "approved") {
-    return developerJson({ error: "Your developer profile is approved and locked. Contact Gamez support if it needs to change." }, 409);
+    if (!existing.email_confirmed_at || !isCompleteDeveloperProfile(existing, developer.user.email)) {
+      return developerJson({ error: "Your approved developer profile no longer matches your verified account. Contact Gamez support before changing it." }, 403);
+    }
+
+    const unchanged =
+      existing.display_name === validation.profile.displayName &&
+      existing.social_url === validation.profile.socialUrl &&
+      (existing.website_url ?? null) === validation.profile.websiteUrl &&
+      existing.bio === validation.profile.bio;
+    if (unchanged) return developerJson({ error: "No profile changes to submit." }, 400);
+
+    const { data: pendingRequest, error: pendingError } = await developer.database
+      .from("developer_profile_change_requests")
+      .select("id")
+      .eq("user_id", developer.user.id)
+      .eq("status", "pending")
+      .maybeSingle();
+    if (pendingError) return developerJson({ error: "Could not check for an existing profile change request." }, 503);
+    if (pendingRequest) return developerJson({ error: "Your profile changes are already waiting for admin review." }, 409);
+
+    const timestamp = new Date().toISOString();
+    const { data: changeRequest, error: requestError } = await developer.database
+      .from("developer_profile_change_requests")
+      .insert({
+        user_id: developer.user.id,
+        contact_email: validation.profile.contactEmail,
+        email_confirmed_at: developer.user.email_confirmed_at,
+        display_name: validation.profile.displayName,
+        social_url: validation.profile.socialUrl,
+        website_url: validation.profile.websiteUrl,
+        bio: validation.profile.bio,
+        status: "pending",
+        submitted_at: timestamp,
+        updated_at: timestamp,
+      })
+      .select(changeRequestFields)
+      .single();
+
+    if (requestError || !changeRequest) {
+      if (requestError?.code === "23505") {
+        return developerJson({ error: "Your profile changes are already waiting for admin review." }, 409);
+      }
+      return developerJson({ error: "Could not save your profile change request. Apply the latest Gamez database migration and retry." }, 503);
+    }
+
+    return developerJson({
+      status: "approved",
+      profile: shapeProfile(existing),
+      changeRequest: shapeChangeRequest(changeRequest),
+    }, 202);
   }
+
   if (existing?.status === "pending") {
-    return developerJson({ error: "Your developer application is already waiting for review." }, 409);
+    return developerJson({ error: "Your developer application is already waiting for review. Check its status from your account page." }, 409);
   }
 
   const timestamp = new Date().toISOString();
@@ -95,12 +190,12 @@ export async function PUT(request: Request) {
       .update(values)
       .eq("user_id", developer.user.id)
       .eq("status", "rejected")
-      .select("display_name,contact_email,email_confirmed_at,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at")
+      .select(profileFields)
       .maybeSingle()
     : await developer.database
       .from("developer_profiles")
       .insert({ user_id: developer.user.id, ...values })
-      .select("display_name,contact_email,email_confirmed_at,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at")
+      .select(profileFields)
       .maybeSingle();
 
   if (result.error) {
@@ -113,5 +208,5 @@ export async function PUT(request: Request) {
     return developerJson({ error: "Your developer application changed while it was being saved. Refresh and try again." }, 409);
   }
 
-  return developerJson({ status: "pending", profile: shapeProfile(result.data) }, 201);
+  return developerJson({ status: "pending", profile: shapeProfile(result.data), changeRequest: null }, 201);
 }

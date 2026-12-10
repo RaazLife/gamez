@@ -95,6 +95,11 @@
 .turnstile-field { min-height: 67px; }
 .turnstile-widget { min-height: 65px; }
 .submission-error { margin: -10px 0 0; color: #a84139; font-size: 10px; line-height: 1.5; }
+.submission-reviewing-note { margin: 0; padding: 10px 12px; display: flex; align-items: center; gap: 8px; color: #657750; background: #f1f5ea; border: 1px solid #e2ead7; border-radius: 8px; font-size: 9px; line-height: 1.55; }
+.submission-reviewing-note > svg { flex: 0 0 auto; }
+.submission-reviewing-warning { color: #7b6740; background: #fbf6e9; border-color: #efe4c8; }
+.submission-reviewing-warning > span { flex: 1; }
+.submission-reviewing-warning .button { min-height: 30px; padding: 0 9px; flex: 0 0 auto; font-size: 8px; }
 .submission-form-actions { padding-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid #eceee7; }
 .submission-form-actions p { max-width: 330px; margin: 0; color: #858b80; font-size: 9px; line-height: 1.55; }
 .submission-submit { min-width: 145px; flex: 0 0 auto; }
@@ -892,4 +897,106 @@
   .admin-applicant-heading, .admin-player-pagination { align-items: flex-start; flex-direction: column; }
   .admin-applicant-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .admin-applicant-actions .button { justify-content: center; }
+}
+
+/* Role-specific account pages and profile review details. */
+.account-spinner { animation: account-spin .9s linear infinite; }
+@keyframes account-spin { to { transform: rotate(360deg); } }
+
+.player-account-page .player-account-hero, .developer-account-page .developer-account-hero { margin-bottom: 19px; }
+.player-self-account-state, .developer-account-state { min-height: 120px; padding: 20px; display: flex; align-items: center; gap: 13px; color: #64715f; background: #fffefa; border: 1px solid #e2e4db; border-radius: 14px; }
+.player-self-account-state > svg, .developer-account-state > svg { flex: 0 0 auto; color: #7b9557; }
+.player-self-account-state strong, .developer-account-state strong { color: #394739; font-size: 13px; }
+.player-self-account-state p, .developer-account-state p { margin: 5px 0 0; color: #788176; font-size: 10px; line-height: 1.6; }
+.player-self-account-signin, .developer-account-signin { align-items: flex-start; }
+.player-self-account-signin h2, .developer-account-signin h2 { margin: 5px 0 4px; color: #344134; font-size: 20px; }
+.player-self-account-signin .button, .developer-account-signin .button { margin-top: 12px; }
+.developer-account-error { justify-content: space-between; }
+.developer-account-error .button { flex: 0 0 auto; }
+
+.player-self-account, .developer-account-card { padding: clamp(16px, 3vw, 28px); color: #374438; background: #fffefa; border: 1px solid #e2e4db; border-radius: 17px; box-shadow: 0 10px 35px rgba(37,49,40,.035); }
+.player-self-account-heading, .developer-account-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.player-self-account-heading h2, .developer-account-heading h2 { margin: 6px 0 4px; color: #2d3a30; font-size: 23px; letter-spacing: -.7px; }
+.player-self-account-heading p, .developer-account-heading p { max-width: 620px; margin: 0; color: #788176; font-size: 10px; line-height: 1.65; }
+.player-self-account-actions, .developer-account-heading-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.player-self-account-actions .button, .developer-account-heading-actions .button { min-height: 33px; padding: 0 9px; font-size: 8px; }
+.player-self-account-message { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; font-size: 9px; line-height: 1.55; }
+.player-self-account-error { color: #934a40; background: #fbefec; }
+.player-self-account-success { color: #506d3d; background: #eef5e7; }
+
+.player-self-profile { margin-top: 18px; padding: 15px; background: #f7f8f3; border: 1px solid #e7eae1; border-radius: 11px; }
+.account-section-heading { display: flex; align-items: center; gap: 10px; }
+.account-section-heading .account-panel-icon { width: 32px; height: 32px; flex: 0 0 auto; display: grid; place-items: center; color: #708c49; background: #e5ecd9; border-radius: 9px; }
+.account-section-heading .article-index { color: #899481; }
+.account-section-heading h3 { margin: 3px 0 0; color: #344134; font-size: 14px; letter-spacing: -.25px; }
+.player-self-profile-grid { margin-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.player-self-profile-grid > div, .developer-account-summary > div { min-width: 0; padding: 10px; display: grid; align-content: start; gap: 5px; background: #fffefa; border: 1px solid #e9ece4; border-radius: 8px; }
+.player-self-profile-grid span, .developer-account-summary span { color: #899184; font-size: 8px; font-weight: 700; }
+.player-self-profile-grid strong, .developer-account-summary strong { overflow-wrap: anywhere; color: #455341; font-size: 9px; line-height: 1.5; }
+
+.player-self-stats { margin-top: 13px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.player-self-stats article { padding: 12px; display: grid; gap: 5px; background: #f0f3e9; border: 1px solid #e3e9d9; border-radius: 9px; }
+.player-self-stats article > span { display: flex; align-items: center; gap: 6px; color: #738268; font-size: 7px; font-weight: 850; letter-spacing: .65px; }
+.player-self-stats article > strong { color: #364634; font-size: 22px; letter-spacing: -.6px; }
+.player-self-stats article > small { color: #899282; font-size: 8px; }
+.player-self-lists { margin-top: 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.player-self-list-card { min-width: 0; padding: 14px; background: #fbfbf7; border: 1px solid #e7eae1; border-radius: 11px; }
+.player-self-list-card .account-section-heading { margin-bottom: 9px; }
+.player-self-empty { min-height: 56px; padding: 10px; display: flex; align-items: center; justify-content: center; gap: 7px; color: #7e8878; background: #fffefa; border: 1px dashed #e0e5da; border-radius: 8px; font-size: 9px; line-height: 1.55; text-align: center; }
+.player-self-game-list { margin: 0; padding: 0; list-style: none; }
+.player-self-game-list > li { min-width: 0; padding: 10px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid #ecefe8; }
+.player-self-game-list > li:first-child { border-top: 0; }
+.player-self-game-list > li > div:first-child { min-width: 0; display: grid; gap: 4px; }
+.player-self-game-list strong { overflow: hidden; color: #455341; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.player-self-game-list li > div > span { color: #899184; font-size: 8px; line-height: 1.5; }
+.player-self-game-list a, .player-self-save-actions > a { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: 4px; color: #5f7948; font-size: 8px; font-weight: 750; text-decoration: none; }
+.player-self-game-list a:hover, .player-self-save-actions > a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.player-self-unavailable { color: #999487 !important; font-size: 7px !important; text-align: right; }
+.player-self-save-actions { display: flex; align-items: center; flex: 0 0 auto; gap: 7px; }
+.player-self-save-actions > button { width: 29px; height: 29px; display: grid; place-items: center; color: #8b746b; background: #fffefa; border: 1px solid #e8e5dd; border-radius: 7px; cursor: pointer; }
+.player-self-save-actions > button:hover { color: #a24c40; background: #fff4f0; }
+.player-self-save-actions > button:disabled { opacity: .55; cursor: wait; }
+.player-self-account-note, .developer-account-footer { margin-top: 15px; padding-top: 12px; display: flex; align-items: flex-start; gap: 8px; color: #828b7d; border-top: 1px solid #eceee7; }
+.player-self-account-note svg, .developer-account-footer svg { flex: 0 0 auto; color: #849a64; }
+.player-self-account-note p, .developer-account-footer p { flex: 1; margin: 0; font-size: 8px; line-height: 1.6; }
+
+.developer-account-summary { margin: 15px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.developer-account-card .developer-profile-form { margin-top: 14px; }
+.developer-account-card .developer-profile-form input:disabled, .developer-account-card .developer-profile-form textarea:disabled { color: #74806f; background: #f4f5ef; cursor: not-allowed; }
+.developer-account-footer { align-items: center; }
+.developer-account-footer a { display: inline-flex; align-items: center; flex: 0 0 auto; gap: 4px; color: #60794a; font-size: 8px; font-weight: 750; text-decoration: none; }
+.developer-account-footer a:hover { text-decoration: underline; }
+
+.admin-own-account { margin: 13px 0 0; padding: 11px 12px; display: flex; align-items: flex-start; gap: 9px; color: #68755f; background: #f3f5ef; border: 1px solid #e6eae0; border-radius: 9px; }
+.admin-own-account-mark { width: 29px; height: 29px; flex: 0 0 auto; display: grid; place-items: center; color: #71884e; background: #e6eddc; border-radius: 8px; }
+.admin-own-account-copy { min-width: 0; display: grid; gap: 4px; }
+.admin-own-account-copy .article-index { color: #899481; font-size: 7px; }
+.admin-own-account-copy strong { color: #455341; font-size: 9px; overflow-wrap: anywhere; }
+.admin-own-account-copy > span:last-child { color: #808a7a; font-size: 8px; line-height: 1.6; }
+.admin-profile-current { margin-top: 10px; padding: 9px 10px; color: #717d6e; background: #f4f6f0; border: 1px solid #e5e9df; border-radius: 8px; }
+.admin-profile-current summary { color: #5f704f; font-size: 8px; font-weight: 800; cursor: pointer; }
+.admin-profile-current-links { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
+.admin-profile-current-links strong { color: #53634c; font-size: 8px; }
+.admin-profile-current-links a { color: #667b4c; font-size: 8px; text-decoration: underline; text-underline-offset: 2px; }
+.admin-profile-current > p { margin: 8px 0 0; color: #7a8477; font-size: 8px; line-height: 1.55; white-space: pre-wrap; }
+
+@media (max-width: 700px) {
+  .player-self-profile-grid, .developer-account-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .player-self-lists { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .submission-reviewing-warning { align-items: flex-start; flex-wrap: wrap; }
+  .submission-reviewing-warning .button { margin-left: 23px; }
+  .player-self-account, .developer-account-card { padding: 15px 11px; }
+  .player-self-account-heading, .developer-account-heading { flex-direction: column; }
+  .player-self-account-actions, .developer-account-heading-actions { width: 100%; }
+  .player-self-account-actions .button, .developer-account-heading-actions .button { flex: 1; justify-content: center; }
+  .player-self-profile-grid, .player-self-stats, .developer-account-summary { grid-template-columns: 1fr 1fr; }
+  .player-self-game-list > li { align-items: flex-start; }
+  .player-self-save-actions { gap: 4px; }
+  .player-self-save-actions > button { width: 27px; height: 27px; }
+  .developer-account-error { align-items: flex-start; flex-direction: column; }
+  .developer-account-error .button { width: 100%; justify-content: center; }
+  .developer-account-footer { flex-wrap: wrap; }
+  .player-self-account-note { align-items: flex-start; }
 }

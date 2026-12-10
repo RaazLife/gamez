@@ -39,6 +39,8 @@ const finalizePreviewRoute = readFileSync(new URL("../src/app/api/developers/pre
 const latestArchiveRoute = readFileSync(new URL("../src/app/api/developers/games/[id]/versions/latest-archive/route.ts", import.meta.url), "utf8");
 const adminDevelopersRoute = readFileSync(new URL("../src/app/api/admin/developers/route.ts", import.meta.url), "utf8");
 const adminPlayersRoute = readFileSync(new URL("../src/app/api/admin/players/route.ts", import.meta.url), "utf8");
+const submissionForm = readFileSync(new URL("../src/components/game-submission-form.tsx", import.meta.url), "utf8");
+const accountAuthProvider = readFileSync(new URL("../src/components/player-auth.tsx", import.meta.url), "utf8");
 
 after(() => rmSync(temporaryDirectory, { recursive: true, force: true }));
 
@@ -92,6 +94,10 @@ test("profile application and admin decisions are server-authorized", () => {
   assert.match(profileRoute, /requireDeveloperAccount/);
   assert.match(profileRoute, /validateDeveloperProfile/);
   assert.match(profileRoute, /isCompleteDeveloperProfile/);
+  assert.match(profileRoute, /developer_profile_change_requests/);
+  assert.match(profileRoute, /profile changes are already waiting for admin review/i);
+  assert.match(adminDevelopersRoute, /review_developer_profile_change/);
+  assert.match(adminDevelopersRoute, /kind === "profile_change"/);
   assert.match(developerAuth, /export async function requireApprovedDeveloperAccount/);
   assert.match(developerAuth, /profile\.status !== "approved"/);
   assert.match(adminDevelopersRoute, /requireAdmin/);
@@ -99,6 +105,27 @@ test("profile application and admin decisions are server-authorized", () => {
   assert.match(adminDevelopersRoute, /auth\.admin\.getUserById/);
   assert.match(adminPlayersRoute, /requireAdmin/);
   assert.match(adminPlayersRoute, /auth\.admin\.listUsers/);
+});
+
+test("submission profile fields are account-derived and an approval refresh cannot unmount an approved form", () => {
+  assert.match(submissionForm, /approvalUserIdRef\.current === userId && approvalStatusRef\.current === "approved"/);
+  assert.match(submissionForm, /requestSequence !== approvalCheckSequenceRef\.current/);
+  assert.match(submissionForm, /approvalCheckSequenceRef\.current \+= 1/);
+  assert.match(submissionForm, /currentUserId, enabled, userEmailConfirmed/);
+  assert.doesNotMatch(submissionForm, /\[authReady, checkDeveloperAccess, enabled, user\]/);
+  assert.match(submissionForm, /if \(!authReady && !hasApprovedAccessSnapshot\)/);
+  assert.match(submissionForm, /Your entered details and imported game files are staying in this form/);
+  assert.match(submissionForm, /if \(hasApprovedSnapshot\) \{\s+approvalStatusRef\.current = "approved";\s+setApprovalError\(message\);\s+return;/);
+  assert.match(submissionForm, /disabled=\{busy \|\| !authReady\}/);
+  assert.match(accountAuthProvider, /setUser\(\(current\) => current\?\.id === session\.user\.id \? current : null\)/);
+  assert.match(submissionForm, /name="developerName"[^>]+value=\{developerProfile\?\.displayName \?\? ""\} readOnly/);
+  assert.match(submissionForm, /name="developerEmail"[^>]+readOnly/);
+  assert.match(submissionForm, /name="developerUrl"[^>]+readOnly/);
+  assert.match(submissionRoute, /\.select\("contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status"\)/);
+  assert.match(submissionRoute, /developer_name: developerName/);
+  assert.doesNotMatch(submissionRoute, /cleanText\(body\.developerName/);
+  assert.doesNotMatch(submissionRoute, /cleanText\(body\.developerEmail/);
+  assert.doesNotMatch(submissionRoute, /cleanText\(body\.developerUrl/);
 });
 
 test("all developer game access, submission, version, artwork, and preview endpoints require approval", () => {

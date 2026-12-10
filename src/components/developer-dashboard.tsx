@@ -43,6 +43,17 @@ type ArchivedDeveloperGame = {
 };
 
 type DeveloperSubmission = { id: string; title: string; status: string; created_at: string; target_published_game_id?: string | null; released_at?: string | null };
+type DeveloperProfileChangeRequest = {
+  id: string;
+  displayName: string;
+  socialUrl: string;
+  websiteUrl: string | null;
+  bio: string;
+  status: "pending" | "approved" | "rejected";
+  reviewerNotes: string | null;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+};
 type ApiBody = {
   error?: string;
   games?: DeveloperGame[];
@@ -55,6 +66,7 @@ type ApiBody = {
   bucket?: string;
   status?: string;
   profile?: DeveloperProfile | null;
+  changeRequest?: DeveloperProfileChangeRequest | null;
 };
 type DeveloperProfileStatus = "not_applied" | "pending" | "approved" | "rejected";
 type DeveloperProfile = {
@@ -69,8 +81,6 @@ type DeveloperProfile = {
   submittedAt: string | null;
   reviewedAt: string | null;
 };
-type DeveloperProfileDraft = { displayName: string; socialUrl: string; websiteUrl: string; bio: string };
-
 const allowedArtworkTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 async function readBody(response: Response): Promise<ApiBody> {
@@ -98,10 +108,8 @@ export function DeveloperDashboard() {
   const [statusMessage, setStatusMessage] = useState("");
   const [profileStatus, setProfileStatus] = useState<DeveloperProfileStatus | "loading" | "error">("loading");
   const [developerProfile, setDeveloperProfile] = useState<DeveloperProfile | null>(null);
-  const [profileDraft, setProfileDraft] = useState<DeveloperProfileDraft>({ displayName: "", socialUrl: "", websiteUrl: "", bio: "" });
-  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileChangeRequest, setProfileChangeRequest] = useState<DeveloperProfileChangeRequest | null>(null);
   const [profileErrorMessage, setProfileErrorMessage] = useState("");
-  const [profileStatusMessage, setProfileStatusMessage] = useState("");
 
   const loadDashboard = useCallback(async (userId: string) => {
     setLoading(true);
@@ -135,7 +143,6 @@ export function DeveloperDashboard() {
   const loadDeveloperProfile = useCallback(async (userId: string) => {
     setProfileStatus("loading");
     setProfileErrorMessage("");
-    setProfileStatusMessage("");
     try {
       const response = await fetch("/api/developers/profile", { cache: "no-store" });
       const body = await readBody(response);
@@ -150,12 +157,7 @@ export function DeveloperDashboard() {
       const profile = body.profile ?? null;
       setProfileStatus(status);
       setDeveloperProfile(profile);
-      setProfileDraft({
-        displayName: profile?.displayName ?? "",
-        socialUrl: profile?.socialUrl ?? "",
-        websiteUrl: profile?.websiteUrl ?? "",
-        bio: profile?.bio ?? "",
-      });
+      setProfileChangeRequest(body.changeRequest ?? null);
       if (status === "approved") {
         await loadDashboard(userId);
       } else {
@@ -174,40 +176,17 @@ export function DeveloperDashboard() {
     }
   }, [loadDashboard]);
 
+  const userId = user?.id ?? "";
+  const userEmailConfirmed = Boolean(user?.email_confirmed_at);
+
   useEffect(() => {
-    if (!authReady || !user || !user.email_confirmed_at) return;
+    if (!authReady || !userId || !userEmailConfirmed) return;
     let active = true;
     void Promise.resolve().then(() => {
-      if (active) return loadDeveloperProfile(user.id);
+      if (active) return loadDeveloperProfile(userId);
     });
     return () => { active = false; };
-  }, [authReady, loadDeveloperProfile, user]);
-
-  async function submitDeveloperProfile(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!user || profileBusy) return;
-    setProfileBusy(true);
-    setProfileErrorMessage("");
-    setProfileStatusMessage("");
-    try {
-      const response = await fetch("/api/developers/profile", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(profileDraft),
-        cache: "no-store",
-      });
-      const body = await readBody(response);
-      if (!response.ok) throw new Error(body.error || "Could not submit your developer application.");
-      if (body.status !== "pending" || !body.profile) throw new Error("The application was saved, but its review status could not be confirmed.");
-      setProfileStatus("pending");
-      setDeveloperProfile(body.profile);
-      setProfileStatusMessage("Your complete profile has been sent to the Gamez admin team for review.");
-    } catch (error) {
-      setProfileErrorMessage(error instanceof Error ? error.message : "Could not submit your developer application.");
-    } finally {
-      setProfileBusy(false);
-    }
-  }
+  }, [authReady, loadDeveloperProfile, userEmailConfirmed, userId]);
 
   async function claimOlderGames() {
     if (!user || claimBusy) return;
@@ -347,7 +326,7 @@ export function DeveloperDashboard() {
       setLoadedUserId("");
       setEditorGameId("");
       setDeveloperProfile(null);
-      setProfileDraft({ displayName: "", socialUrl: "", websiteUrl: "", bio: "" });
+      setProfileChangeRequest(null);
       setProfileStatus("loading");
     }
     setStatusMessage(success ? "You are signed out. Guest play and local saves remain available." : "Could not sign out. Please retry.");
@@ -387,10 +366,11 @@ export function DeveloperDashboard() {
   }
   if (profileStatus !== "approved") {
     const isPending = profileStatus === "pending";
+    const isRejected = profileStatus === "rejected";
     return (
       <section className="developer-profile-panel" aria-label="Developer approval application">
         <div className="developer-profile-panel-header">
-          <div><span className="article-index">{isPending ? "APPLICATION UNDER REVIEW" : profileStatus === "rejected" ? "PROFILE NEEDS CHANGES" : "INDEPENDENT DEVELOPER ACCESS"}</span><h2>{isPending ? "Your profile is with our team." : "Apply for developer access."}</h2><p>Use a confirmed developer account and a complete public profile. New game submissions and build uploads stay closed until an admin approves your developer account.</p></div>
+          <div><span className="article-index">{isPending ? "APPLICATION UNDER REVIEW" : isRejected ? "PROFILE NEEDS CHANGES" : "INDEPENDENT DEVELOPER ACCESS"}</span><h2>{isPending ? "Your profile is with our team." : isRejected ? "Update your developer profile." : "Set up your developer account."}</h2><p>Developer information and bio are managed from your account page. Game submissions and build uploads stay closed until an admin approves your developer account.</p></div>
           <button className="button button-quiet" type="button" onClick={() => void handleSignOut()}><LogOut size={15} aria-hidden="true" /> Sign out</button>
         </div>
 
@@ -401,28 +381,18 @@ export function DeveloperDashboard() {
           </div>
         ) : (
           <>
-            {profileStatus === "rejected" && developerProfile?.reviewerNotes && <div className="developer-profile-feedback"><strong>Admin feedback</strong><p>{developerProfile.reviewerNotes}</p></div>}
-            {profileStatusMessage && <p className="developer-dashboard-message developer-dashboard-success" role="status">{profileStatusMessage}</p>}
-            <form className="developer-profile-form" onSubmit={(event) => void submitDeveloperProfile(event)}>
-              <div className="developer-profile-form-grid">
-                <label className="form-field"><span>Developer or studio name <i>*</i></span><input type="text" required minLength={2} maxLength={100} autoComplete="organization" value={profileDraft.displayName} onChange={(event) => { const displayName = event.currentTarget.value; setProfileDraft((current) => ({ ...current, displayName })); }} placeholder="Your name or studio" /></label>
-                <label className="form-field"><span>Verified contact email <i>*</i></span><input type="email" value={user.email ?? ""} readOnly autoComplete="email" /><small>Use the confirmed email on this developer account.</small></label>
-                <label className="form-field"><span>Public social or portfolio URL <i>*</i></span><input type="url" required maxLength={2048} value={profileDraft.socialUrl} onChange={(event) => { const socialUrl = event.currentTarget.value; setProfileDraft((current) => ({ ...current, socialUrl })); }} placeholder="https://instagram.com/yourstudio" /><small>Use a public HTTPS profile players and reviewers can verify.</small></label>
-                <label className="form-field"><span>Developer website <small>Optional</small></span><input type="url" maxLength={2048} value={profileDraft.websiteUrl} onChange={(event) => { const websiteUrl = event.currentTarget.value; setProfileDraft((current) => ({ ...current, websiteUrl })); }} placeholder="https://yourstudio.com" /></label>
-                <label className="form-field form-field-wide"><span>Developer bio <i>*</i></span><textarea required minLength={50} maxLength={1000} rows={5} value={profileDraft.bio} onChange={(event) => { const bio = event.currentTarget.value; setProfileDraft((current) => ({ ...current, bio })); }} placeholder="Tell us who you are, the games you make, and where we can see your work." /><small>50–1,000 characters. Share relevant experience, genres, and portfolio context.</small></label>
-              </div>
-              {profileErrorMessage && <p className="developer-dashboard-message developer-dashboard-error" role="alert">{profileErrorMessage}</p>}
-              <div className="developer-profile-form-actions"><p>Submitting an application does not publish a game. Game review and written publishing terms remain separate steps.</p><button className="button button-primary" type="submit" disabled={profileBusy}>{profileBusy ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <ShieldCheck size={15} aria-hidden="true" />}{profileBusy ? "Sending for review…" : profileStatus === "rejected" ? "Update profile and reapply" : "Apply for developer approval"}</button></div>
-            </form>
+            {isRejected && developerProfile?.reviewerNotes && <div className="developer-profile-feedback"><strong>Admin feedback</strong><p>{developerProfile.reviewerNotes}</p></div>}
+            <div className="developer-profile-review-state">
+              <span className="developer-profile-review-icon"><ShieldCheck size={18} aria-hidden="true" /></span>
+              <div><strong>{isRejected ? "Your profile can be updated and resubmitted." : "A complete profile is required."}</strong><p>Update your own details and bio from the developer account page. Changes are reviewed by the Gamez admin team.</p></div>
+            </div>
           </>
         )}
 
-        {isPending && (
-          <div className="developer-profile-pending-footer">
-            {profileStatusMessage && <p className="developer-dashboard-message developer-dashboard-success" role="status">{profileStatusMessage}</p>}
-            <button className="button button-quiet" type="button" onClick={() => void loadDeveloperProfile(user.id)} disabled={profileBusy}><RefreshCw size={14} aria-hidden="true" /> Check application status</button>
-          </div>
-        )}
+        <div className="developer-profile-pending-footer">
+          <Link className="button button-primary" href="/developers/account">{isRejected ? "Update profile and reapply" : "Open developer account"}<ArrowRight size={14} aria-hidden="true" /></Link>
+          {isPending && <button className="button button-quiet" type="button" onClick={() => void loadDeveloperProfile(user.id)}><RefreshCw size={14} aria-hidden="true" /> Check application status</button>}
+        </div>
       </section>
     );
   }
@@ -441,11 +411,14 @@ export function DeveloperDashboard() {
 
       <div className="developer-dashboard-actions">
         <Link className="button button-primary" href="/submit-game">Submit a new game <ArrowRight size={15} aria-hidden="true" /></Link>
+        <Link className="button button-quiet" href="/developers/account">Account details <ArrowRight size={14} aria-hidden="true" /></Link>
         <button className="button button-quiet" type="button" onClick={() => void loadDashboard(user.id)} disabled={loading}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>
         <button className="button button-quiet" type="button" onClick={() => void claimOlderGames()} disabled={claimBusy}>{claimBusy ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <BadgeCheck size={15} aria-hidden="true" />} Claim older titles tied to this verified email</button>
       </div>
 
       <div className="developer-dashboard-notice"><ShieldCheck size={16} aria-hidden="true" /><p>New games still go through the existing review, rights, and separate publishing steps. Artwork uploads stay private until a reviewer approves them.</p></div>
+      {profileChangeRequest?.status === "pending" && <div className="developer-dashboard-notice"><Clock3 size={16} aria-hidden="true" /><p>Your profile changes were sent for admin review on {profileChangeRequest.submittedAt ? formatDate(profileChangeRequest.submittedAt) : "recently"}. Your current approved details remain active until a reviewer decides.</p></div>}
+      {profileChangeRequest?.status === "rejected" && profileChangeRequest.reviewerNotes && <div className="developer-profile-feedback"><strong>Admin feedback on your last profile change</strong><p>{profileChangeRequest.reviewerNotes} <Link href="/developers/account">Review your account details</Link></p></div>}
       {errorMessage && <p className="developer-dashboard-message developer-dashboard-error" role="alert">{errorMessage}</p>}
       {statusMessage && <p className="developer-dashboard-message developer-dashboard-success" role="status">{statusMessage}</p>}
 

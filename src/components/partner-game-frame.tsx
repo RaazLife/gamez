@@ -16,7 +16,7 @@ function createBridgeToken() {
 
 export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
   const source = game.source;
-  const { savedSession, sessionLoaded, resumeVersion, saveSession, claimCurrentGame } = usePlayerSession();
+  const { savedSession, sessionLoaded, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const [launchUrl, setLaunchUrl] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [frameLoaded, setFrameLoaded] = useState(false);
@@ -29,6 +29,7 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
   const lastMessageSaveRef = useRef(0);
   const bridgeTokenRef = useRef<string | null>(null);
   const restoreSentRef = useRef(false);
+  const handledResumeVersionRef = useRef(0);
 
   useEffect(() => {
     savedSessionRef.current = savedSession;
@@ -46,9 +47,10 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
     for (const objectUrl of objectUrlsRef.current) URL.revokeObjectURL(objectUrl);
   }, []);
 
-  const startGame = async () => {
+  const startGame = useCallback(async (recordPlay = true) => {
     if (!source || !launchUrl) return;
 
+    if (recordPlay) recordGamePlay();
     launchAbortControllerRef.current?.abort();
     launchAbortControllerRef.current = null;
     bridgeTokenRef.current = source.type === "uploaded" ? createBridgeToken() : null;
@@ -94,7 +96,15 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
     } catch {
       if (!controller.signal.aborted) setLaunchError(true);
     }
-  };
+  }, [launchUrl, recordGamePlay, source]);
+
+  useEffect(() => {
+    if (!resumeVersion || resumeVersion === handledResumeVersionRef.current || !source || !launchUrl) return;
+    handledResumeVersionRef.current = resumeVersion;
+    if (started) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- The player explicitly requested a saved partner-game session.
+    void startGame(false);
+  }, [launchUrl, resumeVersion, source, started, startGame]);
 
   const sendSessionToFrame = useCallback(() => {
     if (!source || !sessionLoaded) return;

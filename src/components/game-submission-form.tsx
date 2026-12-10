@@ -3,7 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
 import { ArrowUpRight, Check, Code2, FileArchive, Link2, LoaderCircle, ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Html5GameBuilder } from "@/components/html5-game-builder";
 import { useDeveloperAuth } from "@/components/player-auth";
 import { TurnstileWidget } from "@/components/turnstile-widget";
@@ -16,7 +16,16 @@ type GameSubmissionFormProps = { enabled: boolean };
 
 type ApiResponse = { error?: string; id?: string; status?: string; path?: string; token?: string; bucket?: string };
 type DeveloperAccessStatus = "checking" | "not_applied" | "pending" | "approved" | "rejected" | "error";
-type ProfileApiResponse = { error?: string; status?: string };
+type DeveloperProfileSnapshot = {
+  displayName: string;
+  contactEmail: string;
+  emailConfirmedAt: string;
+  socialUrl: string;
+  websiteUrl: string | null;
+  bio: string;
+  status: "pending" | "approved" | "rejected";
+};
+type ProfileApiResponse = { error?: string; status?: string; profile?: DeveloperProfileSnapshot | null };
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
@@ -46,39 +55,88 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
   const [approvalUserId, setApprovalUserId] = useState("");
   const [approvalStatus, setApprovalStatus] = useState<DeveloperAccessStatus>("checking");
   const [approvalError, setApprovalError] = useState("");
-  const visibleApprovalStatus = approvalUserId === user?.id ? approvalStatus : "checking";
-  const visibleApprovalError = approvalUserId === user?.id ? approvalError : "";
+  const [developerProfile, setDeveloperProfile] = useState<DeveloperProfileSnapshot | null>(null);
+  const approvalUserIdRef = useRef("");
+  const approvalStatusRef = useRef<DeveloperAccessStatus>("checking");
+  const approvalCheckSequenceRef = useRef(0);
+  const submissionUserIdRef = useRef("");
+  const currentUserId = user?.id ?? "";
+  const userEmailConfirmed = Boolean(user?.email_confirmed_at);
+  const visibleApprovalStatus = approvalUserId === currentUserId ? approvalStatus : "checking";
+  const visibleApprovalError = approvalUserId === currentUserId ? approvalError : "";
+  const hasApprovedAccessSnapshot = Boolean(currentUserId) && visibleApprovalStatus === "approved";
   const onTurnstileToken = useCallback((token: string) => setTurnstileToken(token), []);
   const checkDeveloperAccess = useCallback(async (userId: string, signal?: AbortSignal) => {
+    const requestSequence = ++approvalCheckSequenceRef.current;
+    const hasApprovedSnapshot = approvalUserIdRef.current === userId && approvalStatusRef.current === "approved";
+    approvalUserIdRef.current = userId;
     setApprovalUserId(userId);
-    setApprovalStatus("checking");
+    if (!hasApprovedSnapshot) {
+      approvalStatusRef.current = "checking";
+      setApprovalStatus("checking");
+      setDeveloperProfile(null);
+    }
     setApprovalError("");
     try {
       const response = await fetch("/api/developers/profile", { cache: "no-store", signal });
       const body = await response.json().catch(() => ({})) as ProfileApiResponse;
-      if (signal?.aborted) return;
+      if (signal?.aborted || requestSequence !== approvalCheckSequenceRef.current || approvalUserIdRef.current !== userId) return;
       if (!response.ok) throw new Error(body.error || "Could not confirm developer approval.");
       const status = body.status;
       if (status !== "not_applied" && status !== "pending" && status !== "approved" && status !== "rejected") {
-        throw new Error("Developer approval status is unavailable. Retry from your dashboard.");
+        throw new Error("Developer approval status is unavailable. Retry from your account page.");
       }
+      if (status === "approved" && (!body.profile || body.profile.status !== "approved")) {
+        throw new Error("Your approved developer profile could not be loaded. Retry from your account page.");
+      }
+      setDeveloperProfile(status === "approved" ? body.profile ?? null : null);
+      approvalStatusRef.current = status;
       setApprovalStatus(status);
     } catch (error) {
-      if (signal?.aborted) return;
+      if (signal?.aborted || requestSequence !== approvalCheckSequenceRef.current || approvalUserIdRef.current !== userId) return;
+      const message = error instanceof Error ? error.message : "Could not confirm developer approval.";
+      if (hasApprovedSnapshot) {
+        approvalStatusRef.current = "approved";
+        setApprovalError(message);
+        return;
+      }
+      approvalStatusRef.current = "error";
       setApprovalStatus("error");
-      setApprovalError(error instanceof Error ? error.message : "Could not confirm developer approval.");
+      setApprovalError(message);
     }
   }, []);
 
   useEffect(() => {
-    if (!enabled || !supabaseUrl || !supabaseAnonKey || !turnstileSiteKey || !authReady || !user?.email_confirmed_at) return;
+    if (submissionUserIdRef.current === currentUserId) return;
+    const hadPreviousAccount = Boolean(submissionUserIdRef.current);
+    submissionUserIdRef.current = currentUserId;
+    approvalCheckSequenceRef.current += 1;
+    approvalUserIdRef.current = "";
+    approvalStatusRef.current = "checking";
+    setApprovalUserId("");
+    setApprovalStatus("checking");
+    setApprovalError("");
+    setDeveloperProfile(null);
+    if (!hadPreviousAccount) return;
+    setSourceType("hosted");
+    setGameTitle("");
+    setBuildFiles(null);
+    setTurnstileToken("");
+    setTurnstileResetNonce((current) => current + 1);
+    setRightsConfirmed(false);
+    setSubmissionId("");
+    setErrorMessage("");
+  }, [currentUserId]);
+
+  useEffect(() => {
+    if (!enabled || !supabaseUrl || !supabaseAnonKey || !turnstileSiteKey || !authReady || !currentUserId || !userEmailConfirmed) return;
+    if (approvalUserIdRef.current === currentUserId && approvalStatusRef.current !== "checking") return;
     const controller = new AbortController();
-    const userId = user.id;
     void Promise.resolve().then(() => {
-      if (!controller.signal.aborted) void checkDeveloperAccess(userId, controller.signal);
+      if (!controller.signal.aborted) void checkDeveloperAccess(currentUserId, controller.signal);
     });
     return () => controller.abort();
-  }, [authReady, checkDeveloperAccess, enabled, user]);
+  }, [authReady, checkDeveloperAccess, currentUserId, enabled, userEmailConfirmed]);
 
   if (!enabled || !supabaseUrl || !supabaseAnonKey || !turnstileSiteKey) {
     return (
@@ -92,7 +150,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     );
   }
 
-  if (!authReady) {
+  if (!authReady && !hasApprovedAccessSnapshot) {
     return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Checking your developer account.</strong><p>Sign in with a verified developer account before sending a submission.</p></div></div>;
   }
   if (!client) {
@@ -120,7 +178,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     const statusMessage = visibleApprovalStatus === "pending"
       ? "Your complete developer profile is waiting for admin review. You can submit a game after approval."
       : visibleApprovalStatus === "rejected"
-        ? "Your developer application needs changes before you can submit games. Update your profile and reapply from the dashboard."
+        ? "Your developer application needs changes before you can submit games. Update your profile and reapply from your developer account page."
         : visibleApprovalStatus === "not_applied"
           ? "Apply for developer access with a verified email, a public social or portfolio link, and a complete developer bio. Game submissions open only after admin approval."
           : visibleApprovalError || "Developer approval could not be confirmed. No submission has been sent.";
@@ -131,7 +189,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
           <strong>{visibleApprovalStatus === "error" ? "Developer access could not be checked." : "Admin approval required."}</strong>
           <p>{statusMessage}</p>
           <div className="developer-approval-actions">
-            <Link className="button button-primary" href="/developers/dashboard">Open developer dashboard</Link>
+            <Link className="button button-primary" href="/developers/account">Open developer account</Link>
             {visibleApprovalStatus === "error" && <button className="button button-quiet" type="button" onClick={() => void checkDeveloperAccess(user.id)}>Retry</button>}
           </div>
         </div>
@@ -271,6 +329,8 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
 
   return (
     <form className="submission-form" onSubmit={handleSubmit}>
+      {!authReady && hasApprovedAccessSnapshot && <p className="submission-reviewing-note" role="status"><ShieldCheck size={15} aria-hidden="true" />Refreshing your account check. Your entered details and imported game files are staying in this form.</p>}
+      {authReady && visibleApprovalError && <div className="submission-reviewing-note submission-reviewing-warning" role="status"><ShieldCheck size={15} aria-hidden="true" /><span>We couldn&apos;t refresh your approval status ({visibleApprovalError}). Your approved session and form contents are being kept. Retry the check before sending.</span><button className="button button-quiet" type="button" onClick={() => void checkDeveloperAccess(user.id)} disabled={busy}>Retry check</button></div>}
       {submissionId ? (
         <div className="submission-success" role="status" aria-live="polite">
           <span className="submission-success-mark"><Check size={18} aria-hidden="true" /></span>
@@ -289,16 +349,18 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
             </label>
             <label className="form-field">
               <span>Developer / studio <i>*</i></span>
-              <input name="developerName" type="text" required maxLength={100} autoComplete="organization" placeholder="Your name or studio" />
+              <input name="developerName" type="text" required maxLength={100} autoComplete="organization" value={developerProfile?.displayName ?? ""} readOnly aria-describedby="submission-profile-note" />
+              <small id="submission-profile-note">Prefilled from your approved developer profile. <Link href="/developers/account">Edit details from your developer account.</Link></small>
             </label>
             <label className="form-field">
               <span>Contact email <i>*</i></span>
-              <input name="developerEmail" type="email" required maxLength={254} autoComplete="email" defaultValue={user.email ?? ""} readOnly aria-describedby="verified-submission-email-note" />
+              <input name="developerEmail" type="email" required maxLength={254} autoComplete="email" value={developerProfile?.contactEmail ?? user.email ?? ""} readOnly aria-describedby="verified-submission-email-note" />
               <small id="verified-submission-email-note">Your confirmed developer account email is used for contact.</small>
             </label>
             <label className="form-field">
               <span>Developer website <small>Optional</small></span>
-              <input name="developerUrl" type="url" maxLength={2048} placeholder="https://yourstudio.com" />
+              <input name="developerUrl" type="url" maxLength={2048} value={developerProfile?.websiteUrl ?? ""} readOnly aria-describedby="submission-website-note" placeholder="Add a website in your account" />
+              <small id="submission-website-note">Prefilled from your approved developer profile; update it from <Link href="/developers/account">account details</Link>.</small>
             </label>
             <label className="form-field">
               <span>Genre <i>*</i></span>
@@ -391,8 +453,8 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
           {errorMessage && <p className="submission-error" role="alert">{errorMessage}</p>}
           <div className="submission-form-actions">
             <p>Submissions are reviewed manually. Sending the form does not grant a publishing license.</p>
-            <button className="button button-primary submission-submit" type="submit" disabled={busy}>
-              {busy ? <><LoaderCircle size={16} className="submission-spinner" aria-hidden="true" /> Sending…</> : <>Send for review <ArrowUpRight size={16} aria-hidden="true" /></>}
+            <button className="button button-primary submission-submit" type="submit" disabled={busy || !authReady}>
+              {busy ? <><LoaderCircle size={16} className="submission-spinner" aria-hidden="true" /> Sending…</> : !authReady ? "Checking account…" : <>Send for review <ArrowUpRight size={16} aria-hidden="true" /></>}
             </button>
           </div>
         </>

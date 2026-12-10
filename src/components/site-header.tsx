@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { ArrowUpRight, ChevronDown, LogOut, Search, UserRound, X } from "lucide-react";
-import { usePlayerAuth } from "@/components/player-auth";
+import { useAccountAuth } from "@/components/player-auth";
 
 type SiteHeaderProps = {
   currentSearch?: string;
@@ -18,8 +18,10 @@ type SiteHeaderProps = {
 
 export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, playLabel }: SiteHeaderProps) {
   const router = useRouter();
-  const { client, user, openAuthDialog, signOut } = usePlayerAuth();
+  const { client, user, role, openAuthDialog, signOut } = useAccountAuth();
   const [localSearch, setLocalSearch] = useState("");
+  const accountLabel = role === "developer" ? "Developer" : "Player";
+  const accountHref = role === "developer" ? "/developers/account" : "/account";
   const [signOutError, setSignOutError] = useState(false);
   const value = currentSearch ?? localSearch;
 
@@ -81,17 +83,18 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
           </Link>
           {user ? (
             <details className="header-account-menu">
-              <summary className="header-account-trigger" aria-label={`Player account${user.email ? ` for ${user.email}` : ""}`}>
-                <span className="header-avatar" aria-hidden="true">{user.email?.trim().charAt(0).toUpperCase() || "P"}</span>
-                <span className="header-account-label">Account</span>
-                <ChevronDown size={13} aria-hidden="true" />
-              </summary>
-              <div className="header-account-popover">
-                <span className="header-account-caption">PLAYER ACCOUNT</span>
-                <strong title={user.email ?? "Signed in"}>{user.email ?? "Signed in"}</strong>
-                {signOutError && <span className="header-account-error" role="alert">Could not sign out. Try again.</span>}
-                <button type="button" onClick={() => void handleSignOut()}><LogOut size={14} aria-hidden="true" /> Sign out</button>
-              </div>
+                <summary className="header-account-trigger" aria-label={`${accountLabel} account${user.email ? ` for ${user.email}` : ""}`}>
+                  <span className="header-avatar" aria-hidden="true">{user.email?.trim().charAt(0).toUpperCase() || accountLabel.charAt(0)}</span>
+                  <span className="header-account-label">Account</span>
+                  <ChevronDown size={13} aria-hidden="true" />
+                </summary>
+                <div className="header-account-popover">
+                  <span className="header-account-caption">{accountLabel.toUpperCase()} ACCOUNT</span>
+                  <strong title={user.email ?? "Signed in"}>{user.email ?? "Signed in"}</strong>
+                  <Link className="header-account-link" href={accountHref}><UserRound size={14} aria-hidden="true" /> Account details</Link>
+                  {signOutError && <span className="header-account-error" role="alert">Could not sign out. Try again.</span>}
+                  <button type="button" onClick={() => void handleSignOut()}><LogOut size={14} aria-hidden="true" /> Sign out</button>
+                </div>
             </details>
           ) : (
             <button className="header-sign-in" type="button" onClick={() => openAuthDialog("signin")} disabled={!client}>
