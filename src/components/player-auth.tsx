@@ -64,6 +64,7 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
       }
 
       setAuthReady(false);
+      setUser((current) => current?.id === session.user.id ? current : null);
       try {
         const { response } = await checkAccountAccess(role);
         if (!active || currentSequence !== validationSequence) return;

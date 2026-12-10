@@ -21,6 +21,7 @@ export default function SubmitGamePage() {
 
   return (
     <>
+      <DeveloperAuthProvider>
       <SiteHeader />
       <main className="developer-page">
         <div className="page-shell">
@@ -61,7 +62,7 @@ export default function SubmitGamePage() {
                   {" "}Both ZIPs include <code>index.html</code> at the archive root. See the <Link href="/developers/docs">developer integration handbook</Link> for browser builds, hosted URLs, progress sync, and the ads status.
                 </p>
               </div>
-              <DeveloperAuthProvider><GameSubmissionForm enabled={enabled} /></DeveloperAuthProvider>
+              <GameSubmissionForm enabled={enabled} />
             </section>
 
             <aside className="submission-sidebar">
@@ -94,6 +95,7 @@ export default function SubmitGamePage() {
           </div>
         </footer>
       </main>
+      </DeveloperAuthProvider>
     </>
   );
 }

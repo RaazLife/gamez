@@ -74,6 +74,14 @@ type Submission = {
 
 type PortalView = "checking" | "signed-out" | "forbidden" | "unconfigured" | "error" | "ready";
 type AdminSection = "submissions" | "developers" | "players";
+type AdminAccount = {
+  id: string;
+  role: "admin";
+  email: string | null;
+  emailConfirmedAt: string | null;
+  createdAt: string | null;
+  lastSignInAt: string | null;
+};
 type ApiBody = {
   error?: string;
   submissions?: Submission[];
@@ -83,6 +91,7 @@ type ApiBody = {
   submission?: Pick<Submission, "id" | "title" | "status" | "reviewer_notes" | "reviewed_at">;
   publishedGame?: { versionNumber?: number };
   result?: string;
+  account?: AdminAccount;
 };
 
 const filters: Array<{ label: string; value: string }> = [
@@ -131,6 +140,8 @@ function createPublishDraft(submission: Submission): PublishDraft {
 
 export function AdminDashboard() {
   const [view, setView] = useState<PortalView>("checking");
+  const [adminAccount, setAdminAccount] = useState<AdminAccount | null>(null);
+  const [accountError, setAccountError] = useState("");
   const [section, setSection] = useState<AdminSection>("submissions");
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [games, setGames] = useState<AdminGame[]>([]);
@@ -151,13 +162,17 @@ export function AdminDashboard() {
   const [loginError, setLoginError] = useState("");
   const [actionError, setActionError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
-  const handleDirectorySessionExpired = useCallback(() => setView("signed-out"), []);
+  const handleDirectorySessionExpired = useCallback(() => {
+    setAdminAccount(null);
+    setView("signed-out");
+  }, []);
 
   const loadSubmissions = useCallback(async () => {
     try {
       const response = await fetch(`/api/admin/submissions?status=${encodeURIComponent(filter)}`, { cache: "no-store" });
       const body = await readBody(response);
       if (response.status === 401) {
+        setAdminAccount(null);
         setSubmissions([]);
         setGames([]);
         setArtworkRequests([]);
@@ -189,6 +204,20 @@ export function AdminDashboard() {
       setReviewNotes((current) => Object.fromEntries(
         loaded.map((submission) => [submission.id, current[submission.id] ?? submission.reviewer_notes ?? ""]),
       ));
+      try {
+        const accountResponse = await fetch("/api/admin/account", { cache: "no-store" });
+        const accountBody = await readBody(accountResponse);
+        if (accountResponse.ok && accountBody.account?.role === "admin") {
+          setAdminAccount(accountBody.account);
+          setAccountError("");
+        } else {
+          setAdminAccount(null);
+          setAccountError(accountBody.error || "Your admin account details could not be loaded.");
+        }
+      } catch {
+        setAdminAccount(null);
+        setAccountError("Your admin account details could not be loaded.");
+      }
       setLoginError("");
       setView("ready");
     } catch {
@@ -247,6 +276,8 @@ export function AdminDashboard() {
         setActionError(body.error || "Could not end the reviewer session.");
         return;
       }
+      setAdminAccount(null);
+      setAccountError("");
       setSubmissions([]);
       setGames([]);
       setPreviewSubmissionId("");
@@ -540,6 +571,14 @@ export function AdminDashboard() {
           <button className="button button-quiet" type="button" onClick={handleLogout}><LogOut size={15} aria-hidden="true" /> Sign out</button>
         </div>
       </div>
+
+      <section className="admin-own-account" aria-label="Your admin account details">
+        <span className="admin-own-account-mark"><ShieldCheck size={15} aria-hidden="true" /></span>
+        <div className="admin-own-account-copy">
+          <span className="article-index">YOUR ADMIN ACCOUNT</span>
+          {adminAccount ? <><strong>{adminAccount.email ?? "Admin email unavailable"}</strong><span>Admin · {adminAccount.emailConfirmedAt ? "email confirmed" : "email not confirmed"} · joined {adminAccount.createdAt ? formatDate(adminAccount.createdAt) : "date unavailable"} · last sign-in {adminAccount.lastSignInAt ? formatDate(adminAccount.lastSignInAt) : "not available"}</span></> : <span>{accountError || "Loading your admin account details…"}</span>}
+        </div>
+      </section>
 
       <div className="admin-review-notice">
         <ShieldCheck size={17} aria-hidden="true" />

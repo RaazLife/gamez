@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 import { siteUrl } from "@/lib/games";
 import { requireApprovedDeveloperAccount } from "@/lib/developer-auth";
+import { isCompleteDeveloperProfile } from "@/lib/developer-profile";
 import { getSubmissionBucket, submissionsAreEnabled } from "@/lib/supabase-admin";
 import { requestHasSameOrigin, verifyTurnstileToken } from "@/lib/turnstile-server";
 
@@ -25,6 +26,15 @@ export async function POST(request: Request) {
   const developer = await requireApprovedDeveloperAccount();
   if (!developer.ok) return jsonError(developer.error, developer.status);
   const supabase = developer.database;
+  const { data: profile, error: profileError } = await supabase
+    .from("developer_profiles")
+    .select("contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status")
+    .eq("user_id", developer.user.id)
+    .maybeSingle();
+  if (profileError) return jsonError("Could not load the approved developer account details. Please retry.", 503);
+  if (!profile || profile.status !== "approved" || !profile.email_confirmed_at || !isCompleteDeveloperProfile(profile, developer.user.email)) {
+    return jsonError("Your approved developer profile changed. Refresh your account and try again.", 403);
+  }
   if (!process.env.TURNSTILE_SECRET_KEY) {
     return jsonError("The secure submission service is not configured yet.", 503);
   }
@@ -41,9 +51,9 @@ export async function POST(request: Request) {
   }
 
   const title = cleanText(body.title, 80);
-  const developerName = cleanText(body.developerName, 100);
-  const developerEmail = cleanText(body.developerEmail, 254).toLowerCase();
-  const developerUrlInput = cleanText(body.developerUrl, 2048);
+  const developerName = cleanText(profile.display_name, 100);
+  const developerEmail = cleanText(profile.contact_email, 254).toLowerCase();
+  const developerUrlInput = cleanText(profile.website_url, 2048);
   const genre = cleanText(body.genre, 40);
   const kicker = cleanText(body.kicker, 110);
   const description = cleanText(body.description, 240);

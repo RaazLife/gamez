@@ -5,6 +5,8 @@ import { BadgeCheck, Check, Clock3, LoaderCircle, RefreshCw, Search, ShieldCheck
 
 type DeveloperApplication = {
   id: string;
+  kind: "application" | "profile_change";
+  userId: string;
   email: string;
   emailConfirmedAt: string;
   displayName: string;
@@ -15,6 +17,7 @@ type DeveloperApplication = {
   reviewerNotes: string | null;
   submittedAt: string | null;
   reviewedAt: string | null;
+  currentProfile: { displayName: string; socialUrl: string; websiteUrl: string | null; bio: string } | null;
 };
 
 type PlayerAccount = {
@@ -102,9 +105,14 @@ export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps)
       setError("Add at least 10 characters of helpful feedback before rejecting an application.");
       return;
     }
-    if (!window.confirm(status === "approved"
-      ? `Approve developer access for “${application.displayName}”? This allows their account to send game submissions; each game still goes through review.`
-      : `Reject developer access for “${application.displayName}”?`)) return;
+    const isProfileChange = application.kind === "profile_change";
+    if (!window.confirm(isProfileChange
+      ? status === "approved"
+        ? `Approve the proposed profile changes for “${application.displayName}”? The current approved details will be replaced.`
+        : `Reject the proposed profile changes for “${application.displayName}”? Their current approved details will stay active.`
+      : status === "approved"
+        ? `Approve developer access for “${application.displayName}”? This allows their account to send game submissions; each game still goes through review.`
+        : `Reject developer access for “${application.displayName}”?`)) return;
 
     setBusyId(application.id);
     setError("");
@@ -113,7 +121,7 @@ export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps)
       const response = await fetch("/api/admin/developers", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: application.id, status, reviewerNotes }),
+        body: JSON.stringify({ id: application.id, kind: application.kind, status, reviewerNotes }),
         cache: "no-store",
       });
       const body = await readBody(response);
@@ -122,9 +130,13 @@ export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps)
         return;
       }
       if (!response.ok) throw new Error(body.error || "Could not save the developer decision.");
-      setMessage(status === "approved"
-        ? `Developer access approved for ${application.displayName}.`
-        : `Developer access declined for ${application.displayName}; the applicant can update and reapply.`);
+      setMessage(isProfileChange
+        ? status === "approved"
+          ? `Profile changes approved for ${application.displayName}.`
+          : `Profile changes rejected for ${application.displayName}; their current approved details remain active.`
+        : status === "approved"
+          ? `Developer access approved for ${application.displayName}.`
+          : `Developer access declined for ${application.displayName}; the applicant can update and reapply.`);
       await loadApplications(filter);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the developer decision.");
@@ -155,19 +167,26 @@ export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps)
             const pending = application.status === "pending";
             return (
               <article className="admin-applicant-card" key={application.id}>
-                <div className="admin-applicant-topline"><span className={`admin-status admin-status-${application.status}`}>{application.status}</span><span>Applied {formatDate(application.submittedAt)}</span></div>
+                <div className="admin-applicant-topline"><span className={`admin-status admin-status-${application.status}`}>{application.status}</span><span>{application.kind === "profile_change" ? "Profile change" : "Developer application"} · submitted {formatDate(application.submittedAt)}</span></div>
                 <div className="admin-applicant-heading"><div><h4>{application.displayName}</h4><a href={`mailto:${application.email}`}>{application.email}</a></div><span className="admin-applicant-verified"><BadgeCheck size={13} aria-hidden="true" /> Verified email</span></div>
                 <div className="admin-applicant-links">
                   <a href={application.socialUrl} target="_blank" rel="noopener noreferrer">Social / portfolio <span aria-hidden="true">↗</span></a>
                   {application.websiteUrl && <a href={application.websiteUrl} target="_blank" rel="noopener noreferrer">Website <span aria-hidden="true">↗</span></a>}
                 </div>
                 <p className="admin-applicant-bio">{application.bio}</p>
+                {application.kind === "profile_change" && application.currentProfile && (
+                  <details className="admin-profile-current">
+                    <summary>Currently approved details</summary>
+                    <div className="admin-profile-current-links"><strong>{application.currentProfile.displayName}</strong><a href={application.currentProfile.socialUrl} target="_blank" rel="noopener noreferrer">Current social / portfolio <span aria-hidden="true">↗</span></a>{application.currentProfile.websiteUrl && <a href={application.currentProfile.websiteUrl} target="_blank" rel="noopener noreferrer">Current website <span aria-hidden="true">↗</span></a>}</div>
+                    <p>{application.currentProfile.bio}</p>
+                  </details>
+                )}
                 {pending ? (
                   <>
                     <label className="admin-review-notes admin-applicant-notes"><span>Decision note <small>Visible to the developer · required for rejection</small></span><textarea rows={3} maxLength={2_000} value={notes[application.id] ?? ""} onChange={(event) => { const note = event.currentTarget.value; setNotes((current) => ({ ...current, [application.id]: note })); }} disabled={Boolean(busyId)} placeholder="Share a concise reason or next steps for the applicant…" /></label>
                     <div className="admin-applicant-actions">
-                      <button className="button button-quiet admin-reject-button" type="button" onClick={() => void decide(application, "rejected")} disabled={Boolean(busyId)}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} Reject</button>
-                      <button className="button button-primary" type="button" onClick={() => void decide(application, "approved")} disabled={Boolean(busyId)}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} Approve developer</button>
+                      <button className="button button-quiet admin-reject-button" type="button" onClick={() => void decide(application, "rejected")} disabled={Boolean(busyId)}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} {application.kind === "profile_change" ? "Reject changes" : "Reject"}</button>
+                      <button className="button button-primary" type="button" onClick={() => void decide(application, "approved")} disabled={Boolean(busyId)}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} {application.kind === "profile_change" ? "Approve profile changes" : "Approve developer"}</button>
                     </div>
                   </>
                 ) : (

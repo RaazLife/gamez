@@ -15,8 +15,8 @@ export const metadata: Metadata = {
 export default function DeveloperDashboardPage() {
   return (
     <>
-      <SiteHeader />
       <DeveloperAuthProvider>
+      <SiteHeader />
       <main className="developer-page developer-dashboard-page">
         <div className="page-shell">
           <nav className="breadcrumb" aria-label="Breadcrumb">

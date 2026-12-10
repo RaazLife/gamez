@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { Cloud, LogOut, Play, Save, Trash2, UserRound } from "lucide-react";
 import { usePlayerAuth } from "@/components/player-auth";
 import type { PlayerAuthContextValue } from "@/components/player-auth";
@@ -33,6 +34,7 @@ type PlayerSessionValue = {
   statusMessage: StatusMessage | null;
   setStatusMessage: (message: StatusMessage | null) => void;
   saveSession: (state: unknown, score?: number, playedSeconds?: number) => Promise<boolean>;
+  recordGamePlay: () => void;
   claimCurrentGame: () => void;
   clearSession: () => Promise<void>;
   requestResume: () => void;
@@ -147,6 +149,16 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
     setSaveLocked(false);
   }, []);
 
+  const recordGamePlay = useCallback(() => {
+    if (!authReady || !userId || !user?.email_confirmed_at) return;
+    void fetch("/api/player/plays", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ gameSlug }),
+      cache: "no-store",
+    }).catch(() => undefined);
+  }, [authReady, gameSlug, user?.email_confirmed_at, userId]);
+
   const saveSession = useCallback(async (state: unknown, score = 0, playedSeconds = 0) => {
     if (!supportsProgress || !sessionLoaded || saveLockedRef.current) return false;
     setIsSaving(true);
@@ -208,12 +220,13 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
 
   const requestResume = useCallback(() => {
     if (!canResume || !savedSession) return;
+    recordGamePlay();
     claimCurrentGame();
     if (userId && saveLocation === "device") {
       void saveSession(savedSession.state, savedSession.score, savedSession.playedSeconds);
     }
     setResumeVersion((version) => version + 1);
-  }, [canResume, claimCurrentGame, saveLocation, saveSession, savedSession, userId]);
+  }, [canResume, claimCurrentGame, recordGamePlay, saveLocation, saveSession, savedSession, userId]);
 
   const value = useMemo<PlayerSessionValue>(() => ({
     client,
@@ -234,6 +247,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
       : statusMessage,
     setStatusMessage,
     saveSession,
+    recordGamePlay,
     claimCurrentGame,
     clearSession,
     requestResume,
@@ -252,6 +266,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
     resumeVersion,
     saveLocked,
     saveSession,
+    recordGamePlay,
     saveLocation,
     savedSession,
     sessionLoaded,
@@ -317,7 +332,7 @@ export function PlayerAccountPanel() {
       {!supportsProgress && <div className="player-account-limited"><Cloud size={16} aria-hidden="true" /><span>This game does not provide a Gamez progress bridge. Guest play is still available, and the game may have its own save system.</span></div>}
       {user ? (
         <div className="player-account-signed-in">
-          <div><span className="player-account-status"><span /> SIGNED IN</span><strong>{user.email ?? "Player account"}</strong></div>
+          <div><span className="player-account-status"><span /> SIGNED IN</span><strong>{user.email ?? "Player account"}</strong><Link className="player-account-link" href="/account">Account details</Link></div>
           <button className="player-account-secondary" type="button" onClick={() => void handleSignOut()}><LogOut size={14} aria-hidden="true" /> Sign out</button>
         </div>
       ) : !client ? (
