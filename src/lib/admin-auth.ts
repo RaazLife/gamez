@@ -78,6 +78,9 @@ export async function requireAdmin(): Promise<AdminContext> {
     if (error || !data.user) {
       return { ok: false, status: 401, error: "Sign in to continue." };
     }
+    if (!data.user.email_confirmed_at) {
+      return { ok: false, status: 403, error: "Confirm your Gamez account email before reviewer access." };
+    }
     if (!isAdminEmail(data.user.email)) {
       return { ok: false, status: 403, error: "This account is not on the reviewer allowlist." };
     }

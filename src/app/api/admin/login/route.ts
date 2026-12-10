@@ -38,7 +38,7 @@ export async function POST(request: Request) {
   }
 
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error || !data.user || !isAdminEmail(data.user.email)) {
+  if (error || !data.user || !data.user.email_confirmed_at || !isAdminEmail(data.user.email)) {
     return adminJson({ error: "Unable to sign in with those credentials." }, 401);
   }
 
