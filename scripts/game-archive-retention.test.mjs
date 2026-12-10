@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const migration = readFileSync(new URL("../supabase/migrations/20261209110000_add_game_archiving_and_version_updates.sql", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../supabase/migrations/20261210005729_add_game_archiving_and_version_updates.sql", import.meta.url), "utf8");
 const developerDashboard = readFileSync(new URL("../src/components/developer-dashboard.tsx", import.meta.url), "utf8");
 const playerProgress = readFileSync(new URL("../src/lib/player-progress.ts", import.meta.url), "utf8");
 
