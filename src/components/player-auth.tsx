@@ -5,6 +5,7 @@ import type { FormEvent, ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import Link from "next/link";
 import { X } from "lucide-react";
+import { fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
 import { getAccountSupabaseClient } from "@/lib/supabase-browser";
 
 export type AccountRole = "player" | "developer";
@@ -25,14 +26,17 @@ type AccountAuthContextValue = PlayerAuthContextValue;
 const AccountAuthContext = createContext<AccountAuthContextValue | null>(null);
 
 async function checkAccountAccess(role: AccountRole) {
-  const response = await fetch("/api/account/access", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ role }),
-    cache: "no-store",
-  });
-  const result = await response.json().catch(() => ({})) as { error?: string };
-  return { response, result };
+  const { response, body } = await fetchJsonWithTimeout(
+    "/api/account/access",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ role }),
+      cache: "no-store",
+    },
+    { timeoutMs: 12_000, timeoutMessage: "Your account could not be checked in time. Check your connection and retry." },
+  );
+  return { response, result: (body ?? {}) as { error?: string } };
 }
 
 export function AccountAuthProvider({ role, children }: { role: AccountRole; children: ReactNode }) {

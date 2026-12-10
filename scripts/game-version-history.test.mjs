@@ -41,5 +41,15 @@ test("the developer editor loads the private ZIP for the latest uploaded release
   assert.match(latestBuildRoute, /published_game_versions/);
   assert.match(latestBuildRoute, /\.storage[\s\S]*?\.download\(submission\.build_object_path\)/);
   assert.match(buildEditor, /versions\/latest-archive/);
-  assert.match(buildEditor, /importGameZip\(archive\)/);
+  assert.match(buildEditor, /downloadBuildFiles\(/);
+  assert.match(buildEditor, /return importGameZip\(new File\(\[body as ArrayBuffer\]/);
+});
+
+test("version editor restores saved drafts, previews them, and submits with bounded uploads", () => {
+  assert.match(buildEditor, /kind=version_update&targetGameId=/);
+  assert.match(buildEditor, /submission-drafts\/\$\{encodeURIComponent\(draft\.id\)\}\/archive/);
+  assert.match(buildEditor, /saveVersionDraft/);
+  assert.match(buildEditor, /uploadSignedArchiveWithTimeout/);
+  assert.match(buildEditor, /draftId: draftId \|\| undefined/);
+  assert.match(buildEditor, /Preview the build before submitting it/);
 });

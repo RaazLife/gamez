@@ -5,6 +5,7 @@ import { extractGameBuild, GameBuildArchiveError } from "@/lib/game-build-archiv
 import { isPublicGameBuildBucket, removeStaticGameObjects, uploadStaticGameBuild } from "@/lib/game-build-deploy";
 import { isGamezOrigin, safeGameLaunchUrl } from "@/lib/game-source";
 import { getGameBuildBucket, getMaximumZipBytes, getSubmissionBucket } from "@/lib/supabase-admin";
+import { scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -64,7 +65,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { data: submission, error: submissionError } = await reviewer.database
     .from("game_submissions")
-    .select("id,title,developer_user_id,target_published_game_id,status,released_at,source_type,source_url,build_object_path,uploaded_file_name")
+    .select("id,title,developer_email,developer_user_id,target_published_game_id,status,released_at,source_type,source_url,build_object_path,uploaded_file_name")
     .eq("id", id)
     .maybeSingle();
   if (submissionError) return adminJson({ error: "Could not verify this version submission." }, 503);
@@ -156,5 +157,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   revalidateTag("published-games", { expire: 0 });
+  scheduleDeveloperNotice({
+    to: submission.developer_email,
+    eventKey: `game-version:${submission.id}:published`,
+    subject: `The new version of “${game.title}” is live on Gamez`,
+    heading: "Your game update is now live",
+    message: `The approved update to “${game.title}” has been released. The new version is live on Gamez, and the previous release remains recorded in version history.`,
+    actionLabel: "Open your developer dashboard",
+    actionPath: "/developers/dashboard",
+  });
   return adminJson({ publishedGame });
 }

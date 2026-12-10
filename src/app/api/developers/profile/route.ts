@@ -1,5 +1,6 @@
 import { developerJson, requireDeveloperAccount } from "@/lib/developer-auth";
 import { isCompleteDeveloperProfile, validateDeveloperProfile } from "@/lib/developer-profile";
+import { scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -157,6 +158,16 @@ export async function PUT(request: Request) {
       return developerJson({ error: "Could not save your profile change request. Apply the latest Gamez database migration and retry." }, 503);
     }
 
+    scheduleDeveloperNotice({
+      to: developer.user.email,
+      eventKey: `developer-profile-change:${changeRequest.id}:received`,
+      subject: "Your Gamez developer profile update is waiting for review",
+      heading: "Your profile update is in review",
+      message: "We received your proposed developer profile changes. Your current approved profile stays active until an administrator reviews the request.",
+      actionLabel: "View your developer account",
+      actionPath: "/developers/account",
+    });
+
     return developerJson({
       status: "approved",
       profile: shapeProfile(existing),
@@ -207,6 +218,16 @@ export async function PUT(request: Request) {
   if (!result.data) {
     return developerJson({ error: "Your developer application changed while it was being saved. Refresh and try again." }, 409);
   }
+
+  scheduleDeveloperNotice({
+    to: developer.user.email,
+    eventKey: `developer-account:${developer.user.id}:application:${result.data.submitted_at ?? timestamp}`,
+    subject: "Your Gamez developer application is in review",
+    heading: "Your developer application is in review",
+    message: "We received your verified developer profile. An administrator will review it and email you when the decision is ready. You can follow the status from your developer account page.",
+    actionLabel: "View your developer account",
+    actionPath: "/developers/account",
+  });
 
   return developerJson({ status: "pending", profile: shapeProfile(result.data), changeRequest: null }, 201);
 }
