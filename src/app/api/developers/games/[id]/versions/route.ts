@@ -118,6 +118,7 @@ export async function POST(request: Request, context: RouteContext) {
       controls: game.controls,
       cover_url: game.cover_url,
       source_type: sourceType,
+      build_method: sourceType === "uploaded" ? "zip_upload" : "hosted_url",
       source_url: sourceUrl,
       build_object_path: sourceType === "uploaded" ? buildObjectPath : null,
       uploaded_file_name: uploadedFileName,

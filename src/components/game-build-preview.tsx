@@ -10,6 +10,7 @@ type GameBuildPreviewProps = {
   archiveUrl?: string;
   files?: BuildFiles;
   onClose?: () => void;
+  credentials?: RequestCredentials;
 };
 
 type HostedGamePreviewProps = {
@@ -38,7 +39,7 @@ export function HostedGamePreview({ title, url, onClose }: HostedGamePreviewProp
   );
 }
 
-export function GameBuildPreview({ title, archiveUrl, files, onClose }: GameBuildPreviewProps) {
+export function GameBuildPreview({ title, archiveUrl, files, onClose, credentials = "same-origin" }: GameBuildPreviewProps) {
   const [html, setHtml] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -50,7 +51,7 @@ export function GameBuildPreview({ title, archiveUrl, files, onClose }: GameBuil
       try {
         let buildFiles = files;
         if (!buildFiles && archiveUrl) {
-          const response = await fetch(archiveUrl, { cache: "no-store", credentials: "same-origin" });
+          const response = await fetch(archiveUrl, { cache: "no-store", credentials });
           if (!response.ok) {
             const body: unknown = await response.json().catch(() => null);
             const message = body && typeof body === "object" && "error" in body && typeof body.error === "string"
@@ -77,7 +78,7 @@ export function GameBuildPreview({ title, archiveUrl, files, onClose }: GameBuil
       active = false;
       for (const objectUrl of objectUrls) URL.revokeObjectURL(objectUrl);
     };
-  }, [archiveUrl, files]);
+  }, [archiveUrl, credentials, files]);
 
   return (
     <section className="game-build-preview" aria-label={`${title} build preview`}>

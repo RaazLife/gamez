@@ -58,6 +58,7 @@ type Submission = {
   controls: string;
   cover_url: string | null;
   source_type: "hosted" | "uploaded";
+  build_method: "hosted_url" | "code_editor" | "zip_upload";
   source_url: string | null;
   build_object_path: string | null;
   uploaded_file_name: string | null;
@@ -651,7 +652,7 @@ export function AdminDashboard() {
                     <h3>{submission.title}</h3>
                     <p className="admin-submission-byline">By {submission.developer_name} · {submission.genre}</p>
                   </div>
-                  <span className="admin-submission-type">{submission.target_published_game_id ? `VERSION UPDATE · ${submission.published_game ? `/${submission.published_game.slug}` : "existing listing"}` : submission.source_type === "uploaded" ? "HTML5 ZIP" : "Hosted URL"}</span>
+                  <span className="admin-submission-type">{submission.target_published_game_id ? `VERSION UPDATE · ${submission.published_game ? `/${submission.published_game.slug}` : "existing listing"}` : submission.build_method === "code_editor" ? "BROWSER CODE EDITOR" : submission.build_method === "zip_upload" ? "ZIP IMPORT" : "HOSTED URL"}</span>
                 </div>
 
                 <p className="admin-submission-kicker">{submission.kicker}</p>

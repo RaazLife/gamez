@@ -50,6 +50,7 @@ export async function POST(request: Request) {
   const controls = cleanText(body.controls, 120);
   const coverUrlInput = cleanText(body.coverUrl, 2048);
   const sourceType = body.sourceType;
+  const buildMethod = body.buildMethod;
   const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
   const sourceUrlInput = cleanText(body.sourceUrl, 2048);
   const buildObjectPath = cleanText(body.buildObjectPath, 160);
@@ -67,6 +68,10 @@ export async function POST(request: Request) {
   if (sourceType !== "hosted" && sourceType !== "uploaded") {
     return jsonError("Choose a hosted URL or an HTML5 ZIP build.", 400);
   }
+  const validBuildMethod = sourceType === "hosted"
+    ? buildMethod === "hosted_url"
+    : buildMethod === "code_editor" || buildMethod === "zip_upload";
+  if (!validBuildMethod) return jsonError("Choose a valid game creation method.", 400);
 
   const developerUrl = developerUrlInput ? safeHttpsUrl(developerUrlInput) : null;
   if (developerUrlInput && !developerUrl) return jsonError("The developer website must be a public HTTPS URL.", 400);
@@ -136,6 +141,7 @@ export async function POST(request: Request) {
       controls: controls || "Use the controls shown in the game.",
       cover_url: coverUrl,
       source_type: sourceType,
+      build_method: buildMethod,
       source_url: sourceUrl,
       build_object_path: sourceType === "uploaded" ? buildObjectPath : null,
       uploaded_file_name: uploadedFileName,

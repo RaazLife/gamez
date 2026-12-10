@@ -4,10 +4,20 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
-import { ArrowRight, BadgeCheck, Clock3, Code2, ImagePlus, LoaderCircle, LogOut, Megaphone, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { Archive, ArrowRight, BadgeCheck, Clock3, Code2, ImagePlus, LoaderCircle, LogOut, Megaphone, MessageSquareText, RefreshCw, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { DeveloperBuildEditor } from "@/components/developer-build-editor";
 import { usePlayerAuth } from "@/components/player-auth";
 
+type PlayerFeedback = { text: string; updatedAt: string };
+type GameEngagement = {
+  ratingCount: number;
+  averageRating: number;
+  likes: number;
+  dislikes: number;
+  feedbackCount: number;
+  feedback: PlayerFeedback[];
+};
+type GameVersion = { versionNumber: number; sourceType: "hosted" | "uploaded"; releasedAt: string; launchUrl: string | null };
 type DeveloperGame = {
   id: string;
   slug: string;
@@ -18,6 +28,8 @@ type DeveloperGame = {
   currentVersionNumber: number;
   hasPendingArtwork: boolean;
   pendingArtworkPreviewUrl: string | null;
+  engagement: GameEngagement;
+  versionHistory: GameVersion[];
 };
 type ArchivedDeveloperGame = {
   id: string;
@@ -26,6 +38,8 @@ type ArchivedDeveloperGame = {
   coverUrl: string | null;
   archivedAt: string | null;
   currentVersionNumber: number;
+  engagement: GameEngagement;
+  versionHistory: GameVersion[];
 };
 
 type DeveloperSubmission = { id: string; title: string; status: string; created_at: string; target_published_game_id?: string | null; released_at?: string | null };
@@ -316,6 +330,35 @@ export function DeveloperDashboard() {
                   </button>
                 </div>
               </div>
+
+              <section className="developer-engagement-report" aria-label={`${game.title} player engagement report`}>
+                <div className="developer-engagement-heading"><div><span className="article-index">PLAYER ENGAGEMENT</span><strong>How players respond</strong></div><span>{game.engagement.feedbackCount} written</span></div>
+                <div className="developer-engagement-metrics">
+                  <span><Star size={13} aria-hidden="true" fill="currentColor" /> <strong>{game.engagement.ratingCount ? game.engagement.averageRating.toFixed(1) : "—"}</strong><small>{game.engagement.ratingCount} ratings</small></span>
+                  <span><ThumbsUp size={13} aria-hidden="true" /> <strong>{game.engagement.likes}</strong><small>likes</small></span>
+                  <span><ThumbsDown size={13} aria-hidden="true" /> <strong>{game.engagement.dislikes}</strong><small>dislikes</small></span>
+                  <span><MessageSquareText size={13} aria-hidden="true" /> <strong>{game.engagement.feedbackCount}</strong><small>feedback notes</small></span>
+                </div>
+                {game.engagement.feedback.length > 0 ? (
+                  <details className="developer-feedback-details">
+                    <summary>Read recent player feedback <span>({game.engagement.feedback.length} of {game.engagement.feedbackCount})</span></summary>
+                    <ul>{game.engagement.feedback.map((item, index) => <li key={`${item.updatedAt}-${index}`}><p>{item.text}</p><time>{item.updatedAt ? formatDate(item.updatedAt) : "Date unavailable"}</time></li>)}</ul>
+                  </details>
+                ) : <p className="developer-feedback-empty">No written feedback yet. Player comments will appear here.</p>}
+              </section>
+
+              <details className="developer-version-history">
+                <summary><Archive size={13} aria-hidden="true" /> Version history <span>({game.versionHistory.length})</span></summary>
+                {game.versionHistory.length > 0 ? (
+                  <ol>{game.versionHistory.map((version) => (
+                    <li key={version.versionNumber}>
+                      <div><strong>Version {version.versionNumber}{version.versionNumber === game.currentVersionNumber ? <span className="developer-version-current">LIVE</span> : null}</strong><span>{version.sourceType === "uploaded" ? "HTML5 ZIP build" : "Hosted URL"} · released {formatDate(version.releasedAt)}</span></div>
+                      {version.launchUrl && <a href={version.launchUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open saved build</a>}
+                    </li>
+                  ))}</ol>
+                ) : <p>No release history is available yet.</p>}
+              </details>
+
               {editorGameId === game.id && (
                 <DeveloperBuildEditor
                   game={game}
