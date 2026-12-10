@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Archive, Code2, Copy, ExternalLink, Eye, FileCode2, FileUp, FolderOpen, LoaderCircle, Plus, RotateCcw, Share2 } from "lucide-react";
-import { usePlayerAuth } from "@/components/player-auth";
+import { useDeveloperAuth } from "@/components/player-auth";
 import { GameBuildPreview } from "@/components/game-build-preview";
 import {
   createStarterGameFiles,
@@ -38,7 +38,7 @@ export function Html5GameBuilder({
   disabled = false,
   allowStarter = true,
 }: Html5GameBuilderProps) {
-  const { client, user, openAuthDialog } = usePlayerAuth();
+  const { client, user, openAuthDialog } = useDeveloperAuth();
   const zipInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const [selectedPath, setSelectedPath] = useState("index.html");

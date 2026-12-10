@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Archive, Eye, LoaderCircle, Save } from "lucide-react";
 import { Html5GameBuilder } from "@/components/html5-game-builder";
-import { usePlayerAuth } from "@/components/player-auth";
+import { useDeveloperAuth } from "@/components/player-auth";
 import { HostedGamePreview } from "@/components/game-build-preview";
 import { isGamezOrigin, safeGameLaunchUrl } from "@/lib/game-source";
 import { siteUrl } from "@/lib/games";
@@ -19,7 +19,7 @@ type DeveloperBuildEditorProps = {
 type UploadTicket = { error?: string; path?: string; token?: string; bucket?: string };
 
 export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBuildEditorProps) {
-  const { client } = usePlayerAuth();
+  const { client } = useDeveloperAuth();
   const [files, setFiles] = useState<BuildFiles | null>(null);
   const [submissionType, setSubmissionType] = useState<"hosted" | "uploaded">(game.sourceType);
   const [hostedUrl, setHostedUrl] = useState("");

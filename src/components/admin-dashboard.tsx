@@ -487,7 +487,7 @@ export function AdminDashboard() {
             {loginBusy ? <><LoaderCircle className="admin-spinner" size={16} aria-hidden="true" /> Signing in…</> : <>Sign in <LogIn size={16} aria-hidden="true" /></>}
           </button>
         </form>
-        <p className="admin-auth-footnote">No public sign-up is provided here. Ask the project owner to create and allowlist a reviewer account.</p>
+        <p className="admin-auth-footnote">No admin sign-up is provided here. Create and confirm an account through the standard Gamez registration flow using an email already on the server-side reviewer allowlist.</p>
       </section>
     );
   }

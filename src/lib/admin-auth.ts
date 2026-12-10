@@ -4,7 +4,11 @@ import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { ensureAccountRole } from "@/lib/account-roles";
+import { getAdminEmails, isAdminEmail } from "@/lib/admin-emails";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+
+export { getAdminEmails, isAdminEmail } from "@/lib/admin-emails";
 
 const adminCookieOptions = {
   httpOnly: true,
@@ -23,19 +27,6 @@ export const adminResponseHeaders = {
 
 export function adminJson(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: adminResponseHeaders });
-}
-
-export function getAdminEmails() {
-  return new Set(
-    (process.env.GAMEZ_ADMIN_EMAILS ?? "")
-      .split(",")
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean),
-  );
-}
-
-export function isAdminEmail(email: string | null | undefined) {
-  return Boolean(email && getAdminEmails().has(email.trim().toLowerCase()));
 }
 
 export async function createAdminAuthClient() {
@@ -89,6 +80,9 @@ export async function requireAdmin(): Promise<AdminContext> {
     if (!database) {
       return { ok: false, status: 503, error: "The private review database is not configured yet." };
     }
+
+    const role = await ensureAccountRole(database, data.user, "admin");
+    if (!role.ok) return role;
 
     return { ok: true, user: data.user, database };
   } catch {

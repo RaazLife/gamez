@@ -2,25 +2,41 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import type { User } from "@supabase/supabase-js";
+import type { Session, User } from "@supabase/supabase-js";
+import Link from "next/link";
 import { X } from "lucide-react";
-import { getPlayerSupabaseClient } from "@/lib/supabase-browser";
+import { getAccountSupabaseClient } from "@/lib/supabase-browser";
 
+export type AccountRole = "player" | "developer";
 type AuthMode = "signin" | "signup";
-type AuthMessage = { tone: "error" | "success"; text: string };
+type AuthMessage = { tone: "error" | "success"; text: string; href?: string; linkLabel?: string };
 
 export type PlayerAuthContextValue = {
-  client: ReturnType<typeof getPlayerSupabaseClient>;
+  role: AccountRole;
+  client: ReturnType<typeof getAccountSupabaseClient>;
   user: User | null;
   authReady: boolean;
   openAuthDialog: (mode?: AuthMode) => void;
   signOut: () => Promise<boolean>;
 };
 
-const PlayerAuthContext = createContext<PlayerAuthContextValue | null>(null);
+type AccountAuthContextValue = PlayerAuthContextValue;
 
-export function PlayerAuthProvider({ children }: { children: ReactNode }) {
-  const client = useMemo(() => getPlayerSupabaseClient(), []);
+const AccountAuthContext = createContext<AccountAuthContextValue | null>(null);
+
+async function checkAccountAccess(role: AccountRole) {
+  const response = await fetch("/api/account/access", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ role }),
+    cache: "no-store",
+  });
+  const result = await response.json().catch(() => ({})) as { error?: string };
+  return { response, result };
+}
+
+export function AccountAuthProvider({ role, children }: { role: AccountRole; children: ReactNode }) {
+  const client = useMemo(() => getAccountSupabaseClient(role), [role]);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!client);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -33,19 +49,47 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!client) return;
+    const authClient = client;
     let active = true;
     let authEventReceived = false;
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
-      authEventReceived = true;
+    let validationSequence = 0;
+
+    async function validateSession(session: Session | null) {
+      const currentSequence = ++validationSequence;
       if (!active) return;
-      setUser(session?.user ?? null);
-      setAuthReady(true);
+      if (!session) {
+        setUser(null);
+        setAuthReady(true);
+        return;
+      }
+
+      setAuthReady(false);
+      try {
+        const { response } = await checkAccountAccess(role);
+        if (!active || currentSequence !== validationSequence) return;
+        if (response.status === 401 || response.status === 403) {
+          await authClient.auth.signOut();
+          if (active && currentSequence === validationSequence) setUser(null);
+        } else {
+          // Keep the local session available during a temporary role-service
+          // outage; every protected API independently verifies the role.
+          setUser(session.user);
+        }
+      } catch {
+        if (active && currentSequence === validationSequence) setUser(session.user);
+      } finally {
+        if (active && currentSequence === validationSequence) setAuthReady(true);
+      }
+    }
+
+    const { data: { subscription } } = authClient.auth.onAuthStateChange((_event, session) => {
+      authEventReceived = true;
+      void Promise.resolve().then(() => validateSession(session));
     });
 
-    void client.auth.getSession().then(({ data }) => {
+    void authClient.auth.getSession().then(({ data }) => {
       if (!active || authEventReceived) return;
-      setUser(data.session?.user ?? null);
-      setAuthReady(true);
+      void validateSession(data.session);
     }).catch(() => {
       if (active && !authEventReceived) setAuthReady(true);
     });
@@ -54,7 +98,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       active = false;
       subscription.unsubscribe();
     };
-  }, [client]);
+  }, [client, role]);
 
   useEffect(() => {
     if (!dialogOpen) return;
@@ -131,7 +175,8 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     setMessage(null);
     try {
       if (mode === "signup") {
-        const response = await fetch("/api/player/signup", {
+        const endpoint = role === "developer" ? "/api/developers/signup" : "/api/player/signup";
+        const response = await fetch(endpoint, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ email: normalizedEmail, password }),
@@ -139,15 +184,35 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         });
         const result = await response.json().catch(() => ({})) as {
           error?: string;
+          role?: AccountRole | "admin";
           session?: { access_token: string; refresh_token: string } | null;
         };
         if (!response.ok) {
           setMessage({ tone: "error", text: result.error || "Could not create an account. Please try again." });
           return;
         }
+        if (result.role === "admin") {
+          setPassword("");
+          setCanResendConfirmation(!result.session);
+          setMessage({
+            tone: "success",
+            text: result.session
+              ? "Your reviewer account is ready. Admin access is available only to confirmed allowlisted emails."
+              : "Check your inbox for a confirmation link, then sign in with your allowlisted email.",
+            href: "/admin",
+            linkLabel: "Go to admin sign-in",
+          });
+          return;
+        }
         if (result.session) {
           const { error } = await client.auth.setSession(result.session);
           if (error) throw error;
+          const access = await checkAccountAccess(role);
+          if (!access.response.ok) {
+            await client.auth.signOut();
+            setMessage({ tone: "error", text: access.result.error || "This email is not registered for the selected account type." });
+            return;
+          }
         }
         setPassword("");
         if (result.session) {
@@ -155,7 +220,12 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
           setDialogOpen(false);
         } else {
           setCanResendConfirmation(true);
-          setMessage({ tone: "success", text: "Check your inbox for a confirmation link, then sign in. Guest play stays available." });
+          setMessage({
+            tone: "success",
+            text: role === "developer"
+              ? "Check your inbox for a confirmation link, then sign in here. Your developer profile will still need admin approval."
+              : "Check your inbox for a confirmation link, then sign in as a player. Developer and admin access use separate accounts.",
+          });
         }
       } else {
         const { error } = await client.auth.signInWithPassword({ email: normalizedEmail, password });
@@ -165,6 +235,13 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
             tone: "error",
             text: "Could not sign in with those details. If you have not confirmed your email, you can request another link below.",
           });
+          return;
+        }
+
+        const access = await checkAccountAccess(role);
+        if (!access.response.ok) {
+          if (access.response.status === 401 || access.response.status === 403) await client.auth.signOut();
+          setMessage({ tone: "error", text: access.result.error || "This email is not registered for the selected account type." });
           return;
         }
         setPassword("");
@@ -181,16 +258,18 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const value = useMemo<PlayerAuthContextValue>(() => ({ client, user, authReady, openAuthDialog, signOut }), [
+  const isDeveloper = role === "developer";
+  const value = useMemo<AccountAuthContextValue>(() => ({ role, client, user, authReady, openAuthDialog, signOut }), [
     authReady,
     client,
     openAuthDialog,
+    role,
     signOut,
     user,
   ]);
 
   return (
-    <PlayerAuthContext.Provider value={value}>
+    <AccountAuthContext.Provider value={value}>
       {children}
       {dialogOpen && (
         <div
@@ -199,13 +278,15 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
             if (event.target === event.currentTarget && !busy) setDialogOpen(false);
           }}
         >
-          <section className="player-auth-dialog" role="dialog" aria-modal="true" aria-labelledby="player-auth-title">
+          <section className="player-auth-dialog" role="dialog" aria-modal="true" aria-labelledby="account-auth-title">
             <button className="player-auth-close" type="button" onClick={() => setDialogOpen(false)} disabled={busy} aria-label="Close sign-in dialog">
               <X size={18} aria-hidden="true" />
             </button>
-            <span className="player-auth-kicker">GAMEZ ACCOUNT</span>
-            <h2 id="player-auth-title">{mode === "signin" ? "Welcome back." : "Make it yours."}</h2>
-            <p>Sync supported game saves and use verified developer tools. You can always play as a guest.</p>
+            <span className="player-auth-kicker">{isDeveloper ? "DEVELOPER ACCOUNT" : "PLAYER ACCOUNT"}</span>
+            <h2 id="account-auth-title">{mode === "signin" ? "Welcome back." : isDeveloper ? "Create your developer account." : "Make it yours."}</h2>
+            <p>{isDeveloper
+              ? "Use this separate account for developer applications and game tools. Admin approval is still required before submitting games."
+              : "Sync supported game saves with a player account. Developer and admin access use separate accounts; guest play stays available."}</p>
             <form className="player-auth-form" onSubmit={submitAccount}>
               <label>
                 Email address
@@ -223,11 +304,11 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
                   value={password}
                   onChange={(event) => setPassword(event.currentTarget.value)}
                 />
-                {mode === "signup" && <small>At least 8 characters. Email confirmation may be required.</small>}
+                {mode === "signup" && <small>At least 8 characters. Confirm your email to activate this account.</small>}
               </label>
-              {message && <p className={`player-auth-message player-auth-message-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>}
+              {message && <p className={`player-auth-message player-auth-message-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>{message.text}{message.href && <> <Link href={message.href}>{message.linkLabel ?? "Continue"}</Link></>}</p>}
               <button className="player-auth-submit" type="submit" disabled={busy || !authReady}>
-                {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+                {busy ? "Please wait…" : mode === "signin" ? "Sign in" : isDeveloper ? "Create developer account" : "Create player account"}
               </button>
               <button
                 className="player-auth-switch"
@@ -240,7 +321,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
                   setCanResendConfirmation(false);
                 }}
               >
-                {mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
+                {mode === "signin" ? `New ${isDeveloper ? "to developer tools" : "to Gamez"}? Create an account` : "Already have an account? Sign in"}
               </button>
               {canResendConfirmation && (
                 <button
@@ -257,12 +338,31 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
           </section>
         </div>
       )}
-    </PlayerAuthContext.Provider>
+    </AccountAuthContext.Provider>
   );
 }
 
-export function usePlayerAuth() {
-  const context = useContext(PlayerAuthContext);
-  if (!context) throw new Error("usePlayerAuth must be used inside PlayerAuthProvider.");
+export function PlayerAuthProvider({ children }: { children: ReactNode }) {
+  return <AccountAuthProvider role="player">{children}</AccountAuthProvider>;
+}
+
+export function DeveloperAuthProvider({ children }: { children: ReactNode }) {
+  return <AccountAuthProvider role="developer">{children}</AccountAuthProvider>;
+}
+
+export function useAccountAuth(expectedRole?: AccountRole) {
+  const context = useContext(AccountAuthContext);
+  if (!context) throw new Error("Account authentication must be used inside AccountAuthProvider.");
+  if (expectedRole && context.role !== expectedRole) {
+    throw new Error(`This component requires a ${expectedRole} account provider.`);
+  }
   return context;
+}
+
+export function usePlayerAuth() {
+  return useAccountAuth("player");
+}
+
+export function useDeveloperAuth() {
+  return useAccountAuth("developer");
 }

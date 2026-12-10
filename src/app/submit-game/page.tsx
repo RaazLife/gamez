@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Download, ShieldCheck } from "lucide-react";
 import { GameSubmissionForm } from "@/components/game-submission-form";
+import { DeveloperAuthProvider } from "@/components/player-auth";
 import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
@@ -60,7 +61,7 @@ export default function SubmitGamePage() {
                   {" "}Both ZIPs include <code>index.html</code> at the archive root. See the <Link href="/developers/docs">developer integration handbook</Link> for browser builds, hosted URLs, progress sync, and the ads status.
                 </p>
               </div>
-              <GameSubmissionForm enabled={enabled} />
+              <DeveloperAuthProvider><GameSubmissionForm enabled={enabled} /></DeveloperAuthProvider>
             </section>
 
             <aside className="submission-sidebar">

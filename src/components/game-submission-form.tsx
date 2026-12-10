@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, Check, Code2, FileArchive, Link2, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Html5GameBuilder } from "@/components/html5-game-builder";
-import { usePlayerAuth } from "@/components/player-auth";
+import { useDeveloperAuth } from "@/components/player-auth";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 import { createStarterGameFiles, zipGameBuildFiles } from "@/lib/game-builder";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
@@ -33,7 +33,7 @@ function responseError(body: unknown, fallback: string) {
 }
 
 export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
-  const { client, user, authReady, openAuthDialog } = usePlayerAuth();
+  const { client, user, authReady, openAuthDialog } = useDeveloperAuth();
   const [sourceType, setSourceType] = useState<SourceType>("hosted");
   const [gameTitle, setGameTitle] = useState("");
   const [buildFiles, setBuildFiles] = useState<BuildFiles | null>(null);
@@ -93,10 +93,10 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
   }
 
   if (!authReady) {
-    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Checking your Gamez account.</strong><p>Sign in with a verified email before sending a developer submission.</p></div></div>;
+    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Checking your developer account.</strong><p>Sign in with a verified developer account before sending a submission.</p></div></div>;
   }
   if (!client) {
-    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Gamez accounts are not configured.</strong><p>Developer submissions need a verified account. Please try again later or contact Gamez.</p></div></div>;
+    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Gamez accounts are not configured.</strong><p>Developer submissions need a verified developer account. Please try again later or contact Gamez.</p></div></div>;
   }
   if (!user) {
     return (
@@ -104,8 +104,8 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
         <span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span>
         <div>
           <strong>Sign in to submit a game.</strong>
-          <p>Use a verified Gamez account so your submission and future approved listing can be managed by you. Guest play remains available.</p>
-          <button className="button button-primary developer-auth-button" type="button" onClick={() => openAuthDialog("signin")}>Sign in or create an account</button>
+          <p>Use a verified developer account so your submission and any approved listing can be managed by you. Developer accounts are separate from player and admin access.</p>
+          <button className="button button-primary developer-auth-button" type="button" onClick={() => openAuthDialog("signin")}>Sign in or create a developer account</button>
         </div>
       </div>
     );
@@ -294,7 +294,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
             <label className="form-field">
               <span>Contact email <i>*</i></span>
               <input name="developerEmail" type="email" required maxLength={254} autoComplete="email" defaultValue={user.email ?? ""} readOnly aria-describedby="verified-submission-email-note" />
-              <small id="verified-submission-email-note">Your confirmed Gamez account email is used for developer contact.</small>
+              <small id="verified-submission-email-note">Your confirmed developer account email is used for contact.</small>
             </label>
             <label className="form-field">
               <span>Developer website <small>Optional</small></span>
