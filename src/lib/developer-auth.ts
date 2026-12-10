@@ -5,6 +5,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { isCompleteDeveloperProfile, isValidAccountEmail } from "@/lib/developer-profile";
 
 export const developerResponseHeaders = {
   "Cache-Control": "private, no-store, max-age=0",
@@ -57,8 +58,8 @@ export async function requireDeveloperAccount(): Promise<DeveloperContext> {
     if (error || !data.user) {
       return { ok: false, status: 401, error: "Sign in to your verified Gamez account to continue." };
     }
-    if (!data.user.email || !data.user.email_confirmed_at) {
-      return { ok: false, status: 403, error: "Confirm your account email before using developer tools." };
+    if (!data.user.email || !isValidAccountEmail(data.user.email) || !data.user.email_confirmed_at) {
+      return { ok: false, status: 403, error: "Use a valid, confirmed email address before using developer tools." };
     }
 
     const database = getSupabaseAdmin();
@@ -74,4 +75,32 @@ export async function requireDeveloperAccount(): Promise<DeveloperContext> {
   } catch {
     return { ok: false, status: 503, error: "Gamez account verification is temporarily unavailable." };
   }
+}
+
+export async function requireApprovedDeveloperAccount(): Promise<DeveloperContext> {
+  const developer = await requireDeveloperAccount();
+  if (!developer.ok) return developer;
+
+  const { data: profile, error } = await developer.database
+    .from("developer_profiles")
+    .select("contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status")
+    .eq("user_id", developer.user.id)
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false, status: 503, error: "Developer approval records are unavailable. Please retry shortly." };
+  }
+  if (!profile || profile.status !== "approved") {
+    const message = profile?.status === "pending"
+      ? "Your developer application is under review. Game submissions open after admin approval."
+      : profile?.status === "rejected"
+        ? "Your developer application was declined. Update your profile and reapply from the developer dashboard."
+        : "Apply for developer access from your dashboard and wait for admin approval before submitting games.";
+    return { ok: false, status: 403, error: message };
+  }
+  if (!profile.email_confirmed_at || !isCompleteDeveloperProfile(profile, developer.user.email)) {
+    return { ok: false, status: 403, error: "Your approved developer profile no longer matches your verified account. Contact Gamez support before submitting games." };
+  }
+
+  return developer;
 }

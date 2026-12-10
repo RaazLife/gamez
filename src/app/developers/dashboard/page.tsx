@@ -28,8 +28,8 @@ export default function DeveloperDashboardPage() {
           <section className="developer-hero developer-dashboard-hero">
             <span className="developer-eyebrow"><span /> VERIFIED DEVELOPER ACCESS</span>
             <h1>Your games.<br /><em>Your account.</em></h1>
-            <p>Use your verified Gamez account to follow submissions, preview and submit game-version updates, request reviewed artwork changes, and reversibly archive a public listing.</p>
-            <div className="developer-hero-points"><span><ShieldCheck size={14} aria-hidden="true" /> Review and publishing safeguards stay in place</span><span><ShieldCheck size={14} aria-hidden="true" /> Artwork remains private until approved</span></div>
+            <p>Apply with a complete developer profile and verified email. Once a Gamez admin approves your account, you can follow submissions, edit and preview released builds, submit version updates, request artwork changes, and manage public listings.</p>
+            <div className="developer-hero-points"><span><ShieldCheck size={14} aria-hidden="true" /> Admin approval before game submissions</span><span><ShieldCheck size={14} aria-hidden="true" /> Review and publishing safeguards stay in place</span></div>
           </section>
 
           <DeveloperDashboard />

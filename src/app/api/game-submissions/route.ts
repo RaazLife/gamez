@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 import { siteUrl } from "@/lib/games";
-import { requireDeveloperAccount } from "@/lib/developer-auth";
+import { requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { getSubmissionBucket, submissionsAreEnabled } from "@/lib/supabase-admin";
 import { requestHasSameOrigin, verifyTurnstileToken } from "@/lib/turnstile-server";
 
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (!requestHasSameOrigin(request)) return jsonError("Request origin could not be verified.", 403);
   if (!submissionsAreEnabled()) return jsonError("Game submissions are not open yet.", 503);
 
-  const developer = await requireDeveloperAccount();
+  const developer = await requireApprovedDeveloperAccount();
   if (!developer.ok) return jsonError(developer.error, developer.status);
   const supabase = developer.database;
   if (!process.env.TURNSTILE_SECRET_KEY) {
@@ -59,8 +59,8 @@ export async function POST(request: Request) {
   if (!title || !developerName || description.length < 20 || !allowedGenres.has(genre)) {
     return jsonError("Please complete the required game details.", 400);
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(developerEmail)) {
-    return jsonError("Enter a valid developer email address.", 400);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(developerEmail) || developerEmail !== developer.user.email.trim().toLowerCase()) {
+    return jsonError("Use the same verified email as your approved Gamez developer account.", 400);
   }
   if (!rightsConfirmed) {
     return jsonError("Please confirm that you have the right to submit this game.", 400);

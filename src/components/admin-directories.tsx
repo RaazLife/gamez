@@ -1,0 +1,244 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { BadgeCheck, Check, Clock3, LoaderCircle, RefreshCw, Search, ShieldCheck, UserRoundCheck, Users, X } from "lucide-react";
+
+type DeveloperApplication = {
+  id: string;
+  email: string;
+  emailConfirmedAt: string;
+  displayName: string;
+  socialUrl: string;
+  websiteUrl: string | null;
+  bio: string;
+  status: "pending" | "approved" | "rejected";
+  reviewerNotes: string | null;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+};
+
+type PlayerAccount = {
+  id: string;
+  email: string | null;
+  emailVerified: boolean;
+  joinedAt: string;
+  lastSignInAt: string | null;
+  developerStatus: "pending" | "approved" | "rejected" | null;
+};
+
+type ApiBody = {
+  error?: string;
+  applications?: DeveloperApplication[];
+  application?: DeveloperApplication;
+  players?: PlayerAccount[];
+  nextPage?: number | null;
+};
+
+type DirectoryProps = { onSessionExpired: () => void };
+
+const applicationFilters = [
+  { label: "Pending", value: "pending" },
+  { label: "Approved", value: "approved" },
+  { label: "Rejected", value: "rejected" },
+  { label: "All", value: "all" },
+] as const;
+
+async function readBody(response: Response): Promise<ApiBody> {
+  return await response.json().catch(() => ({})) as ApiBody;
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+function statusLabel(status: PlayerAccount["developerStatus"]) {
+  if (status === "approved") return "Developer approved";
+  if (status === "pending") return "Developer pending";
+  if (status === "rejected") return "Developer declined";
+  return "Player account";
+}
+
+export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps) {
+  const [filter, setFilter] = useState<(typeof applicationFilters)[number]["value"]>("pending");
+  const [applications, setApplications] = useState<DeveloperApplication[]>([]);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const loadApplications = useCallback(async (status = filter) => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/developers?status=${encodeURIComponent(status)}`, { cache: "no-store" });
+      const body = await readBody(response);
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!response.ok) throw new Error(body.error || "Could not load developer applications.");
+      const loaded = Array.isArray(body.applications) ? body.applications : [];
+      setApplications(loaded);
+      setNotes((current) => Object.fromEntries(loaded.map((item) => [item.id, current[item.id] ?? ""])));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load developer applications.");
+    } finally {
+      setLoading(false);
+    }
+  }, [filter, onSessionExpired]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadApplications(filter));
+  }, [filter, loadApplications]);
+
+  async function decide(application: DeveloperApplication, status: "approved" | "rejected") {
+    if (busyId) return;
+    const reviewerNotes = notes[application.id] ?? "";
+    if (status === "rejected" && reviewerNotes.trim().length < 10) {
+      setError("Add at least 10 characters of helpful feedback before rejecting an application.");
+      return;
+    }
+    if (!window.confirm(status === "approved"
+      ? `Approve developer access for “${application.displayName}”? This allows their account to send game submissions; each game still goes through review.`
+      : `Reject developer access for “${application.displayName}”?`)) return;
+
+    setBusyId(application.id);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/developers", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: application.id, status, reviewerNotes }),
+        cache: "no-store",
+      });
+      const body = await readBody(response);
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!response.ok) throw new Error(body.error || "Could not save the developer decision.");
+      setMessage(status === "approved"
+        ? `Developer access approved for ${application.displayName}.`
+        : `Developer access declined for ${application.displayName}; the applicant can update and reapply.`);
+      await loadApplications(filter);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save the developer decision.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  return (
+    <section className="admin-directory" aria-labelledby="admin-developer-applications-title">
+      <div className="admin-directory-heading">
+        <div><span className="article-index">ACCOUNT APPROVAL</span><h3 id="admin-developer-applications-title">Developer applications</h3><p>Review verified account profiles before they can submit or upload games. Approving a developer does not approve a game.</p></div>
+        <button className="button button-quiet" type="button" onClick={() => void loadApplications(filter)} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Refresh</button>
+      </div>
+      <div className="admin-directory-filters" role="group" aria-label="Filter developer applications">
+        {applicationFilters.map((item) => <button key={item.value} className={filter === item.value ? "admin-filter admin-filter-active" : "admin-filter"} type="button" aria-pressed={filter === item.value} onClick={() => { setMessage(""); setFilter(item.value); }}>{item.label}</button>)}
+      </div>
+      {error && <p className="admin-error admin-action-message" role="alert">{error}</p>}
+      {message && <p className="admin-success-message" role="status">{message}</p>}
+      {loading && applications.length === 0 ? (
+        <div className="admin-state-card" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Loading developer applications…</div>
+      ) : applications.length === 0 ? (
+        <div className="admin-empty-state"><strong>No {filter === "all" ? "" : `${filter} `}developer applications.</strong><span>New applications will appear here after a developer submits a complete verified profile.</span></div>
+      ) : (
+        <div className="admin-applicant-list">
+          {applications.map((application) => {
+            const busy = busyId === application.id;
+            const pending = application.status === "pending";
+            return (
+              <article className="admin-applicant-card" key={application.id}>
+                <div className="admin-applicant-topline"><span className={`admin-status admin-status-${application.status}`}>{application.status}</span><span>Applied {formatDate(application.submittedAt)}</span></div>
+                <div className="admin-applicant-heading"><div><h4>{application.displayName}</h4><a href={`mailto:${application.email}`}>{application.email}</a></div><span className="admin-applicant-verified"><BadgeCheck size={13} aria-hidden="true" /> Verified email</span></div>
+                <div className="admin-applicant-links">
+                  <a href={application.socialUrl} target="_blank" rel="noopener noreferrer">Social / portfolio <span aria-hidden="true">↗</span></a>
+                  {application.websiteUrl && <a href={application.websiteUrl} target="_blank" rel="noopener noreferrer">Website <span aria-hidden="true">↗</span></a>}
+                </div>
+                <p className="admin-applicant-bio">{application.bio}</p>
+                {pending ? (
+                  <>
+                    <label className="admin-review-notes admin-applicant-notes"><span>Decision note <small>Visible to the developer · required for rejection</small></span><textarea rows={3} maxLength={2_000} value={notes[application.id] ?? ""} onChange={(event) => setNotes((current) => ({ ...current, [application.id]: event.currentTarget.value }))} disabled={Boolean(busyId)} placeholder="Share a concise reason or next steps for the applicant…" /></label>
+                    <div className="admin-applicant-actions">
+                      <button className="button button-quiet admin-reject-button" type="button" onClick={() => void decide(application, "rejected")} disabled={Boolean(busyId)}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} Reject</button>
+                      <button className="button button-primary" type="button" onClick={() => void decide(application, "approved")} disabled={Boolean(busyId)}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} Approve developer</button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="admin-applicant-decision"><span>{application.status === "approved" ? <UserRoundCheck size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} Reviewed {formatDate(application.reviewedAt)}</span>{application.reviewerNotes && <p>{application.reviewerNotes}</p>}</div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function AdminPlayerList({ onSessionExpired }: DirectoryProps) {
+  const [players, setPlayers] = useState<PlayerAccount[]>([]);
+  const [page, setPage] = useState(1);
+  const [nextPage, setNextPage] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadPage = useCallback(async (pageToLoad: number, append: boolean) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/players?page=${pageToLoad}`, { cache: "no-store" });
+      const body = await readBody(response);
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!response.ok) throw new Error(body.error || "Could not load player accounts.");
+      const loaded = Array.isArray(body.players) ? body.players : [];
+      setPlayers((current) => append ? [...current, ...loaded] : loaded);
+      setPage(pageToLoad);
+      setNextPage(typeof body.nextPage === "number" ? body.nextPage : null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load player accounts.");
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, [onSessionExpired]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadPage(1, false));
+  }, [loadPage]);
+
+  const visiblePlayers = players.filter((player) => (player.email ?? "").toLowerCase().includes(search.trim().toLowerCase()));
+
+  return (
+    <section className="admin-directory" aria-labelledby="admin-players-title">
+      <div className="admin-directory-heading">
+        <div><span className="article-index">ACCOUNT DIRECTORY</span><h3 id="admin-players-title">Player accounts</h3><p>Verified email status, join date, recent sign-in, and developer approval state. Reviewer accounts are excluded.</p></div>
+        <button className="button button-quiet" type="button" onClick={() => void loadPage(1, false)} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Refresh</button>
+      </div>
+      <label className="admin-player-search"><Search size={15} aria-hidden="true" /><span className="sr-only">Search visible player accounts by email</span><input type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} placeholder="Filter loaded accounts by email" /></label>
+      {error && <p className="admin-error admin-action-message" role="alert">{error}</p>}
+      {loading && players.length === 0 ? (
+        <div className="admin-state-card" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Loading player accounts…</div>
+      ) : visiblePlayers.length === 0 ? (
+        <div className="admin-empty-state"><strong>{players.length === 0 ? "No player accounts found." : "No accounts match this filter."}</strong><span>{players.length === 0 ? "New player sign-ups will appear here after registration." : "Clear the filter or load another page of accounts."}</span></div>
+      ) : (
+        <div className="admin-player-table-wrap"><table className="admin-player-table"><thead><tr><th scope="col">Player</th><th scope="col">Developer status</th><th scope="col">Joined</th><th scope="col">Last sign-in</th></tr></thead><tbody>
+          {visiblePlayers.map((player) => <tr key={player.id}><td>{player.email ? <a href={`mailto:${player.email}`}>{player.email}</a> : <span>Email unavailable</span>}<small>{player.emailVerified ? "Email verified" : "Email not confirmed"}</small></td><td><span className={`admin-player-badge${player.developerStatus === "approved" ? " admin-player-badge-approved" : ""}`}>{player.developerStatus === "approved" ? <ShieldCheck size={12} aria-hidden="true" /> : <Users size={12} aria-hidden="true" />}{statusLabel(player.developerStatus)}</span></td><td>{formatDate(player.joinedAt)}</td><td>{formatDate(player.lastSignInAt)}</td></tr>)}
+        </tbody></table></div>
+      )}
+      {nextPage !== null && <div className="admin-player-pagination"><span>Page {page}</span><button className="button button-quiet" type="button" onClick={() => void loadPage(nextPage, true)} disabled={loadingMore}>{loadingMore ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Clock3 size={14} aria-hidden="true" />} Load more players</button></div>}
+    </section>
+  );
+}

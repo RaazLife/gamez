@@ -4,8 +4,8 @@ import { ShieldCheck } from "lucide-react";
 import { AdminDashboard } from "@/components/admin-dashboard";
 
 export const metadata: Metadata = {
-  title: "Reviewer dashboard",
-  description: "Private Gamez partner game review queue.",
+  title: "Gamez admin console",
+  description: "Private Gamez game review, developer approval, and player account dashboards.",
   robots: { index: false, follow: false },
 };
 
@@ -23,8 +23,8 @@ export default function AdminPage() {
         </header>
         <section className="admin-intro" aria-labelledby="admin-title">
           <span className="developer-eyebrow"><span /> REVIEW CONSOLE</span>
-          <h1 id="admin-title">Partner submissions</h1>
-          <p>Inspect incoming games, record a review decision, and keep unapproved builds private.</p>
+          <h1 id="admin-title">Gamez admin console</h1>
+          <p>Review game submissions and developer applicants, and manage the player account directory.</p>
         </section>
         <AdminDashboard />
         <footer className="admin-footer">

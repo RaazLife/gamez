@@ -1,8 +1,9 @@
 "use client";
 
 import { createClient } from "@supabase/supabase-js";
+import Link from "next/link";
 import { ArrowUpRight, Check, Code2, FileArchive, Link2, LoaderCircle, ShieldCheck } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Html5GameBuilder } from "@/components/html5-game-builder";
 import { usePlayerAuth } from "@/components/player-auth";
 import { TurnstileWidget } from "@/components/turnstile-widget";
@@ -14,6 +15,8 @@ type SourceType = "hosted" | "uploaded" | "code";
 type GameSubmissionFormProps = { enabled: boolean };
 
 type ApiResponse = { error?: string; id?: string; status?: string; path?: string; token?: string; bucket?: string };
+type DeveloperAccessStatus = "checking" | "not_applied" | "pending" | "approved" | "rejected" | "error";
+type ProfileApiResponse = { error?: string; status?: string };
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
@@ -40,7 +43,42 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [submissionId, setSubmissionId] = useState("");
+  const [approvalUserId, setApprovalUserId] = useState("");
+  const [approvalStatus, setApprovalStatus] = useState<DeveloperAccessStatus>("checking");
+  const [approvalError, setApprovalError] = useState("");
+  const visibleApprovalStatus = approvalUserId === user?.id ? approvalStatus : "checking";
+  const visibleApprovalError = approvalUserId === user?.id ? approvalError : "";
   const onTurnstileToken = useCallback((token: string) => setTurnstileToken(token), []);
+  const checkDeveloperAccess = useCallback(async (userId: string, signal?: AbortSignal) => {
+    setApprovalUserId(userId);
+    setApprovalStatus("checking");
+    setApprovalError("");
+    try {
+      const response = await fetch("/api/developers/profile", { cache: "no-store", signal });
+      const body = await response.json().catch(() => ({})) as ProfileApiResponse;
+      if (signal?.aborted) return;
+      if (!response.ok) throw new Error(body.error || "Could not confirm developer approval.");
+      const status = body.status;
+      if (status !== "not_applied" && status !== "pending" && status !== "approved" && status !== "rejected") {
+        throw new Error("Developer approval status is unavailable. Retry from your dashboard.");
+      }
+      setApprovalStatus(status);
+    } catch (error) {
+      if (signal?.aborted) return;
+      setApprovalStatus("error");
+      setApprovalError(error instanceof Error ? error.message : "Could not confirm developer approval.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!enabled || !supabaseUrl || !supabaseAnonKey || !turnstileSiteKey || !authReady || !user?.email_confirmed_at) return;
+    const controller = new AbortController();
+    const userId = user.id;
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) void checkDeveloperAccess(userId, controller.signal);
+    });
+    return () => controller.abort();
+  }, [authReady, checkDeveloperAccess, enabled, user]);
 
   if (!enabled || !supabaseUrl || !supabaseAnonKey || !turnstileSiteKey) {
     return (
@@ -74,6 +112,31 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
   }
   if (!user.email_confirmed_at) {
     return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Confirm your email first.</strong><p>Follow the confirmation link from Supabase Auth, then sign in again to send a developer submission.</p></div></div>;
+  }
+  if (visibleApprovalStatus === "checking") {
+    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Checking developer approval.</strong><p>Game submissions open after a complete developer profile has been approved by a Gamez admin.</p></div></div>;
+  }
+  if (visibleApprovalStatus !== "approved") {
+    const statusMessage = visibleApprovalStatus === "pending"
+      ? "Your complete developer profile is waiting for admin review. You can submit a game after approval."
+      : visibleApprovalStatus === "rejected"
+        ? "Your developer application needs changes before you can submit games. Update your profile and reapply from the dashboard."
+        : visibleApprovalStatus === "not_applied"
+          ? "Apply for developer access with a verified email, a public social or portfolio link, and a complete developer bio. Game submissions open only after admin approval."
+          : visibleApprovalError || "Developer approval could not be confirmed. No submission has been sent.";
+    return (
+      <div className="submission-closed" role="status">
+        <span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span>
+        <div>
+          <strong>{visibleApprovalStatus === "error" ? "Developer access could not be checked." : "Admin approval required."}</strong>
+          <p>{statusMessage}</p>
+          <div className="developer-approval-actions">
+            <Link className="button button-primary" href="/developers/dashboard">Open developer dashboard</Link>
+            {visibleApprovalStatus === "error" && <button className="button button-quiet" type="button" onClick={() => void checkDeveloperAccess(user.id)}>Retry</button>}
+          </div>
+        </div>
+      </div>
+    );
   }
 
   async function readApiResponse(response: Response, fallback: string): Promise<ApiResponse> {
@@ -230,7 +293,8 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
             </label>
             <label className="form-field">
               <span>Contact email <i>*</i></span>
-              <input name="developerEmail" type="email" required maxLength={254} autoComplete="email" defaultValue={user.email ?? ""} placeholder="you@example.com" />
+              <input name="developerEmail" type="email" required maxLength={254} autoComplete="email" defaultValue={user.email ?? ""} readOnly aria-describedby="verified-submission-email-note" />
+              <small id="verified-submission-email-note">Your confirmed Gamez account email is used for developer contact.</small>
             </label>
             <label className="form-field">
               <span>Developer website <small>Optional</small></span>

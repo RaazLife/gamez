@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isGamezOrigin, safeGameLaunchUrl } from "@/lib/game-source";
-import { developerJson, requireDeveloperAccount } from "@/lib/developer-auth";
+import { developerJson, requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { siteUrl } from "@/lib/games";
 import { getSubmissionBucket } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
@@ -15,7 +15,7 @@ type RouteContext = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, context: RouteContext) {
   if (!requestHasSameOrigin(request)) return developerJson({ error: "Request origin could not be verified." }, 403);
-  const developer = await requireDeveloperAccount();
+  const developer = await requireApprovedDeveloperAccount();
   if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
 
   const { id } = await context.params;

@@ -24,7 +24,7 @@ export default function DevelopersPage() {
           <section className="developer-hero developer-guide-hero">
             <span className="developer-eyebrow"><span /> A HOME FOR HTML5 GAMES</span>
             <h1>Independent games.<br /><em>Thoughtfully played.</em></h1>
-            <p>Independent developers can start in the browser code studio, import a ZIP or folder to edit, or submit a hosted HTTPS game. Verified accounts can follow review, request thumbnail updates, see player engagement, and submit version updates; nothing is published automatically.</p>
+            <p>Independent developers can start in the browser code studio, import a ZIP or folder to edit, or submit a hosted HTTPS game. First, apply with a complete profile and verified email; a Gamez admin must approve your developer account before game uploads or submissions open. Game approval and publication remain separate safeguards.</p>
             <div className="developer-hero-actions">
               <Link className="button button-primary" href="/submit-game">Submit a game <ArrowRight size={16} aria-hidden="true" /></Link>
               <Link className="button button-quiet" href="/developers/dashboard">Developer dashboard <ArrowRight size={15} aria-hidden="true" /></Link>
