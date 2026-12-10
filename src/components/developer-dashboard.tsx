@@ -108,6 +108,7 @@ export function DeveloperDashboard() {
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [profileStatus, setProfileStatus] = useState<DeveloperProfileStatus | "loading" | "error">("loading");
+  const [profileLoadedUserId, setProfileLoadedUserId] = useState("");
   const [developerProfile, setDeveloperProfile] = useState<DeveloperProfile | null>(null);
   const [profileChangeRequest, setProfileChangeRequest] = useState<DeveloperProfileChangeRequest | null>(null);
   const [profileErrorMessage, setProfileErrorMessage] = useState("");
@@ -165,6 +166,7 @@ export function DeveloperDashboard() {
         throw new Error("The approved developer profile is incomplete. Contact Gamez support.");
       }
       const status = body.status as DeveloperProfileStatus;
+      setProfileLoadedUserId(userId);
       setProfileStatus(status);
       setDeveloperProfile(body.profile ?? null);
       setProfileChangeRequest(body.changeRequest ?? null);
@@ -178,6 +180,7 @@ export function DeveloperDashboard() {
       }
     } catch (error) {
       if (signal?.aborted || requestSequence !== profileRequestSequence.current) return;
+      setProfileLoadedUserId(userId);
       setProfileStatus("error");
       setProfileErrorMessage(error instanceof Error ? error.message : "Could not load your developer profile.");
       setGames([]);
@@ -191,13 +194,18 @@ export function DeveloperDashboard() {
   const userEmailConfirmed = Boolean(user?.email_confirmed_at);
 
   useEffect(() => {
-    if (!authReady || !userId || !userEmailConfirmed) return;
+    if (userId || !profileLoadedUserId) return;
+    void Promise.resolve().then(() => setProfileLoadedUserId(""));
+  }, [profileLoadedUserId, userId]);
+
+  useEffect(() => {
+    if (!authReady || !userId || !userEmailConfirmed || profileLoadedUserId === userId) return;
     const controller = new AbortController();
     void Promise.resolve().then(() => {
       if (!controller.signal.aborted) void loadDeveloperProfile(userId, controller.signal);
     });
     return () => controller.abort();
-  }, [authReady, loadDeveloperProfile, userEmailConfirmed, userId]);
+  }, [authReady, loadDeveloperProfile, profileLoadedUserId, userEmailConfirmed, userId]);
 
   async function claimOlderGames() {
     if (!user || claimBusy) return;
@@ -343,7 +351,14 @@ export function DeveloperDashboard() {
     setStatusMessage(success ? "You are signed out. Guest play and local saves remain available." : "Could not sign out. Please retry.");
   }
 
-  if (!authReady) {
+  const currentProfileStatus = profileLoadedUserId === userId ? profileStatus : "loading";
+  const hasApprovedProfileSnapshot = Boolean(
+    userId &&
+    currentProfileStatus === "approved" &&
+    developerProfile?.status === "approved",
+  );
+
+  if (!authReady && !hasApprovedProfileSnapshot) {
     return <section className="developer-portal-state" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Checking your developer account…</section>;
   }
   if (!client) {
@@ -362,10 +377,10 @@ export function DeveloperDashboard() {
   if (!user.email_confirmed_at) {
     return <section className="developer-portal-state"><ShieldCheck size={20} aria-hidden="true" /><div><strong>Confirm your account email.</strong><p>Follow the Supabase Auth confirmation link, then sign in again to open the developer area.</p></div></section>;
   }
-  if (profileStatus === "loading") {
+  if (currentProfileStatus === "loading" && !hasApprovedProfileSnapshot) {
     return <section className="developer-portal-state" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /><div><strong>Checking developer approval.</strong><p>This check should finish shortly. If it appears stuck, retry it; the form will report a service error instead of waiting forever.</p><div className="developer-approval-actions"><button className="button button-quiet" type="button" onClick={() => void loadDeveloperProfile(user.id)}><RefreshCw size={14} aria-hidden="true" /> Retry status check</button></div></div></section>;
   }
-  if (profileStatus === "error") {
+  if (currentProfileStatus === "error") {
     return (
       <section className="developer-portal-state developer-portal-signin" role="alert">
         <span className="developer-portal-icon"><ShieldCheck size={20} aria-hidden="true" /></span>
@@ -375,9 +390,9 @@ export function DeveloperDashboard() {
       </section>
     );
   }
-  if (profileStatus !== "approved") {
-    const isPending = profileStatus === "pending";
-    const isRejected = profileStatus === "rejected";
+  if (currentProfileStatus !== "approved") {
+    const isPending = currentProfileStatus === "pending";
+    const isRejected = currentProfileStatus === "rejected";
     return (
       <section className="developer-profile-panel" aria-label="Developer approval application">
         <div className="developer-profile-panel-header">
@@ -415,6 +430,7 @@ export function DeveloperDashboard() {
 
   return (
     <section className="developer-dashboard" aria-label="Developer account">
+      {!authReady && hasApprovedProfileSnapshot && <p className="submission-reviewing-note" role="status"><ShieldCheck size={15} aria-hidden="true" /> Your developer session is refreshing. Your editor and imported build will stay open.</p>}
       <div className="developer-dashboard-header">
         <div><span className="article-index">DEVELOPER-ONLY ACCOUNT</span><h2>Developer dashboard</h2><p>Signed in as <strong>{user.email}</strong>. Use a separate player account for saved game progress.</p></div>
         <button className="button button-quiet" type="button" onClick={() => void handleSignOut()}><LogOut size={15} aria-hidden="true" /> Sign out</button>
