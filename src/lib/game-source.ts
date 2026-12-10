@@ -20,3 +20,15 @@ export function safeHttpsUrl(value: string, parentOrigin?: string): string | nul
 export function safeGameLaunchUrl(value: string, parentOrigin?: string): string | null {
   return safeHttpsUrl(value, parentOrigin);
 }
+
+export function isGamezOrigin(value: string, knownOrigins: readonly string[]) {
+  try {
+    const hostname = new URL(value).hostname.toLowerCase();
+    return knownOrigins.some((knownOrigin) => {
+      const knownHost = new URL(knownOrigin).hostname.toLowerCase();
+      return hostname === knownHost || hostname.endsWith(`.${knownHost}`);
+    });
+  } catch {
+    return true;
+  }
+}

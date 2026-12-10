@@ -1,12 +1,23 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowUpRight, Check, Clock3, Download, Image as ImageIcon, LoaderCircle, LogIn, LogOut, Megaphone, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { Archive, ArrowUpRight, Check, Clock3, Download, Eye, Image as ImageIcon, LoaderCircle, LogIn, LogOut, Megaphone, RefreshCw, RotateCcw, ShieldCheck, X } from "lucide-react";
+import { GameBuildPreview } from "@/components/game-build-preview";
 import { useCallback, useEffect, useState } from "react";
 
 type SubmissionStatus = "pending" | "reviewing" | "approved" | "rejected" | "takedown";
 type ReviewableStatus = "reviewing" | "approved" | "rejected";
-type Publication = { slug: string; is_published: boolean; license_status: string };
+type Publication = { id: string; slug: string; title: string; is_published: boolean; license_status: string; current_version_number: number };
+type AdminGame = {
+  id: string;
+  developer_user_id: string | null;
+  slug: string;
+  title: string;
+  is_published: boolean;
+  license_status: string;
+  archived_at: string | null;
+  current_version_number: number;
+};
 type PublishDraft = {
   slug: string;
   launchUrl: string;
@@ -54,6 +65,8 @@ type Submission = {
   reviewer_notes: string | null;
   reviewed_at: string | null;
   created_at: string;
+  target_published_game_id: string | null;
+  released_at: string | null;
   published_game: Publication | null;
 };
 
@@ -61,6 +74,7 @@ type PortalView = "checking" | "signed-out" | "forbidden" | "unconfigured" | "er
 type ApiBody = {
   error?: string;
   submissions?: Submission[];
+  games?: AdminGame[];
   artworkRequests?: ArtworkRequest[];
   adInterests?: AdInterest[];
   submission?: Pick<Submission, "id" | "title" | "status" | "reviewer_notes" | "reviewed_at">;
@@ -114,6 +128,10 @@ function createPublishDraft(submission: Submission): PublishDraft {
 export function AdminDashboard() {
   const [view, setView] = useState<PortalView>("checking");
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [games, setGames] = useState<AdminGame[]>([]);
+  const [previewSubmissionId, setPreviewSubmissionId] = useState("");
+  const [versionPublishFormId, setVersionPublishFormId] = useState("");
+  const [versionPublishDrafts, setVersionPublishDrafts] = useState<Record<string, PublishDraft>>({});
   const [artworkRequests, setArtworkRequests] = useState<ArtworkRequest[]>([]);
   const [adInterests, setAdInterests] = useState<AdInterest[]>([]);
   const [filter, setFilter] = useState("pending");
@@ -135,6 +153,7 @@ export function AdminDashboard() {
       const body = await readBody(response);
       if (response.status === 401) {
         setSubmissions([]);
+        setGames([]);
         setArtworkRequests([]);
         setAdInterests([]);
         setView("signed-out");
@@ -158,6 +177,7 @@ export function AdminDashboard() {
 
       const loaded = Array.isArray(body.submissions) ? body.submissions : [];
       setSubmissions(loaded);
+      setGames(Array.isArray(body.games) ? body.games : []);
       setArtworkRequests(Array.isArray(body.artworkRequests) ? body.artworkRequests : []);
       setAdInterests(Array.isArray(body.adInterests) ? body.adInterests : []);
       setReviewNotes((current) => Object.fromEntries(
@@ -222,6 +242,9 @@ export function AdminDashboard() {
         return;
       }
       setSubmissions([]);
+      setGames([]);
+      setPreviewSubmissionId("");
+      setVersionPublishFormId("");
       setArtworkRequests([]);
       setAdInterests([]);
       setReviewNotes({});
@@ -301,6 +324,78 @@ export function AdminDashboard() {
       await loadSubmissions();
     } catch {
       setActionError("Could not reach the publishing service. Please retry.");
+    } finally {
+      setBusySubmissionId("");
+    }
+  }
+
+  async function archiveProject(game: AdminGame, restore = false) {
+    if (busySubmissionId) return;
+    const message = restore
+      ? `Restore “${game.title}” at /games/${game.slug}? The latest signed version and retained player checkpoints will be available again.`
+      : `Archive “${game.title}” and remove it from the public Gamez lobby? Gamez will stop launching it, but the published build, artwork, submission and review history, and all player checkpoints are retained. You can restore the listing and saves later.`;
+    if (!window.confirm(message)) return;
+
+    const busyId = `project:${game.id}`;
+    setBusySubmissionId(busyId);
+    setActionError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch(`/api/admin/games/${encodeURIComponent(game.id)}`, {
+        method: restore ? "POST" : "DELETE",
+        cache: "no-store",
+      });
+      const body = await readBody(response);
+      if (!response.ok) {
+        setActionError(body.error || (restore ? "Could not restore this project." : "Could not archive this project."));
+        if (response.status === 401) setView("signed-out");
+        if (response.status === 403) setView("forbidden");
+        return;
+      }
+      setSuccessMessage(restore
+        ? `“${game.title}” restored at /games/${game.slug}. Its retained player checkpoints are available again.`
+        : `“${game.title}” archived. The build, artwork, submission history, and player checkpoints are retained for restoration.`);
+      await loadSubmissions();
+    } catch {
+      setActionError("Could not reach the project management service. Please retry.");
+    } finally {
+      setBusySubmissionId("");
+    }
+  }
+
+  async function releaseVersion(submission: Submission, draft: PublishDraft) {
+    if (busySubmissionId || !submission.target_published_game_id || submission.status !== "approved" || submission.released_at) return;
+    const versionNumber = (submission.published_game?.current_version_number ?? 1) + 1;
+    if (!window.confirm(`Release version ${versionNumber} of “${submission.title}” now? This replaces the live build only after approval, signed-agreement confirmation, and hosting verification.`)) return;
+
+    setBusySubmissionId(submission.id);
+    setActionError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch(`/api/admin/submissions/${encodeURIComponent(submission.id)}/release-version`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          agreementReference: draft.agreementReference,
+          agreementSignedAt: draft.agreementSignedAt,
+          hostingNotes: draft.hostingNotes,
+          agreementConfirmed: draft.agreementConfirmed,
+          hostingConfirmed: draft.hostingConfirmed,
+        }),
+        cache: "no-store",
+      });
+      const body = await readBody(response);
+      if (!response.ok) {
+        setActionError(body.error || "Could not release this game version.");
+        if (response.status === 401) setView("signed-out");
+        if (response.status === 403) setView("forbidden");
+        return;
+      }
+      setVersionPublishFormId("");
+      setSuccessMessage(`Version ${versionNumber} of “${submission.title}” is now live.`);
+      await loadSubmissions();
+    } catch {
+      setActionError("Could not reach the version release service. Please retry.");
     } finally {
       setBusySubmissionId("");
     }
@@ -443,6 +538,39 @@ export function AdminDashboard() {
         <p>Approval records a review decision only. ZIPs remain private during review; public listing requires a separate signed publishing agreement and a safely hosted build.</p>
       </div>
 
+      {games.length > 0 && (
+        <section className="admin-project-queue" aria-labelledby="admin-project-title">
+          <div className="admin-project-heading"><div><span className="article-index">PUBLICATION CONTROL</span><h3 id="admin-project-title">Published and archived projects</h3><p>Archive removes the public page and stops Gamez launches while retaining builds, artwork, submission history, and player checkpoints for restoration.</p></div><span>{games.length} projects</span></div>
+          <div className="admin-project-list">
+            {games.map((game) => {
+              const isBusy = busySubmissionId === `project:${game.id}`;
+              const canRestore = !game.is_published && game.archived_at !== null && game.license_status === "signed";
+              return (
+                <article className="admin-project-row" key={game.id}>
+                  <div className="admin-project-details">
+                    <strong>{game.title}</strong>
+                    <span>/{game.slug} · version {game.current_version_number || 1} · {game.license_status}</span>
+                    <span>{game.is_published ? "Live listing" : game.archived_at ? `Archived ${formatDate(game.archived_at)}` : "Not publicly listed"}</span>
+                  </div>
+                  {game.is_published ? (
+                    <div className="admin-project-actions">
+                      <a href={`/games/${game.slug}`} target="_blank" rel="noopener noreferrer">Open listing <ArrowUpRight size={12} aria-hidden="true" /></a>
+                      <button className="button button-quiet admin-archive-action" type="button" onClick={() => void archiveProject(game)} disabled={Boolean(busySubmissionId)}>
+                        {isBusy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Archive size={14} aria-hidden="true" />} Archive project
+                      </button>
+                    </div>
+                  ) : (
+                    <button className="button button-quiet admin-restore-action" type="button" onClick={() => void archiveProject(game, true)} disabled={Boolean(busySubmissionId) || !canRestore} title={canRestore ? "Restore the last signed public version" : "This project is not eligible for restoration"}>
+                      {isBusy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <RotateCcw size={14} aria-hidden="true" />} Restore listing
+                    </button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {artworkRequests.length > 0 && (
         <section className="admin-artwork-queue" aria-labelledby="admin-artwork-title">
           <div className="admin-artwork-heading">
@@ -523,7 +651,7 @@ export function AdminDashboard() {
                     <h3>{submission.title}</h3>
                     <p className="admin-submission-byline">By {submission.developer_name} · {submission.genre}</p>
                   </div>
-                  <span className="admin-submission-type">{submission.source_type === "uploaded" ? "HTML5 ZIP" : "Hosted URL"}</span>
+                  <span className="admin-submission-type">{submission.target_published_game_id ? `VERSION UPDATE · ${submission.published_game ? `/${submission.published_game.slug}` : "existing listing"}` : submission.source_type === "uploaded" ? "HTML5 ZIP" : "Hosted URL"}</span>
                 </div>
 
                 <p className="admin-submission-kicker">{submission.kicker}</p>
@@ -550,6 +678,18 @@ export function AdminDashboard() {
                   ) : <span className="admin-muted">No hosted URL is attached to this row.</span>}
                   {submission.cover_url && <a href={submission.cover_url} target="_blank" rel="noopener noreferrer">View artwork URL</a>}
                 </div>
+                {submission.source_type === "uploaded" && submission.build_object_path && (
+                  <button className="admin-preview-toggle" type="button" onClick={() => setPreviewSubmissionId((current) => current === submission.id ? "" : submission.id)} aria-expanded={previewSubmissionId === submission.id} disabled={Boolean(busySubmissionId)}>
+                    <Eye size={14} aria-hidden="true" /> {previewSubmissionId === submission.id ? "Close sandbox preview" : "Preview uploaded build"}
+                  </button>
+                )}
+                {previewSubmissionId === submission.id && submission.source_type === "uploaded" && (
+                  <GameBuildPreview
+                    title={submission.title}
+                    archiveUrl={`/api/admin/submissions/${encodeURIComponent(submission.id)}/preview-archive`}
+                    onClose={() => setPreviewSubmissionId("")}
+                  />
+                )}
 
                 <label className="admin-review-notes">
                   <span>Internal reviewer notes <small>Optional · max 2,000 characters</small></span>
@@ -581,7 +721,58 @@ export function AdminDashboard() {
                   <p className="admin-final-status">This submission has a final review status. Status and notes are read-only here.</p>
                 )}
 
-                {submission.status === "approved" && (
+                {submission.target_published_game_id && (
+                  <section className="admin-publish-panel" aria-label={`Version release controls for ${submission.title}`}>
+                    {submission.released_at ? (
+                      <div className="admin-published-state"><span><Check size={15} aria-hidden="true" /> VERSION RELEASED</span><small>Released {formatDate(submission.released_at)} · current public version {submission.published_game?.current_version_number ?? "updated"}</small></div>
+                    ) : submission.status !== "approved" ? (
+                      <p className="admin-final-status">A version update cannot be released until its private submission is approved.</p>
+                    ) : !submission.published_game?.is_published || submission.published_game.license_status !== "signed" ? (
+                      <p className="admin-final-status">The existing listing must be live under a signed release before this version can replace it. Restore or resolve the project first.</p>
+                    ) : (
+                      <>
+                        <div className="admin-publish-heading">
+                          <div><span className="admin-publish-kicker">VERSION {((submission.published_game.current_version_number ?? 1) + 1)} · SEPARATE RELEASE STEP</span><strong>Approval does not replace the live build.</strong></div>
+                          <button className="button button-primary admin-publish-toggle" type="button" onClick={() => {
+                            setActionError("");
+                            setVersionPublishDrafts((current) => current[submission.id] ? current : { ...current, [submission.id]: createPublishDraft(submission) });
+                            setVersionPublishFormId((current) => current === submission.id ? "" : submission.id);
+                          }} disabled={Boolean(busySubmissionId)} aria-expanded={versionPublishFormId === submission.id}>
+                            {versionPublishFormId === submission.id ? <X size={14} aria-hidden="true" /> : <ArrowUpRight size={14} aria-hidden="true" />}
+                            {versionPublishFormId === submission.id ? "Close" : "Review release details"}
+                          </button>
+                        </div>
+                        {versionPublishFormId === submission.id && (() => {
+                          const draft = versionPublishDrafts[submission.id] ?? createPublishDraft(submission);
+                          const updateDraft = (changes: Partial<PublishDraft>) => setVersionPublishDrafts((current) => ({
+                            ...current,
+                            [submission.id]: { ...(current[submission.id] ?? createPublishDraft(submission)), ...changes },
+                          }));
+                          const canSubmit = draft.agreementConfirmed && draft.hostingConfirmed && !busySubmissionId;
+                          return (
+                            <form className="admin-publish-form" onSubmit={(event) => { event.preventDefault(); void releaseVersion(submission, draft); }}>
+                              <div className="admin-publish-warning"><ShieldCheck size={16} aria-hidden="true" /><span>The current version stays live until this update is separately released. The uploaded ZIP is validated and deployed to the isolated static host; prior released builds remain stored.</span></div>
+                              <div className="admin-publish-generated">
+                                <strong>Public page</strong><span>/games/{submission.published_game.slug} · current version {submission.published_game.current_version_number ?? 1}</span>
+                                <strong>Proposed build</strong><span>{submission.source_type === "uploaded" ? "Private ZIP · preview it above before release" : submission.source_url}</span>
+                              </div>
+                              <div className="admin-publish-two-column">
+                                <label className="admin-publish-field">Internal signed-agreement record ID<input value={draft.agreementReference} onChange={(event) => updateDraft({ agreementReference: event.currentTarget.value })} required minLength={3} maxLength={120} placeholder="e.g. contract record number" /><small>Use a private record ID or filename, not a public document link.</small></label>
+                                <label className="admin-publish-field">Agreement signed on<input type="date" value={draft.agreementSignedAt} onChange={(event) => updateDraft({ agreementSignedAt: event.currentTarget.value })} required max={new Date().toISOString().slice(0, 10)} /></label>
+                              </div>
+                              <label className="admin-publish-field">Hosting and safety review notes <small>Required · max 1,000 characters</small><textarea value={draft.hostingNotes} onChange={(event) => updateDraft({ hostingNotes: event.currentTarget.value })} required minLength={20} maxLength={1000} rows={3} placeholder="Record the preview and build checks completed for this release…" /></label>
+                              <label className="admin-publish-confirmation"><input type="checkbox" checked={draft.agreementConfirmed} onChange={(event) => updateDraft({ agreementConfirmed: event.currentTarget.checked })} required /><span>I verified the signed written agreement still covers this game version, its assets, hosting, and Gamez&apos;s public listing.</span></label>
+                              <label className="admin-publish-confirmation"><input type="checkbox" checked={draft.hostingConfirmed} onChange={(event) => updateDraft({ hostingConfirmed: event.currentTarget.checked })} required /><span>I reviewed the proposed build and independently verified its HTTPS host and sandbox safety.</span></label>
+                              <div className="admin-publish-actions"><span>The current listing changes only after all release checks pass.</span><button className="button button-primary" type="submit" disabled={!canSubmit}>{busySubmissionId === submission.id ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />} Release version update</button></div>
+                            </form>
+                          );
+                        })()}
+                      </>
+                    )}
+                  </section>
+                )}
+
+                {submission.status === "approved" && !submission.target_published_game_id && (
                   <section className="admin-publish-panel" aria-label={`Publishing controls for ${submission.title}`}>
                     {submission.published_game?.is_published && submission.published_game.license_status === "signed" ? (
                       <div className="admin-published-state">

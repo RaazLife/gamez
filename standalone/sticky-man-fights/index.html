@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#171a35" />
+    <meta
+      name="description"
+      content="Punch, jump, and block through five neon arenas in this original, self-contained HTML5 arcade brawler."
+    />
+    <title>Sticky Man Fights — HTML5 Arcade Brawler</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./game.js" defer></script>
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">
+            <span class="eyebrow-dot"></span> ORIGINAL HTML5 ARCADE GAME
+          </p>
+          <h1>Sticky Man<br /><em>Fights.</em></h1>
+          <p class="hero-description">
+            Five neon arenas. One very determined stick fighter. Read the
+            rhythm, dodge the swing, and punch your way to the championship.
+          </p>
+          <div class="hero-facts" aria-label="Game details">
+            <span><i>05</i> levels</span>
+            <span><i>01</i> final boss</span>
+            <span><i>∞</i> rematches</span>
+          </div>
+        </div>
+        <div class="hero-art">
+          <img
+            src="./assets/sticky-man-fights.svg"
+            width="900"
+            height="600"
+            alt="Two stick fighters facing off in a sunset arena"
+          />
+          <span class="hero-art-sticker">READY<br />FIGHT!</span>
+        </div>
+      </header>
+
+      <section
+        class="game-frame"
+        id="game-frame"
+        aria-label="Sticky Man Fights game"
+      >
+        <div class="frame-topbar">
+          <div class="frame-brand">
+            <span class="brand-mark" aria-hidden="true">✳</span
+            ><span>STICKY MAN FIGHTS</span><i>FIVE-LEVEL CAMPAIGN</i>
+          </div>
+          <button
+            class="fullscreen-button"
+            id="fullscreen-button"
+            type="button"
+            aria-label="Play in full screen"
+            title="Play in full screen"
+          >
+            <span aria-hidden="true">⛶</span><b>FULL SCREEN</b>
+          </button>
+        </div>
+
+        <div
+          class="game-stage"
+          id="game-stage"
+          tabindex="0"
+          role="group"
+          aria-label="Game arena. Choose a level, then move, jump, punch, and block."
+        >
+          <canvas
+            id="game-canvas"
+            width="960"
+            height="540"
+            aria-label="A neon stick-figure fighting arena"
+            >Your browser does not support the HTML canvas game.</canvas
+          >
+
+          <div class="hud" aria-hidden="true">
+            <div class="fighter-card">
+              <div class="health-label">
+                <span>PLAYER 01</span
+                ><strong id="player-health-value">100</strong>
+              </div>
+              <div class="health-track">
+                <span
+                  class="health-fill health-player"
+                  id="player-health-bar"
+                ></span>
+              </div>
+            </div>
+            <div class="level-card">
+              <span id="level-round-label">LEVEL 01 · ROUND 1/2</span
+              ><strong id="level-name">Rooftop Warm-Up</strong>
+            </div>
+            <div class="fighter-card enemy-card">
+              <div class="health-label">
+                <span id="enemy-name">STREET ROOKIE 1</span
+                ><strong id="enemy-health-value">83</strong>
+              </div>
+              <div class="health-track">
+                <span
+                  class="health-fill health-enemy"
+                  id="enemy-health-bar"
+                ></span>
+              </div>
+            </div>
+          </div>
+          <div class="score-pill" aria-hidden="true">
+            <span class="trophy" aria-hidden="true">★</span
+            ><strong id="score-value">0</strong
+            ><span class="best-score">BEST <b id="best-value">0</b></span>
+          </div>
+
+          <div class="overlay" id="overlay">
+            <div
+              class="overlay-card menu-card"
+              id="overlay-card"
+              aria-live="polite"
+            ></div>
+          </div>
+
+          <div
+            class="touch-controls"
+            id="touch-controls"
+            aria-label="Touch controls"
+            hidden
+          >
+            <div class="movement-buttons">
+              <button type="button" data-hold="left" aria-label="Move left">
+                <span aria-hidden="true">←</span>
+              </button>
+              <button type="button" data-hold="right" aria-label="Move right">
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+            <div class="action-buttons">
+              <button type="button" data-press="jump" aria-label="Jump">
+                <span aria-hidden="true">↑</span><small>JUMP</small>
+              </button>
+              <button type="button" data-hold="block" aria-label="Block">
+                <span aria-hidden="true">⬡</span><small>BLOCK</small>
+              </button>
+              <button
+                class="punch-button"
+                type="button"
+                data-press="punch"
+                aria-label="Punch"
+              >
+                <span aria-hidden="true">✦</span><small>PUNCH</small>
+              </button>
+            </div>
+          </div>
+          <p class="sr-only" id="live-status" role="status" aria-live="polite">
+            Choose an unlocked arena to begin.
+          </p>
+        </div>
+
+        <div class="frame-footer">
+          <span
+            ><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> move <i></i>
+            <kbd>W</kbd>/<kbd>↑</kbd>/<kbd>Space</kbd> jump <i></i>
+            <kbd>J</kbd> punch <i></i> hold <kbd>K</kbd> block</span
+          >
+          <span class="offline-note"><b></b> Plays offline · no install</span>
+        </div>
+      </section>
+
+      <section class="checkpoint-panel" aria-labelledby="checkpoint-title">
+        <div class="checkpoint-heading">
+          <div>
+            <span class="guide-kicker">YOUR PROGRESS</span>
+            <h2 id="checkpoint-title">Checkpoints that travel with you.</h2>
+          </div>
+          <p>Beat an arena to save your unlocked level and best score.</p>
+        </div>
+        <div class="checkpoint-body">
+          <p id="checkpoint-status" role="status" aria-live="polite">
+            Progress saves in this browser only. Sign in on Gamez, then play this game there to sync checkpoints to your account.
+          </p>
+          <p id="checkpoint-help">
+            Local progress is saved on this device. When played from its Gamez game page, this game can send checkpoints through Gamez’s save bridge; sign in to Gamez before playing to sync across devices.
+          </p>
+          <button class="start-button checkpoint-sync" id="sync-checkpoint" type="button" hidden>
+            Send checkpoint to Gamez
+          </button>
+        </div>
+      </section>
+
+      <section class="level-guide" aria-labelledby="level-guide-title">
+        <div class="guide-heading">
+          <div>
+            <span class="guide-kicker">THE FIGHT CARD</span>
+            <h2 id="level-guide-title">Five arenas. One champion.</h2>
+          </div>
+          <p>
+            Win each level to unlock the next.<br />Every punch earns points.
+            Every round counts.
+          </p>
+        </div>
+        <div class="level-list">
+          <article>
+            <span>01</span>
+            <div>
+              <strong>Rooftop Warm-Up</strong
+              ><small>Sunset District · 2 rounds</small>
+            </div>
+            <b>01</b>
+          </article>
+          <article>
+            <span>02</span>
+            <div>
+              <strong>Market Mayhem</strong><small>Old Town · 2 rounds</small>
+            </div>
+            <b>02</b>
+          </article>
+          <article>
+            <span>03</span>
+            <div>
+              <strong>Neon Alley</strong><small>Night Market · 3 rounds</small>
+            </div>
+            <b>03</b>
+          </article>
+          <article>
+            <span>04</span>
+            <div>
+              <strong>Bridge Brawl</strong
+              ><small>River Crossing · 2 rounds</small>
+            </div>
+            <b>04</b>
+          </article>
+          <article class="boss-level">
+            <span>05</span>
+            <div>
+              <strong>Champion's Ring</strong
+              ><small>The Main Event · boss fight</small>
+            </div>
+            <b>★</b>
+          </article>
+        </div>
+      </section>
+
+      <footer class="page-footer">
+        <span>STICKY MAN FIGHTS</span
+        ><span>Original standalone HTML5 build · No third-party services</span>
+      </footer>
+    </main>
+  </body>
+</html>

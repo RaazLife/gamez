@@ -49,11 +49,15 @@ export default function SubmitGamePage() {
                 <h2 id="submit-title">Tell us what you&apos;ve made.</h2>
                 <p>Include a working HTTPS build, a short description, and accurate developer details.</p>
                 <p className="submission-example-note">
-                  Want to check the upload format?{" "}
+                  Need a format example?{" "}
                   <a href="/downloads/moonbeam-courier-sample.zip" download="moonbeam-courier-sample.zip">
-                    <Download size={13} aria-hidden="true" /> Download sample ZIP
+                    <Download size={13} aria-hidden="true" /> Download the basic HTML5 sample
                   </a>
-                  {" "}It demonstrates a self-contained game with <code>index.html</code> at the archive root.
+                  {" "}Or{" "}
+                  <a href="/downloads/sticky-man-fights-gamez-sample.zip" download="sticky-man-fights-gamez-sample.zip">
+                    <Download size={13} aria-hidden="true" /> try the five-level sample with local and Gamez checkpoint saves
+                  </a>
+                  {" "}Both ZIPs include <code>index.html</code> at the archive root.
                 </p>
               </div>
               <GameSubmissionForm enabled={enabled} />

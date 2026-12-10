@@ -104,3 +104,28 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
   return developerJson({ ok: true, artworkReview: hasArtworkChange ? "pending" : undefined });
 }
+
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  if (!requestHasSameOrigin(request)) {
+    return developerJson({ error: "Request origin could not be verified." }, 403);
+  }
+
+  const developer = await requireDeveloperAccount();
+  if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
+
+  const { id } = await context.params;
+  if (!uuidPattern.test(id)) return developerJson({ error: "Invalid game reference." }, 400);
+
+  const { data, error } = await developer.database.rpc("archive_published_game", {
+    p_game_id: id,
+    p_developer_user_id: developer.user.id,
+    p_archived_by_user_id: developer.user.id,
+  });
+  if (error) return developerJson({ error: "Could not remove this project from the public lobby. Apply the latest Gamez migration and retry." }, 503);
+  if (!data || typeof data !== "object" || typeof data.slug !== "string") {
+    return developerJson({ error: "This published game is not available in your developer account." }, 404);
+  }
+
+  revalidateTag("published-games", { expire: 0 });
+  return developerJson({ ok: true, slug: data.slug });
+}
