@@ -169,7 +169,7 @@ export function GameEngagement({ slug, title }: { slug: string; title: string })
 
       <label className="game-feedback-field">
         <span>Written feedback <small>Optional · shown publicly without your account name</small></span>
-        <textarea value={draft.feedback ?? ""} onChange={(event) => { setDraft((current) => ({ ...current, feedback: event.currentTarget.value || null })); setStatusMessage(""); }} rows={3} maxLength={1000} placeholder="What did you enjoy, or what could be better?" />
+        <textarea value={draft.feedback ?? ""} onChange={(event) => { const feedback = event.currentTarget.value; setDraft((current) => ({ ...current, feedback: feedback || null })); setStatusMessage(""); }} rows={3} maxLength={1000} placeholder="What did you enjoy, or what could be better?" />
         <small>{(draft.feedback ?? "").length}/1,000</small>
       </label>
 

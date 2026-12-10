@@ -717,7 +717,7 @@ export function AdminDashboard() {
                     rows={3}
                     maxLength={2000}
                     value={reviewNotes[submission.id] ?? ""}
-                    onChange={(event) => setReviewNotes((current) => ({ ...current, [submission.id]: event.currentTarget.value }))}
+                    onChange={(event) => { const note = event.currentTarget.value; setReviewNotes((current) => ({ ...current, [submission.id]: note })); }}
                     disabled={!canReview || isBusy}
                     placeholder="Record checks, rights questions, or feedback for the developer…"
                   />
