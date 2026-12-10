@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const migration = readFileSync(new URL("../supabase/migrations/20261210134120_add_developer_game_drafts.sql", import.meta.url), "utf8");
+const draftPathFixMigration = readFileSync(new URL("../supabase/migrations/20261210141140_fix_developer_game_draft_build_path_check.sql", import.meta.url), "utf8");
 const draftsRoute = readFileSync(new URL("../src/app/api/developers/submission-drafts/route.ts", import.meta.url), "utf8");
 const draftUploadRoute = readFileSync(new URL("../src/app/api/developers/submission-drafts/upload-url/route.ts", import.meta.url), "utf8");
 const draftArchiveRoute = readFileSync(new URL("../src/app/api/developers/submission-drafts/[id]/archive/route.ts", import.meta.url), "utf8");
 const draftDeleteRoute = readFileSync(new URL("../src/app/api/developers/submission-drafts/[id]/route.ts", import.meta.url), "utf8");
 const submissionForm = readFileSync(new URL("../src/components/game-submission-form.tsx", import.meta.url), "utf8");
+const developerDashboard = readFileSync(new URL("../src/components/developer-dashboard.tsx", import.meta.url), "utf8");
 const submissionRoute = readFileSync(new URL("../src/app/api/game-submissions/route.ts", import.meta.url), "utf8");
 const versionEditor = readFileSync(new URL("../src/components/developer-build-editor.tsx", import.meta.url), "utf8");
 const versionRoute = readFileSync(new URL("../src/app/api/developers/games/[id]/versions/route.ts", import.meta.url), "utf8");
@@ -34,6 +36,14 @@ test("developer drafts are private, owned, bounded, and unique per version proje
   assert.match(draftsRoute, /\(count \?\? 0\) >= 50/);
   assert.match(submissionForm, /async function deleteSavedDraft\(/);
   assert.match(submissionForm, /Delete draft/);
+  assert.match(draftPathFixMigration, /drop constraint if exists developer_game_drafts_build_object_path_check/i);
+  assert.match(draftPathFixMigration, /\[\.\]zip\$/);
+});
+
+test("approved dashboard sessions keep the current editor mounted during auth refresh", () => {
+  assert.match(developerDashboard, /profileLoadedUserId === userId/);
+  assert.match(developerDashboard, /if \(!authReady && !hasApprovedProfileSnapshot\)/);
+  assert.match(developerDashboard, /Your developer session is refreshing[\s\S]*?imported build will stay open/);
 });
 
 test("new-game drafts restore and preview code, then are consumed only after submission succeeds", () => {
