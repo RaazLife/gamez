@@ -1,6 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { getAdminEmails } from "@/lib/admin-auth";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -36,10 +35,7 @@ export async function POST(request: Request) {
     return json({ error: "Enter a valid email and a password with at least 8 characters." }, 400);
   }
 
-  if (getAdminEmails().has(email)) {
-    return json({ error: "This address is not eligible for self-service sign-up. Contact Gamez support." }, 403);
-  }
-
+  // Allowlisted admins use the same verified signup flow; admin permissions stay behind the server-side allowlist.
   try {
     const supabase = createClient(projectUrl, anonKey, {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
