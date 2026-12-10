@@ -1,4 +1,4 @@
-import { developerJson, requireDeveloperAccount } from "@/lib/developer-auth";
+import { developerJson, requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -9,7 +9,7 @@ export async function POST(request: Request) {
     return developerJson({ error: "Request origin could not be verified." }, 403);
   }
 
-  const developer = await requireDeveloperAccount();
+  const developer = await requireApprovedDeveloperAccount();
   if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
 
   const email = developer.user.email.toLowerCase();

@@ -1,5 +1,5 @@
 import { revalidateTag } from "next/cache";
-import { developerJson, requireDeveloperAccount } from "@/lib/developer-auth";
+import { developerJson, requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { inspectRasterArtwork, isDeveloperArtworkPath, MAX_GAME_ARTWORK_BYTES } from "@/lib/game-artwork";
 import { getGameArtworkReviewBucket } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
@@ -14,7 +14,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     return developerJson({ error: "Request origin could not be verified." }, 403);
   }
 
-  const developer = await requireDeveloperAccount();
+  const developer = await requireApprovedDeveloperAccount();
   if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
 
   const { id } = await context.params;
@@ -110,7 +110,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     return developerJson({ error: "Request origin could not be verified." }, 403);
   }
 
-  const developer = await requireDeveloperAccount();
+  const developer = await requireApprovedDeveloperAccount();
   if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
 
   const { id } = await context.params;

@@ -1,4 +1,4 @@
-import { developerJson, requireDeveloperAccount } from "@/lib/developer-auth";
+import { developerJson, requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { getGameArtworkReviewBucket } from "@/lib/supabase-admin";
 import { safeGameLaunchUrl } from "@/lib/game-source";
 import { siteUrl } from "@/lib/games";
@@ -36,7 +36,7 @@ function shapeEngagement(value: RawEngagementSummary | undefined) {
 }
 
 export async function GET() {
-  const developer = await requireDeveloperAccount();
+  const developer = await requireApprovedDeveloperAccount();
   if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
 
   const [gamesResult, archivedGamesResult, submissionsResult, summariesResult] = await Promise.all([

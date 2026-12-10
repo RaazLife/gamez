@@ -1,17 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Archive, Eye, LoaderCircle, Save } from "lucide-react";
 import { Html5GameBuilder } from "@/components/html5-game-builder";
 import { usePlayerAuth } from "@/components/player-auth";
 import { HostedGamePreview } from "@/components/game-build-preview";
 import { isGamezOrigin, safeGameLaunchUrl } from "@/lib/game-source";
 import { siteUrl } from "@/lib/games";
-import { zipGameBuildFiles } from "@/lib/game-builder";
+import { importGameZip, zipGameBuildFiles } from "@/lib/game-builder";
 import type { BuildFiles } from "@/lib/game-build-preview";
 
 type DeveloperBuildEditorProps = {
-  game: { id: string; slug: string; title: string; sourceType: "hosted" | "uploaded" };
+  game: { id: string; slug: string; title: string; sourceType: "hosted" | "uploaded"; currentVersionNumber: number };
   onComplete: (message: string) => void;
   onCancel: () => void;
 };
@@ -25,9 +25,42 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
   const [hostedUrl, setHostedUrl] = useState("");
   const [hostedPreviewUrl, setHostedPreviewUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loadingCurrentBuild, setLoadingCurrentBuild] = useState(false);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
+
+  useEffect(() => {
+    if (game.sourceType !== "uploaded") return;
+    let active = true;
+    async function loadCurrentBuild() {
+      setLoadingCurrentBuild(true);
+      setStatusMessage(`Loading the uploaded source for live version ${game.currentVersionNumber}…`);
+      setErrorMessage("");
+      try {
+        const response = await fetch(`/api/developers/games/${encodeURIComponent(game.id)}/versions/latest-archive`, { cache: "no-store" });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({})) as { error?: string };
+          throw new Error(body.error || "The current uploaded build could not be loaded.");
+        }
+        const archive = new File([await response.arrayBuffer()], `${game.slug}-version-${game.currentVersionNumber}.zip`, { type: "application/zip" });
+        const imported = await importGameZip(archive);
+        if (active) {
+          setFiles(imported);
+          setStatusMessage(`Loaded ${Object.keys(imported).length} source files from live version ${game.currentVersionNumber}. Edit the draft and submit it for review.`);
+        }
+      } catch (error) {
+        if (active) {
+          setStatusMessage("");
+          setErrorMessage(error instanceof Error ? error.message : "The current uploaded build could not be loaded.");
+        }
+      } finally {
+        if (active) setLoadingCurrentBuild(false);
+      }
+    }
+    void loadCurrentBuild();
+    return () => { active = false; };
+  }, [game.currentVersionNumber, game.id, game.slug, game.sourceType]);
 
   function updateSubmissionType(nextType: "hosted" | "uploaded") {
     setSubmissionType(nextType);
@@ -132,7 +165,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
           <h5>{submissionType === "hosted" ? "Preview a hosted update before you submit." : "Import and edit a build before review."}</h5>
           <p>{submissionType === "hosted"
             ? "Enter the new public HTTPS game URL. The current listing remains unchanged while the update is reviewed."
-            : <>Start from a ZIP or folder and edit its HTML, CSS, and JavaScript. The live listing remains untouched while the new build is reviewed.</>}</p>
+            : <>The latest released Gamez ZIP is loaded automatically when available. Edit its HTML, CSS, and JavaScript or import a different ZIP/folder; the live listing stays untouched during review.</>}</p>
         </div>
         <button className="button button-quiet" type="button" onClick={onCancel} disabled={busy}>Close</button>
       </div>
@@ -142,6 +175,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
         <button className={submissionType === "hosted" ? "developer-build-mode-active" : ""} type="button" aria-pressed={submissionType === "hosted"} onClick={() => updateSubmissionType("hosted")} disabled={busy}>Hosted URL</button>
       </div>
 
+      {submissionType === "uploaded" && loadingCurrentBuild && <p className="developer-build-current-loading" role="status"><LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> Loading live version {game.currentVersionNumber} source files…</p>}
       {submissionType === "uploaded" ? (
         <Html5GameBuilder
           title={game.title}
@@ -151,7 +185,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
             setRightsConfirmed(false);
           }}
           previewId={`version-preview-${game.id}`}
-          disabled={busy}
+          disabled={busy || loadingCurrentBuild}
           allowStarter={false}
         />
       ) : (

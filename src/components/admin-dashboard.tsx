@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { Archive, ArrowUpRight, Check, Clock3, Download, Eye, Image as ImageIcon, LoaderCircle, LogIn, LogOut, Megaphone, RefreshCw, RotateCcw, ShieldCheck, X } from "lucide-react";
+import { Archive, ArrowUpRight, Check, Clock3, Download, Eye, Image as ImageIcon, LoaderCircle, LogIn, LogOut, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Users, X } from "lucide-react";
+import { AdminDeveloperApplications, AdminPlayerList } from "@/components/admin-directories";
 import { GameBuildPreview } from "@/components/game-build-preview";
 import { useCallback, useEffect, useState } from "react";
 
@@ -72,6 +73,7 @@ type Submission = {
 };
 
 type PortalView = "checking" | "signed-out" | "forbidden" | "unconfigured" | "error" | "ready";
+type AdminSection = "submissions" | "developers" | "players";
 type ApiBody = {
   error?: string;
   submissions?: Submission[];
@@ -79,6 +81,7 @@ type ApiBody = {
   artworkRequests?: ArtworkRequest[];
   adInterests?: AdInterest[];
   submission?: Pick<Submission, "id" | "title" | "status" | "reviewer_notes" | "reviewed_at">;
+  publishedGame?: { versionNumber?: number };
   result?: string;
 };
 
@@ -128,6 +131,7 @@ function createPublishDraft(submission: Submission): PublishDraft {
 
 export function AdminDashboard() {
   const [view, setView] = useState<PortalView>("checking");
+  const [section, setSection] = useState<AdminSection>("submissions");
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [games, setGames] = useState<AdminGame[]>([]);
   const [previewSubmissionId, setPreviewSubmissionId] = useState("");
@@ -147,6 +151,7 @@ export function AdminDashboard() {
   const [loginError, setLoginError] = useState("");
   const [actionError, setActionError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const handleDirectorySessionExpired = useCallback(() => setView("signed-out"), []);
 
   const loadSubmissions = useCallback(async () => {
     try {
@@ -250,6 +255,7 @@ export function AdminDashboard() {
       setAdInterests([]);
       setReviewNotes({});
       setSuccessMessage("");
+      setSection("submissions");
       setView("signed-out");
     } catch {
       setActionError("Could not reach the sign-out service. Please retry.");
@@ -393,7 +399,8 @@ export function AdminDashboard() {
         return;
       }
       setVersionPublishFormId("");
-      setSuccessMessage(`Version ${versionNumber} of “${submission.title}” is now live.`);
+      const releasedVersionNumber = body.publishedGame?.versionNumber ?? versionNumber;
+      setSuccessMessage(`Version ${releasedVersionNumber} of “${submission.title}” is now live.`);
       await loadSubmissions();
     } catch {
       setActionError("Could not reach the version release service. Please retry.");
@@ -518,12 +525,12 @@ export function AdminDashboard() {
   }
 
   return (
-    <section className="admin-queue" aria-label="Partner game review queue">
+    <section className="admin-queue" aria-label="Gamez admin dashboard">
       <div className="admin-queue-header">
         <div>
-          <span className="article-index">PRIVATE QUEUE</span>
-          <h2>Review submissions</h2>
-          <p>Only the latest 100 matching submissions are shown.</p>
+          <span className="article-index">PRIVATE ADMIN CONSOLE</span>
+          <h2>Review and manage Gamez accounts</h2>
+          <p>Use the sections below for game submissions, developer approvals, and player accounts.</p>
         </div>
         <div className="admin-queue-actions">
           <button className="button button-quiet" type="button" onClick={() => { setRefreshing(true); setActionError(""); void loadSubmissions(); }} disabled={refreshing}>
@@ -539,6 +546,18 @@ export function AdminDashboard() {
         <p>Approval records a review decision only. ZIPs remain private during review; public listing requires a separate signed publishing agreement and a safely hosted build.</p>
       </div>
 
+      <div className="admin-console-tabs" role="group" aria-label="Admin dashboard sections">
+        <button className={section === "submissions" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "submissions"} onClick={() => setSection("submissions")}><ShieldCheck size={14} aria-hidden="true" /> Game submissions</button>
+        <button className={section === "developers" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "developers"} onClick={() => setSection("developers")}><ShieldCheck size={14} aria-hidden="true" /> Developer applicants</button>
+        <button className={section === "players" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "players"} onClick={() => setSection("players")}><Users size={14} aria-hidden="true" /> Player list</button>
+      </div>
+
+      {section === "developers" ? (
+        <AdminDeveloperApplications onSessionExpired={handleDirectorySessionExpired} />
+      ) : section === "players" ? (
+        <AdminPlayerList onSessionExpired={handleDirectorySessionExpired} />
+      ) : (
+        <div className="admin-submissions-panel">
       {games.length > 0 && (
         <section className="admin-project-queue" aria-labelledby="admin-project-title">
           <div className="admin-project-heading"><div><span className="article-index">PUBLICATION CONTROL</span><h3 id="admin-project-title">Published and archived projects</h3><p>Archive removes the public page and stops Gamez launches while retaining builds, artwork, submission history, and player checkpoints for restoration.</p></div><span>{games.length} projects</span></div>
@@ -876,6 +895,8 @@ export function AdminDashboard() {
               </article>
             );
           })}
+        </div>
+      )}
         </div>
       )}
     </section>

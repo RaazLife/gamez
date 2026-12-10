@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { developerJson, requireDeveloperAccount } from "@/lib/developer-auth";
+import { developerJson, requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { getMaximumZipBytes, getSubmissionBucket, submissionsAreEnabled } from "@/lib/supabase-admin";
 import { requestHasSameOrigin, verifyTurnstileToken } from "@/lib/turnstile-server";
 
@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     return developerJson({ error: "Game submissions are not open yet." }, 503);
   }
 
-  const developer = await requireDeveloperAccount();
+  const developer = await requireApprovedDeveloperAccount();
   if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
   if (!process.env.TURNSTILE_SECRET_KEY) {
     return developerJson({ error: "The secure submission service is not configured yet." }, 503);
