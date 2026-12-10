@@ -24,19 +24,20 @@ export default function DevelopersPage() {
           <section className="developer-hero developer-guide-hero">
             <span className="developer-eyebrow"><span /> A HOME FOR HTML5 GAMES</span>
             <h1>Independent games.<br /><em>Thoughtfully played.</em></h1>
-            <p>Gamez is opening the lobby to licensed games from independent developers. Verified accounts can follow submissions and request reviewed artwork changes for their published games; every new title still passes the existing review and release safeguards.</p>
+            <p>Independent developers can start in the browser code studio, import a ZIP or folder to edit, or submit a hosted HTTPS game. Verified accounts can follow review, request thumbnail updates, see player engagement, and submit version updates; nothing is published automatically.</p>
             <div className="developer-hero-actions">
               <Link className="button button-primary" href="/submit-game">Submit a game <ArrowRight size={16} aria-hidden="true" /></Link>
               <Link className="button button-quiet" href="/developers/dashboard">Developer dashboard <ArrowRight size={15} aria-hidden="true" /></Link>
-              <span><ShieldCheck size={15} aria-hidden="true" /> Nothing is published automatically</span>
+              <Link className="button button-quiet" href="/developers/docs">Integration handbook <ArrowRight size={15} aria-hidden="true" /></Link>
+              <span><ShieldCheck size={15} aria-hidden="true" /> Review and written rights required</span>
             </div>
           </section>
 
           <section className="developer-guide-grid" aria-label="Partner review guide">
             <article className="developer-guide-card">
               <span className="developer-card-index">01 <FileArchive size={18} aria-hidden="true" /></span>
-              <h2>Hosted game or HTML5 build.</h2>
-              <p>Share a public HTTPS URL that allows embedding, or upload a ZIP with <code>index.html</code> at its root. For the first review, avoid login walls and disclose any network calls, ads, analytics, or SDKs.</p>
+              <h2>Three ways to make a game.</h2>
+              <p>Use the in-browser code studio, import a ZIP/folder to edit, or share a public HTTPS URL that allows embedding. ZIP builds need <code>index.html</code> at their root. For review, avoid login walls and disclose network calls, ads, analytics, and SDKs.</p>
               <ul>
                 <li>Responsive across desktop and mobile screens.</li>
                 <li>Provide controls, age guidance, and any known browser limitations.</li>
@@ -71,40 +72,29 @@ export default function DevelopersPage() {
           <section className="developer-save-guide" id="checkpoint-sync" aria-labelledby="checkpoint-sync-title">
             <div className="developer-save-guide-copy">
               <span className="article-index">OPTIONAL · PLAYER PROGRESS</span>
-              <h2 id="checkpoint-sync-title">Let players keep a checkpoint.</h2>
-              <p>Gamez can save a small JSON checkpoint per game. On launch, accept <code>gamez:session:restore</code>, restore only the fields your game understands, then acknowledge with <code>gamez:session:ready</code>. Send <code>gamez:session:save</code> after meaningful progress—not every frame.</p>
+              <h2 id="checkpoint-sync-title">Let players sync a checkpoint.</h2>
+              <p>Load the versioned <code>/sdk/v1.js</code> script and call <code>GamezSDK.connect</code>. SDK v1 verifies the parent origin and handles the uploaded-build token; your game only restores and saves its own JSON state.</p>
               <ul>
-                <li>Hosted games must check the exact Gamez origin and reply to that origin.</li>
-                <li>Uploaded ZIPs use an opaque sandbox; echo the supplied <code>bridgeToken</code> on bridge messages.</li>
-                <li>Keep saves to game data. Never send emails, account IDs, passwords, or tokens.</li>
-                <li>Guest saves remain on-device; signing into Gamez lets supported saves follow the player across devices.</li>
+                <li>Guest checkpoints stay on this device; signed-in players can sync supported saves across devices.</li>
+                <li>Save small JSON objects at meaningful points. Never send emails, account IDs, passwords, or credentials.</li>
+                <li>The SDK works in hosted games and uploaded ZIPs without relaxing the iframe sandbox.</li>
+                <li>No account token is exposed to the game. Games without the bridge still play normally.</li>
               </ul>
-              <p className="developer-save-guide-note">Example: <code>{'{ level: 3, bestScore: 840 }'}</code>. Gamez also accepts optional non-negative score and played-time totals. Keep the state small and validate it before using it.</p>
-              <a className="button button-quiet" href="/downloads/sticky-man-fights-gamez-sample.zip" download="sticky-man-fights-gamez-sample.zip"><FileArchive size={15} aria-hidden="true" /> Download the five-level Gamez save sample</a>
+              <p className="developer-save-guide-note">State limit: 48 KiB per save. Example: <code>{'{ level: 3, bestScore: 840 }'}</code>. The full guide covers restore timing, metrics, message limits, and manual restore acknowledgements.</p>
+              <Link className="button button-quiet" href="/developers/docs#save-sync"><FileArchive size={15} aria-hidden="true" /> Read the SDK integration guide</Link>
             </div>
-            <pre aria-label="Hosted game save bridge example"><code>{`const gamezOrigin = "https://gamez-psi.vercel.app";
-let gamezReady = false;
-
-window.addEventListener("message", (event) => {
-  if (event.source !== window.parent || event.origin !== gamezOrigin) return;
-  const message = event.data;
-  if (message?.channel !== "gamez" ||
-      message.type !== "gamez:session:restore" ||
-      message.version !== 1) return;
-
-  restoreProgress(message.state); // null means no prior checkpoint
-  window.parent.postMessage({
-    channel: "gamez", type: "gamez:session:ready"
-  }, event.origin);
-  gamezReady = true;
+            <pre aria-label="Gamez SDK save bridge example"><code>{`const gamez = window.GamezSDK?.connect({
+  gamezOrigin: "https://gamez-psi.vercel.app",
+  onRestore({ state }) {
+    if (state) game.restoreProgress(state);
+  },
 });
 
-function saveCheckpoint(state, score) {
-  if (!gamezReady) return;
-  window.parent.postMessage({
-    channel: "gamez", type: "gamez:session:save",
-    state, score
-  }, gamezOrigin);
+function saveCheckpoint() {
+  gamez?.save(
+    { level: game.level, coins: game.coins },
+    { score: game.score, playedSeconds: game.playedSeconds }
+  );
 }`}</code></pre>
           </section>
 
