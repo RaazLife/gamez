@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Archive, ArrowRight, BadgeCheck, Clock3, Code2, ImagePlus, LoaderCircle, LogOut, Megaphone, MessageSquareText, RefreshCw, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { DeveloperBuildEditor } from "@/components/developer-build-editor";
-import { usePlayerAuth } from "@/components/player-auth";
+import { useDeveloperAuth } from "@/components/player-auth";
 
 type PlayerFeedback = { text: string; updatedAt: string };
 type GameEngagement = {
@@ -84,7 +84,7 @@ function formatDate(value: string) {
 }
 
 export function DeveloperDashboard() {
-  const { client, user, authReady, openAuthDialog, signOut } = usePlayerAuth();
+  const { client, user, authReady, openAuthDialog, signOut } = useDeveloperAuth();
   const [games, setGames] = useState<DeveloperGame[]>([]);
   const [archivedGames, setArchivedGames] = useState<ArchivedDeveloperGame[]>([]);
   const [submissions, setSubmissions] = useState<DeveloperSubmission[]>([]);
@@ -354,7 +354,7 @@ export function DeveloperDashboard() {
   }
 
   if (!authReady) {
-    return <section className="developer-portal-state" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Checking your Gamez account…</section>;
+    return <section className="developer-portal-state" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Checking your developer account…</section>;
   }
   if (!client) {
     return <section className="developer-portal-state"><ShieldCheck size={20} aria-hidden="true" /><div><strong>Developer accounts are not configured.</strong><p>Account settings are not ready yet. You can still read the partner guide and keep playing as a guest.</p></div></section>;
@@ -363,8 +363,8 @@ export function DeveloperDashboard() {
     return (
       <section className="developer-portal-state developer-portal-signin">
         <span className="developer-portal-icon"><ShieldCheck size={20} aria-hidden="true" /></span>
-        <div><span className="article-index">VERIFIED DEVELOPER ACCESS</span><h2>Sign in to your Gamez account.</h2><p>Use the same account for player saves and developer tools. Confirm your email before managing games.</p>
-          <button className="button button-primary" type="button" onClick={() => openAuthDialog("signin")}>Sign in or create an account <ArrowRight size={15} aria-hidden="true" /></button>
+        <div><span className="article-index">VERIFIED DEVELOPER ACCESS</span><h2>Sign in to your developer account.</h2><p>Use a separate, verified developer account for applications and game tools. Player and admin accounts cannot access this area.</p>
+          <button className="button button-primary" type="button" onClick={() => openAuthDialog("signin")}>Sign in or create a developer account <ArrowRight size={15} aria-hidden="true" /></button>
         </div>
       </section>
     );
@@ -390,7 +390,7 @@ export function DeveloperDashboard() {
     return (
       <section className="developer-profile-panel" aria-label="Developer approval application">
         <div className="developer-profile-panel-header">
-          <div><span className="article-index">{isPending ? "APPLICATION UNDER REVIEW" : profileStatus === "rejected" ? "PROFILE NEEDS CHANGES" : "INDEPENDENT DEVELOPER ACCESS"}</span><h2>{isPending ? "Your profile is with our team." : "Apply for developer access."}</h2><p>Use a confirmed Gamez account and a complete public profile. New game submissions and build uploads stay closed until an admin approves your developer account.</p></div>
+          <div><span className="article-index">{isPending ? "APPLICATION UNDER REVIEW" : profileStatus === "rejected" ? "PROFILE NEEDS CHANGES" : "INDEPENDENT DEVELOPER ACCESS"}</span><h2>{isPending ? "Your profile is with our team." : "Apply for developer access."}</h2><p>Use a confirmed developer account and a complete public profile. New game submissions and build uploads stay closed until an admin approves your developer account.</p></div>
           <button className="button button-quiet" type="button" onClick={() => void handleSignOut()}><LogOut size={15} aria-hidden="true" /> Sign out</button>
         </div>
 
@@ -406,7 +406,7 @@ export function DeveloperDashboard() {
             <form className="developer-profile-form" onSubmit={(event) => void submitDeveloperProfile(event)}>
               <div className="developer-profile-form-grid">
                 <label className="form-field"><span>Developer or studio name <i>*</i></span><input type="text" required minLength={2} maxLength={100} autoComplete="organization" value={profileDraft.displayName} onChange={(event) => { const displayName = event.currentTarget.value; setProfileDraft((current) => ({ ...current, displayName })); }} placeholder="Your name or studio" /></label>
-                <label className="form-field"><span>Verified contact email <i>*</i></span><input type="email" value={user.email ?? ""} readOnly autoComplete="email" /><small>Use the confirmed email on this Gamez account.</small></label>
+                <label className="form-field"><span>Verified contact email <i>*</i></span><input type="email" value={user.email ?? ""} readOnly autoComplete="email" /><small>Use the confirmed email on this developer account.</small></label>
                 <label className="form-field"><span>Public social or portfolio URL <i>*</i></span><input type="url" required maxLength={2048} value={profileDraft.socialUrl} onChange={(event) => { const socialUrl = event.currentTarget.value; setProfileDraft((current) => ({ ...current, socialUrl })); }} placeholder="https://instagram.com/yourstudio" /><small>Use a public HTTPS profile players and reviewers can verify.</small></label>
                 <label className="form-field"><span>Developer website <small>Optional</small></span><input type="url" maxLength={2048} value={profileDraft.websiteUrl} onChange={(event) => { const websiteUrl = event.currentTarget.value; setProfileDraft((current) => ({ ...current, websiteUrl })); }} placeholder="https://yourstudio.com" /></label>
                 <label className="form-field form-field-wide"><span>Developer bio <i>*</i></span><textarea required minLength={50} maxLength={1000} rows={5} value={profileDraft.bio} onChange={(event) => { const bio = event.currentTarget.value; setProfileDraft((current) => ({ ...current, bio })); }} placeholder="Tell us who you are, the games you make, and where we can see your work." /><small>50–1,000 characters. Share relevant experience, genres, and portfolio context.</small></label>
@@ -435,7 +435,7 @@ export function DeveloperDashboard() {
   return (
     <section className="developer-dashboard" aria-label="Developer account">
       <div className="developer-dashboard-header">
-        <div><span className="article-index">YOUR GAMEZ ACCOUNT</span><h2>Developer dashboard</h2><p>Signed in as <strong>{user.email}</strong>. Player saves and developer access use this same verified account.</p></div>
+        <div><span className="article-index">DEVELOPER-ONLY ACCOUNT</span><h2>Developer dashboard</h2><p>Signed in as <strong>{user.email}</strong>. Use a separate player account for saved game progress.</p></div>
         <button className="button button-quiet" type="button" onClick={() => void handleSignOut()}><LogOut size={15} aria-hidden="true" /> Sign out</button>
       </div>
 

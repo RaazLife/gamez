@@ -17,7 +17,14 @@ export async function GET(request: Request) {
 
   const { data, error } = await reviewer.database.auth.admin.listUsers({ page, perPage: pageSize });
   if (error) return adminJson({ error: "Could not load player accounts from Supabase Auth." }, 503);
-  const players = (data.users ?? []).filter((user) => !isAdminEmail(user.email));
+  const allUserIds = (data.users ?? []).map((user) => user.id);
+  const { data: accountRoles, error: roleError } = allUserIds.length
+    ? await reviewer.database.from("account_roles").select("user_id,role").in("user_id", allUserIds)
+    : { data: [], error: null };
+  if (roleError) return adminJson({ error: "Could not load account roles for the player directory." }, 503);
+
+  const roleByUserId = new Map((accountRoles ?? []).map((account) => [account.user_id, account.role]));
+  const players = (data.users ?? []).filter((user) => !isAdminEmail(user.email) && roleByUserId.get(user.id) === "player");
   const userIds = players.map((user) => user.id);
   const { data: developerProfiles, error: profileError } = userIds.length
     ? await reviewer.database

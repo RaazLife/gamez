@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireDeveloperAccount } from "@/lib/developer-auth";
+import { requirePlayerAccount } from "@/lib/player-auth-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
@@ -54,7 +54,7 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
   if (summaryError) return jsonError("Could not load player engagement. Apply the latest Gamez migration and retry.", 503);
 
   let myEngagement: PlayerEngagement | null = null;
-  const player = await requireDeveloperAccount();
+  const player = await requirePlayerAccount();
   if (player.ok) {
     const { data, error } = await lookup.database
       .from("game_engagements")
@@ -71,7 +71,7 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
 
 export async function POST(request: Request, context: { params: Promise<{ slug: string }> }) {
   if (!requestHasSameOrigin(request)) return jsonError("Request origin could not be verified.", 403);
-  const player = await requireDeveloperAccount();
+  const player = await requirePlayerAccount();
   if (!player.ok) return jsonError(player.error, player.status);
 
   const { slug } = await context.params;

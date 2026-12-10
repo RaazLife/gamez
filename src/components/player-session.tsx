@@ -111,7 +111,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
       try {
         if (client && userId) {
           try {
-            nextSession = await loadPlayerGameSession(client, userId, gameSlug);
+            nextSession = await loadPlayerGameSession(gameSlug);
             if (nextSession) {
               nextLocation = "account";
             } else {
@@ -162,7 +162,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
       let savedToDevice = !userId;
       if (client && userId) {
         try {
-          await savePlayerGameSession(client, userId, gameSlug, nextSession);
+          await savePlayerGameSession(gameSlug, nextSession);
           savedToDevice = false;
         } catch {
           window.localStorage.setItem(guestSessionKey(gameSlug), JSON.stringify(nextSession));
@@ -192,7 +192,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
     setStatusMessage(null);
     try {
       if (client && userId) {
-        await deletePlayerGameSession(client, userId, gameSlug);
+        await deletePlayerGameSession(gameSlug);
       }
       try { window.localStorage.removeItem(guestSessionKey(gameSlug)); } catch { /* Local cleanup is best-effort after the cloud delete. */ }
       setStoredSession(null);

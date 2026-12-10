@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { DeveloperDashboard } from "@/components/developer-dashboard";
+import { DeveloperAuthProvider } from "@/components/player-auth";
 import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
@@ -15,6 +16,7 @@ export default function DeveloperDashboardPage() {
   return (
     <>
       <SiteHeader />
+      <DeveloperAuthProvider>
       <main className="developer-page developer-dashboard-page">
         <div className="page-shell">
           <nav className="breadcrumb" aria-label="Breadcrumb">
@@ -42,6 +44,7 @@ export default function DeveloperDashboardPage() {
           </div>
         </footer>
       </main>
+      </DeveloperAuthProvider>
     </>
   );
 }

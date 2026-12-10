@@ -2,17 +2,24 @@
 
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SelfServiceRole } from "@/lib/account-types";
 
-let browserClient: SupabaseClient | null = null;
+const cookieNames: Record<SelfServiceRole, string> = {
+  player: "gamez-player-auth",
+  developer: "gamez-developer-auth",
+};
 
-export function getPlayerSupabaseClient() {
+const browserClients: Partial<Record<SelfServiceRole, SupabaseClient>> = {};
+
+export function getAccountSupabaseClient(role: SelfServiceRole) {
   const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!projectUrl || !anonKey) return null;
 
   const options = {
+    isSingleton: false,
     cookieOptions: {
-      name: "gamez-player-auth",
+      name: cookieNames[role],
       sameSite: "lax" as const,
       secure: process.env.NODE_ENV === "production",
       path: "/",
@@ -20,12 +27,19 @@ export function getPlayerSupabaseClient() {
   };
 
   try {
-    // Avoid sharing an SSR-created client between requests; the browser singleton
-    // is safe because it stores one player's cookie-backed session per tab.
+    // Separate cookies keep player and developer sessions independent in one browser.
     if (typeof window === "undefined") return createBrowserClient(projectUrl, anonKey, options);
-    browserClient ??= createBrowserClient(projectUrl, anonKey, options);
-    return browserClient;
+    browserClients[role] ??= createBrowserClient(projectUrl, anonKey, options);
+    return browserClients[role] ?? null;
   } catch {
     return null;
   }
+}
+
+export function getPlayerSupabaseClient() {
+  return getAccountSupabaseClient("player");
+}
+
+export function getDeveloperSupabaseClient() {
+  return getAccountSupabaseClient("developer");
 }

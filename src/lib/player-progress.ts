@@ -1,5 +1,3 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-
 export const PLAYER_PROGRESS_TABLE = "player_game_sessions";
 export const MAX_PLAYER_STATE_BYTES = 48 * 1024;
 
@@ -10,6 +8,8 @@ export type PlayerGameSession = {
   playedSeconds: number;
   updatedAt: string;
 };
+
+type PlayerSaveApiResponse = { error?: string; session?: Record<string, unknown> | null };
 
 export function normalizePlayerState(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -64,25 +64,18 @@ export function parsePlayerGameSession(row: Record<string, unknown>): PlayerGame
   }
 }
 
-export async function loadPlayerGameSession(
-  client: SupabaseClient,
-  userId: string,
-  gameSlug: string,
-): Promise<PlayerGameSession | null> {
-  const { data, error } = await client
-    .from(PLAYER_PROGRESS_TABLE)
-    .select("game_slug,state,score,played_seconds,updated_at")
-    .eq("user_id", userId)
-    .eq("game_slug", gameSlug)
-    .maybeSingle();
+async function readSaveResponse(response: Response): Promise<PlayerSaveApiResponse> {
+  return await response.json().catch(() => ({})) as PlayerSaveApiResponse;
+}
 
-  if (error) throw new Error(error.message);
-  return data ? parsePlayerGameSession(data) : null;
+export async function loadPlayerGameSession(gameSlug: string): Promise<PlayerGameSession | null> {
+  const response = await fetch(`/api/player/sessions?gameSlug=${encodeURIComponent(gameSlug)}`, { cache: "no-store" });
+  const body = await readSaveResponse(response);
+  if (!response.ok) throw new Error(body.error || "Could not load this player save.");
+  return body.session ? parsePlayerGameSession(body.session) : null;
 }
 
 export async function savePlayerGameSession(
-  client: SupabaseClient,
-  userId: string,
   gameSlug: string,
   session: Pick<PlayerGameSession, "state" | "score" | "playedSeconds">,
 ) {
@@ -90,31 +83,30 @@ export async function savePlayerGameSession(
     throw new Error("This game cannot be saved.");
   }
 
-  const row = {
-    user_id: userId,
-    game_slug: gameSlug,
-    state: normalizePlayerState(session.state),
-    score: toNonNegativeInteger(session.score),
-    played_seconds: toNonNegativeInteger(session.playedSeconds),
-    updated_at: new Date().toISOString(),
-  };
-  const { error } = await client
-    .from(PLAYER_PROGRESS_TABLE)
-    .upsert(row, { onConflict: "user_id,game_slug" });
-
-  if (error) throw new Error(error.message);
+  const response = await fetch("/api/player/sessions", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      gameSlug,
+      state: normalizePlayerState(session.state),
+      score: toNonNegativeInteger(session.score),
+      playedSeconds: toNonNegativeInteger(session.playedSeconds),
+    }),
+    cache: "no-store",
+  });
+  const body = await readSaveResponse(response);
+  if (!response.ok) throw new Error(body.error || "Could not save this player checkpoint.");
 }
 
-export async function deletePlayerGameSession(
-  client: SupabaseClient,
-  userId: string,
-  gameSlug: string,
-) {
-  const { error } = await client
-    .from(PLAYER_PROGRESS_TABLE)
-    .delete()
-    .eq("user_id", userId)
-    .eq("game_slug", gameSlug);
+export async function deletePlayerGameSession(gameSlug: string) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(gameSlug) || gameSlug.length > 120) {
+    throw new Error("This game cannot be saved.");
+  }
 
-  if (error) throw new Error(error.message);
+  const response = await fetch(`/api/player/sessions?gameSlug=${encodeURIComponent(gameSlug)}`, {
+    method: "DELETE",
+    cache: "no-store",
+  });
+  const body = await readSaveResponse(response);
+  if (!response.ok) throw new Error(body.error || "Could not delete this player checkpoint.");
 }
