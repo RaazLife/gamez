@@ -26,6 +26,35 @@ First-party game modes checkpoint their state automatically. Hosted partner game
 
 Gamez scopes each save to the published game's slug. A frame cannot select another game's record. Game state is untrusted game data: do not include personal data, credentials, payment data, or secrets. Gamez never sends a player email, user ID, password, or Supabase token to a game frame. A player can resume or clear a save from the account panel.
 
+### Recommended browser SDK
+
+For a new game, load the versioned Gamez SDK from your game HTML:
+
+```html
+<script src="https://gamez-psi.vercel.app/sdk/v1.js"></script>
+<script src="./game.js" defer></script>
+```
+
+Then connect after your game engine is ready. Replace `restoreProgress`, `level`, `coins`, `score`, and `playedSeconds` with your own game's functions and fields:
+
+```js
+const gamez = window.GamezSDK?.connect({
+  gamezOrigin: "https://gamez-psi.vercel.app",
+  onRestore({ state }) {
+    if (state) game.restoreProgress(state);
+  },
+});
+
+function saveCheckpoint() {
+  gamez?.save(
+    { level: game.level, coins: game.coins },
+    { score: game.score, playedSeconds: game.playedSeconds }
+  );
+}
+```
+
+`onRestore` receives `state: null` when no checkpoint exists. It may return a promise; SDK v1 sends the ready acknowledgement after the restore completes. Call `save` at meaningful checkpoints, not every frame. A return value of `true` means the message was posted to the Gamez parent, not that a cloud write was confirmed. The SDK checks the configured exact Gamez origin and carries the uploaded build's per-frame token internally. It does not add `allow-same-origin`, expose credentials, or replace the direct protocol below. The public walkthrough is at `/developers/docs` and the script is served at `/sdk/v1.js`.
+
 ### Hosted-game message protocol, version 1
 
 For hosted games, the parent accepts messages only from that game's configured frame window and exact HTTPS origin. The iframe receives a `gamez:session:restore` message after it loads and again when a player explicitly resumes a checkpoint. Use the production Gamez origin (and explicitly allow a separate test origin when testing); never use `"*"` as the hosted game's reply target.

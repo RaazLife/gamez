@@ -8,7 +8,7 @@ Ask for:
 
 - A verified Gamez account for the developer. New submissions are associated with the signed-in account; a confirmed account may claim older submissions only when its email matches the existing contact email.
 - Developer or studio name, a contact email, developer website, game title, genre, short player-facing description, controls, age guidance, and original artwork or a cleared artwork URL.
-- Either a public HTTPS game URL that permits embedding, or a ZIP build with `index.html` at the archive root.
+- One of three game paths: the browser code studio, an imported ZIP/folder with `index.html` at its root, or a public HTTPS game URL that permits embedding.
 - A list of third-party SDKs, analytics, ads, login or payment features, external network calls, and any personal data the game collects.
 - Confirmation of who owns or controls the rights and proof of authority when requested.
 

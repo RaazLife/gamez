@@ -128,12 +128,7 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
   useEffect(() => {
     if (!started || !frameLoaded || !sessionLoaded) return;
     sendSessionToFrame();
-  }, [frameLoaded, sendSessionToFrame, sessionLoaded, started]);
-
-  useEffect(() => {
-    if (!started || !frameLoaded || !resumeVersion) return;
-    sendSessionToFrame();
-  }, [frameLoaded, resumeVersion, sendSessionToFrame, started]);
+  }, [frameLoaded, resumeVersion, sendSessionToFrame, sessionLoaded, started]);
 
   useEffect(() => {
     if (!started || !source || (source.type === "hosted" && !launchUrl)) return;
@@ -186,7 +181,7 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
           ref={frameRef}
           key={frameUrl}
           src={frameUrl}
-          onLoad={() => { setFrameLoaded(true); sendSessionToFrame(); }}
+          onLoad={() => setFrameLoaded(true)}
           title={`${game.title} by ${source.developerName}`}
           loading="eager"
           referrerPolicy="no-referrer"

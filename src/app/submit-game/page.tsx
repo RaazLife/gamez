@@ -34,7 +34,7 @@ export default function SubmitGamePage() {
           <section className="developer-hero">
             <span className="developer-eyebrow"><span /> PARTNER WITH GAMEZ</span>
             <h1>Bring your game<br /><em>to the lobby.</em></h1>
-            <p>We&apos;re building a thoughtful home for independent HTML5 games. Send a hosted game link or a ZIP build for review; approved titles will get their own playable page.</p>
+            <p>We&apos;re building a thoughtful home for independent HTML5 games. Build in the browser, import a ZIP or folder, or share a hosted game link. Every submission stays private until it passes review and the separate publishing steps.</p>
             <div className="developer-hero-points">
               <span><Check size={15} aria-hidden="true" /> Manual review before listing</span>
               <span><ShieldCheck size={15} aria-hidden="true" /> Private ZIP review uploads</span>
@@ -57,7 +57,7 @@ export default function SubmitGamePage() {
                   <a href="/downloads/sticky-man-fights-gamez-sample.zip" download="sticky-man-fights-gamez-sample.zip">
                     <Download size={13} aria-hidden="true" /> try the five-level sample with local and Gamez checkpoint saves
                   </a>
-                  {" "}Both ZIPs include <code>index.html</code> at the archive root.
+                  {" "}Both ZIPs include <code>index.html</code> at the archive root. See the <Link href="/developers/docs">developer integration handbook</Link> for browser builds, hosted URLs, progress sync, and the ads status.
                 </p>
               </div>
               <GameSubmissionForm enabled={enabled} />
