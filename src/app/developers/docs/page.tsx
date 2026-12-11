@@ -72,11 +72,11 @@ export default function DeveloperDocsPage() {
               <article className="developer-doc-card">
                 <span className="developer-doc-card-icon"><Code2 size={18} aria-hidden="true" /></span>
                 <h3>Build in the browser</h3>
-                <p>Start from the playable HTML/CSS/JavaScript starter, or import a ZIP/folder and edit supported text files in the code studio. Binary art, audio, and other assets stay attached to the build.</p>
+                <p>Start from the playable HTML/CSS/JavaScript starter, or import a ZIP/folder and edit supported text files in the code studio. Rename or remove files from the file list, or add JPG, PNG, and WebP images into an asset folder and copy an HTML snippet to link them.</p>
                 <ul>
-                  <li>Preview the draft in an isolated sandbox.</li>
-                  <li>The form packages and privately uploads the build for review; no manual ZIP export is needed.</li>
-                  <li>Share an expiring preview link with a collaborator before submitting.</li>
+                  <li>Use Check build to inspect the root entry point, common HTML/CSS asset links, mobile metadata, and image alt text. These static checks do not execute JavaScript; preview the game to test runtime behavior.</li>
+                  <li>README.md is optional but useful for controls, build notes, and asset credits. package.json is not required and Gamez does not run npm scripts; build locally and include the final static output.</li>
+                  <li>The form packages and privately uploads the build for review; no manual ZIP export is needed. You can also share an expiring preview link with a collaborator.</li>
                 </ul>
               </article>
               <article className="developer-doc-card">

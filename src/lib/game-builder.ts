@@ -26,6 +26,279 @@ export function isEditableGameText(path: string, bytes: Uint8Array) {
   return editableExtensions.has(extension) && bytes.byteLength <= MAX_EDITABLE_TEXT_BYTES;
 }
 
+export type GameBuildCheckSeverity = "error" | "warning" | "info";
+export type GameBuildCheck = { id: string; severity: GameBuildCheckSeverity; message: string; path?: string };
+export type UploadedGameImage = { name: string; bytes: Uint8Array };
+
+export function rasterGameImageExtension(bytes: Uint8Array): "jpg" | "png" | "webp" | null {
+  const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.byteLength >= pngSignature.length && pngSignature.every((byte, index) => bytes[index] === byte)) return "png";
+  if (bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpg";
+  if (
+    bytes.byteLength >= 12 &&
+    String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" &&
+    String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP"
+  ) return "webp";
+  return null;
+}
+
+function safeImageFileStem(fileName: string, fallbackIndex: number) {
+  const leaf = fileName.split(String.fromCharCode(92)).join("/").split("/").pop() ?? "";
+  const lastDot = leaf.lastIndexOf(".");
+  const rawStem = lastDot > 0 ? leaf.slice(0, lastDot) : leaf;
+  const stem = rawStem.normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9_-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[-_]+|[-_]+$/g, "")
+    .slice(0, 80);
+  return stem || `image-${fallbackIndex + 1}`;
+}
+
+export function addGameImageAssets(files: BuildFiles, folderPath: string, images: UploadedGameImage[]) {
+  if (images.length === 0) throw new Error("Choose at least one JPG, PNG, or WebP image.");
+  if (Object.keys(files).length + images.length > MAX_BUILDER_FILES) {
+    throw new Error(`A build can contain no more than ${MAX_BUILDER_FILES} files.`);
+  }
+  const folder = folderPath.trim().replace(/^\/+|\/+$/g, "");
+  if (!folder || !isSafeGameBuildPath(`${folder}/image.png`)) {
+    throw new Error("Enter a safe asset folder path, such as assets or assets/images.");
+  }
+
+  const nextFiles: BuildFiles = { ...files };
+  const seenPaths = new Set(Object.keys(files).map((path) => path.toLowerCase()));
+  const addedPaths: string[] = [];
+  let totalBytes = Object.values(files).reduce((total, bytes) => total + bytes.byteLength, 0);
+
+  for (const [index, image] of images.entries()) {
+    if (!(image.bytes instanceof Uint8Array) || image.bytes.byteLength < 1) {
+      throw new Error(`Could not read ${image.name || `image ${index + 1}`}.`);
+    }
+    if (image.bytes.byteLength > MAX_BUILDER_FILE_BYTES) {
+      throw new Error(`Each image must be no larger than ${Math.floor(MAX_BUILDER_FILE_BYTES / (1024 * 1024))} MiB.`);
+    }
+    const extension = rasterGameImageExtension(image.bytes);
+    if (!extension) throw new Error(`${image.name || `Image ${index + 1}`} is not a supported JPG, PNG, or WebP image.`);
+
+    const stem = safeImageFileStem(image.name, index);
+    let suffix = 1;
+    let assetPath = `${folder}/${stem}.${extension}`;
+    while (seenPaths.has(assetPath.toLowerCase())) {
+      suffix += 1;
+      assetPath = `${folder}/${stem}-${suffix}.${extension}`;
+    }
+    if (!isSafeGameBuildPath(assetPath)) throw new Error(`This image name cannot be added safely: ${image.name}`);
+
+    totalBytes += image.bytes.byteLength;
+    if (totalBytes > MAX_BUILDER_TOTAL_BYTES) throw new Error("The build would exceed the 120 MiB extracted-size limit.");
+    seenPaths.add(assetPath.toLowerCase());
+    nextFiles[assetPath] = new Uint8Array(image.bytes);
+    addedPaths.push(assetPath);
+  }
+
+  return { files: nextFiles, paths: addedPaths };
+}
+
+export function renameGameBuildFile(files: BuildFiles, oldPath: string, newPath: string): BuildFiles {
+  if (!Object.hasOwn(files, oldPath)) throw new Error("That file is no longer in this build.");
+  const path = newPath.trim();
+  if (!isSafeGameBuildPath(path)) throw new Error("Enter a safe relative file path without hidden folders or unsupported file types.");
+  if (path === oldPath) return files;
+  if (Object.keys(files).some((existingPath) => existingPath !== oldPath && existingPath.toLowerCase() === path.toLowerCase())) {
+    throw new Error("A file with that name already exists.");
+  }
+
+  const bytes = files[oldPath];
+  const previousExtension = oldPath.slice(oldPath.lastIndexOf(".") + 1).toLowerCase();
+  const nextExtension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  if (isEditableGameText(oldPath, bytes)) {
+    if (!isEditableGameText(path, bytes)) {
+      throw new Error("Rename text files to a supported text extension such as .html, .css, .js, .json, .txt, or .md.");
+    }
+  } else if (previousExtension !== nextExtension) {
+    throw new Error("Keep the file extension when renaming a binary asset so the preview can identify it correctly.");
+  }
+
+  const nextFiles: BuildFiles = {};
+  for (const [existingPath, existingBytes] of Object.entries(files)) {
+    if (existingPath !== oldPath) nextFiles[existingPath] = existingBytes;
+  }
+  nextFiles[path] = bytes;
+  return nextFiles;
+}
+
+export function deleteGameBuildFile(files: BuildFiles, path: string): BuildFiles {
+  if (!Object.hasOwn(files, path)) throw new Error("That file is no longer in this build.");
+  const nextFiles: BuildFiles = {};
+  for (const [existingPath, bytes] of Object.entries(files)) {
+    if (existingPath !== path) nextFiles[existingPath] = bytes;
+  }
+  return nextFiles;
+}
+
+function resolveBuildCheckReference(value: string, sourcePath: string) {
+  const raw = value.trim();
+  if (!raw || raw.startsWith("#") || raw.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(raw)) return null;
+  const withoutSuffix = raw.split(/[?#]/, 1)[0];
+  if (!withoutSuffix) return null;
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(withoutSuffix);
+  } catch {
+    return { path: "", rootRelative: false, invalid: true };
+  }
+  if (decoded.includes(String.fromCharCode(92))) return { path: "", rootRelative: false, invalid: true };
+
+  const rootRelative = decoded.startsWith("/");
+  const segments = rootRelative ? [] : sourcePath.split("/").slice(0, -1);
+  for (const segment of decoded.split("/")) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") {
+      if (segments.length === 0) return { path: "", rootRelative, invalid: true };
+      segments.pop();
+    } else {
+      segments.push(segment);
+    }
+  }
+  return { path: segments.join("/"), rootRelative, invalid: false };
+}
+
+export function validateGameBuild(files: BuildFiles): GameBuildCheck[] {
+  const checks: GameBuildCheck[] = [];
+  const seenCheckIds = new Set<string>();
+  const addCheck = (check: GameBuildCheck) => {
+    if (seenCheckIds.has(check.id)) return;
+    seenCheckIds.add(check.id);
+    checks.push(check);
+  };
+  const paths = Object.keys(files);
+  if (paths.length === 0) addCheck({ id: "no-files", severity: "error", message: "Add or import the game files before checking this build." });
+  if (paths.length > MAX_BUILDER_FILES) {
+    addCheck({ id: "file-count", severity: "error", message: `This build has ${paths.length} files; the maximum is ${MAX_BUILDER_FILES}.` });
+  }
+
+  const seenPaths = new Set<string>();
+  let totalBytes = 0;
+  for (const path of paths) {
+    const bytes = files[path];
+    const lowerPath = path.toLowerCase();
+    if (!isSafeGameBuildPath(path)) addCheck({ id: `unsafe-path:${path}`, severity: "error", message: "This path is not allowed in a Gamez build.", path });
+    if (seenPaths.has(lowerPath)) addCheck({ id: `duplicate-path:${lowerPath}`, severity: "error", message: "File paths must be unique even on case-insensitive devices.", path });
+    seenPaths.add(lowerPath);
+    if (bytes.byteLength > MAX_BUILDER_FILE_BYTES) {
+      addCheck({ id: `file-size:${path}`, severity: "error", message: `This file is larger than the ${Math.floor(MAX_BUILDER_FILE_BYTES / (1024 * 1024))} MiB per-file limit.`, path });
+    }
+    totalBytes += bytes.byteLength;
+  }
+  if (totalBytes > MAX_BUILDER_TOTAL_BYTES) {
+    addCheck({ id: "total-size", severity: "error", message: `The extracted build is larger than the ${Math.floor(MAX_BUILDER_TOTAL_BYTES / (1024 * 1024))} MiB total limit.` });
+  }
+
+  if (!Object.hasOwn(files, "index.html")) {
+    const differentlyCasedIndex = paths.find((path) => path.toLowerCase() === "index.html");
+    addCheck({
+      id: "root-index-missing",
+      severity: "error",
+      message: differentlyCasedIndex
+        ? `Rename ${differentlyCasedIndex} to the exact root path index.html.`
+        : "A non-empty index.html at the build root is required to preview or submit a game.",
+      path: differentlyCasedIndex,
+    });
+  } else if (files["index.html"].byteLength === 0) {
+    addCheck({ id: "root-index-empty", severity: "error", message: "The root index.html file must contain HTML.", path: "index.html" });
+  }
+
+  const extensionOf = (filePath: string) => filePath.slice(filePath.lastIndexOf(".") + 1).toLowerCase();
+  const htmlPaths = paths.filter((path) => ["html", "htm"].includes(extensionOf(path)));
+  const cssPaths = paths.filter((path) => extensionOf(path) === "css");
+  const decoder = new TextDecoder();
+  const reportReference = (sourcePath: string, reference: string, context: "HTML" | "CSS") => {
+    const resolved = resolveBuildCheckReference(reference, sourcePath);
+    if (!resolved) return;
+    if (resolved.invalid) {
+      addCheck({ id: `invalid-reference:${sourcePath}:${reference}`, severity: "warning", message: `Could not resolve local ${context} reference ${reference}. Check its path spelling.`, path: sourcePath });
+    } else if (resolved.rootRelative) {
+      addCheck({ id: `root-relative-reference:${sourcePath}:${reference}`, severity: "warning", message: `Root-relative ${context} reference ${reference} may not work in the isolated preview; use a relative path.`, path: sourcePath });
+    } else if (!Object.hasOwn(files, resolved.path)) {
+      addCheck({ id: `missing-reference:${sourcePath}:${reference}`, severity: "warning", message: `Local ${context} reference ${reference} does not match a file in this build.`, path: sourcePath });
+    }
+  };
+
+  for (const path of [...htmlPaths, ...cssPaths]) {
+    const bytes = files[path];
+    if (bytes.byteLength > MAX_EDITABLE_TEXT_BYTES) {
+      addCheck({ id: `skipped-large-text:${path}`, severity: "info", message: "Static link checks were skipped because this text file is larger than the editor's 2 MiB limit.", path });
+      continue;
+    }
+    const source = decoder.decode(bytes);
+    if (htmlPaths.includes(path)) {
+      const referencePattern = /\b(src|href|poster|data|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+      let match: RegExpExecArray | null;
+      while ((match = referencePattern.exec(source))) {
+        const attribute = match[1].toLowerCase();
+        const value = match[2] ?? match[3] ?? match[4] ?? "";
+        const references = attribute === "srcset"
+          ? /\bdata:/i.test(value) ? [] : value.split(",").map((candidate) => candidate.trim().split(/\s+/, 1)[0]).filter(Boolean)
+          : [value];
+        for (const reference of references) reportReference(path, reference, "HTML");
+      }
+      let imageMatch: RegExpExecArray | null;
+      const imagePattern = /<img\b([^>]*)>/gi;
+      while ((imageMatch = imagePattern.exec(source))) {
+        if (!/\balt\s*=/i.test(imageMatch[1])) {
+          addCheck({ id: `image-alt:${path}:${imageMatch.index}`, severity: "warning", message: "Add alt text to this image, or use alt=\"\" when it is decorative.", path });
+        }
+      }
+    } else {
+      const cssReferencePattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi;
+      let match: RegExpExecArray | null;
+      while ((match = cssReferencePattern.exec(source))) {
+        const reference = match[1] ?? match[2] ?? match[3] ?? "";
+        reportReference(path, reference, "CSS");
+      }
+      const cssImportPattern = /@import\s+(?:url\(\s*)?["']([^"']+)["']\s*\)?/gi;
+      while ((match = cssImportPattern.exec(source))) reportReference(path, match[1], "CSS");
+    }
+  }
+
+  const indexBytes = files["index.html"];
+  if (indexBytes?.byteLength && indexBytes.byteLength <= MAX_EDITABLE_TEXT_BYTES) {
+    const indexHtml = decoder.decode(indexBytes);
+    if (!/<!doctype\s+html/i.test(indexHtml)) addCheck({ id: "doctype", severity: "warning", message: "Add an HTML5 doctype (<!doctype html>) to help browsers use standards mode.", path: "index.html" });
+    if (!/<title\b[^>]*>[\s\S]*?<\/title\s*>/i.test(indexHtml)) addCheck({ id: "page-title", severity: "warning", message: "Add a descriptive <title> for the game tab and accessibility.", path: "index.html" });
+    if (!/<html\b[^>]*\blang\s*=/i.test(indexHtml)) addCheck({ id: "html-language", severity: "warning", message: "Set a language on the root element, for example <html lang=\"en\">.", path: "index.html" });
+    if (!/<meta\b[^>]*\bname\s*=\s*(?:"viewport"|'viewport'|viewport\b)/i.test(indexHtml)) addCheck({ id: "viewport", severity: "warning", message: "Add a viewport meta tag so the game scales correctly on mobile.", path: "index.html" });
+  }
+
+  const readmePath = paths.find((path) => path.toLowerCase() === "readme.md");
+  if (!readmePath) {
+    addCheck({ id: "readme-recommended", severity: "info", message: "README.md is optional but recommended for the objective, controls, build notes, and third-party asset credits." });
+  } else if (files[readmePath].byteLength === 0) {
+    addCheck({ id: "readme-empty", severity: "warning", message: "README.md is empty; add brief controls and attribution notes if reviewers need context.", path: readmePath });
+  }
+
+  const packagePath = paths.find((path) => path.toLowerCase() === "package.json");
+  if (!packagePath) {
+    addCheck({ id: "package-optional", severity: "info", message: "package.json is not required. Gamez previews static HTML5 output and does not run npm install or build scripts." });
+  } else {
+    if (files[packagePath].byteLength > MAX_EDITABLE_TEXT_BYTES) {
+      addCheck({ id: "package-too-large", severity: "warning", message: "package.json is too large for a quick JSON validation check.", path: packagePath });
+    } else {
+      try {
+        const parsed = JSON.parse(decoder.decode(files[packagePath])) as unknown;
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid package manifest");
+      } catch {
+        addCheck({ id: "package-invalid", severity: "warning", message: "package.json is not valid JSON.", path: packagePath });
+      }
+    }
+    addCheck({ id: "package-static-output", severity: "info", message: "Gamez does not run package scripts; build locally and include the generated index.html and its assets.", path: packagePath });
+  }
+
+  addCheck({ id: "static-check-limits", severity: "info", message: "Static checks inspect build paths and common HTML/CSS references; preview the game to test JavaScript and runtime behavior." });
+  return checks;
+}
+
 export function toBuildEditorFiles(files: BuildFiles): BuildEditorFiles {
   const output: BuildEditorFiles = {};
   for (const [path, bytes] of Object.entries(files)) {
