@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ACCOUNT_AUTH_ACTIVITY_FIELDS, shapeAccountAuthActivity } from "@/lib/account-auth-activity";
 import { requirePlayerAccount, playerResponseHeaders } from "@/lib/player-auth-server";
 
 export const runtime = "nodejs";
@@ -16,7 +17,7 @@ export async function GET() {
   const player = await requirePlayerAccount();
   if (!player.ok) return json({ error: player.error }, player.status);
 
-  const [sessionsResult, activityResult] = await Promise.all([
+  const [sessionsResult, gameActivityResult, profileResult, authActivityResult] = await Promise.all([
     player.database
       .from("player_game_sessions")
       .select("game_slug,score,played_seconds,updated_at")
@@ -29,14 +30,27 @@ export async function GET() {
       .eq("user_id", player.user.id)
       .order("last_played_at", { ascending: false })
       .limit(500),
+    player.database
+      .from("account_profiles")
+      .select("full_name,country,phone")
+      .eq("user_id", player.user.id)
+      .eq("role", "player")
+      .maybeSingle(),
+    player.database
+      .from("account_auth_activity")
+      .select(ACCOUNT_AUTH_ACTIVITY_FIELDS)
+      .eq("user_id", player.user.id)
+      .eq("role", "player"),
   ]);
 
-  if (sessionsResult.error || activityResult.error) {
+  if (sessionsResult.error || gameActivityResult.error || profileResult.error || authActivityResult.error) {
     return json({ error: "Could not load your player account details. Apply the latest Gamez database migration and retry." }, 503);
   }
 
   const sessions = sessionsResult.data ?? [];
-  const activity = activityResult.data ?? [];
+  const activity = gameActivityResult.data ?? [];
+  const accountProfile = profileResult.data;
+  const authActivity = shapeAccountAuthActivity(authActivityResult.data ?? []);
   const gameSlugs = Array.from(new Set([
     ...sessions.map((session) => session.game_slug),
     ...activity.map((item) => item.game_slug),
@@ -75,7 +89,7 @@ export async function GET() {
   }));
 
   const totalPlaySessions = playedGames.reduce((total, game) => total + game.playCount, 0);
-  const displayName = player.user.user_metadata?.display_name;
+  const displayName = accountProfile?.full_name ?? player.user.user_metadata?.display_name;
 
   return json({
     account: {
@@ -87,6 +101,12 @@ export async function GET() {
       createdAt: player.user.created_at ?? null,
       lastSignInAt: player.user.last_sign_in_at ?? null,
     },
+    profile: {
+      fullName: accountProfile?.full_name ?? null,
+      country: accountProfile?.country ?? null,
+      phone: accountProfile?.phone ?? null,
+    },
+    authActivity,
     stats: {
       gamesPlayed: playedGames.length,
       playSessions: totalPlaySessions,

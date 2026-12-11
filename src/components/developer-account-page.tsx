@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Clock3, LoaderCircle, LogOut, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
+import { AccountAuthActivity } from "@/components/account-auth-activity";
 import { useDeveloperAuth } from "@/components/player-auth";
+import type { AccountAuthActivitySummary, AccountProfileDetails } from "@/lib/account-profile-types";
 
 type ProfileStatus = "not_applied" | "pending" | "reviewing" | "approved" | "rejected";
 type Profile = {
@@ -43,6 +45,8 @@ type ApiResponse = {
   error?: string;
   status?: ProfileStatus;
   profile?: Profile | null;
+  accountProfile?: AccountProfileDetails | null;
+  authActivity?: AccountAuthActivitySummary;
   changeRequest?: ProfileChangeRequest | null;
   account?: Account;
 };
@@ -81,8 +85,11 @@ export function DeveloperAccountPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [changeRequest, setChangeRequest] = useState<ProfileChangeRequest | null>(null);
   const [draft, setDraft] = useState<ProfileDraft>(blankDraft);
+  const [authActivity, setAuthActivity] = useState<AccountAuthActivitySummary | null>(null);
+  const [personalDraft, setPersonalDraft] = useState<AccountProfileDetails>({ fullName: "", country: null, phone: null });
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [personalBusy, setPersonalBusy] = useState(false);
   const [loadedUserId, setLoadedUserId] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -107,8 +114,11 @@ export function DeveloperAccountPage() {
       }
       const nextProfile = body.profile ?? null;
       const nextChangeRequest = body.changeRequest ?? null;
+      const nextAccountProfile = body.accountProfile ?? { fullName: "", country: null, phone: null };
       setAccount(body.account);
       setProfile(nextProfile);
+      setPersonalDraft(nextAccountProfile);
+      setAuthActivity(body.authActivity ?? null);
       setChangeRequest(nextChangeRequest);
       setStatus(body.status);
       setDraft(body.status === "approved" && nextChangeRequest && nextChangeRequest.status !== "approved"
@@ -118,6 +128,8 @@ export function DeveloperAccountPage() {
     } catch (error) {
       setAccount(null);
       setProfile(null);
+      setAuthActivity(null);
+      setPersonalDraft({ fullName: "", country: null, phone: null });
       setChangeRequest(null);
       setDraft(blankDraft);
       setStatus("error");
@@ -136,6 +148,31 @@ export function DeveloperAccountPage() {
     });
     return () => { active = false; };
   }, [authReady, emailConfirmed, loadProfile, userId]);
+
+  async function savePersonalProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || personalBusy) return;
+    setPersonalBusy(true);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const response = await fetch("/api/developers/account-details", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(personalDraft),
+        cache: "no-store",
+      });
+      const body = await response.json().catch(() => ({})) as { error?: string; accountProfile?: AccountProfileDetails };
+      if (!response.ok) throw new Error(body.error || "Could not save your personal developer details.");
+      if (!body.accountProfile) throw new Error("Your details were saved, but the updated profile could not be confirmed.");
+      setPersonalDraft(body.accountProfile);
+      setStatusMessage("Your personal developer details were updated.");
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not save your personal developer details.");
+    } finally {
+      setPersonalBusy(false);
+    }
+  }
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -225,6 +262,19 @@ export function DeveloperAccountPage() {
         <div><span>Account created</span><strong>{formatDate(visibleAccount?.createdAt ?? user.created_at)}</strong></div>
         <div><span>Last sign-in</span><strong>{formatDate(visibleAccount?.lastSignInAt ?? user.last_sign_in_at)}</strong></div>
       </section>
+
+      <section className="developer-personal-details" aria-labelledby="developer-personal-details-title">
+        <div className="account-section-heading"><span className="account-panel-icon"><UserRound size={16} aria-hidden="true" /></span><div><span className="article-index">PERSONAL PROFILE</span><h3 id="developer-personal-details-title">Your contact details</h3></div></div>
+        <p className="developer-personal-details-copy">These private account details are separate from your public developer or studio profile and can be edited at any time.</p>
+        <form className="account-personal-form developer-personal-form" onSubmit={(event) => void savePersonalProfile(event)}>
+          <label className="form-field"><span>Full name <i>*</i></span><input type="text" required minLength={2} maxLength={100} autoComplete="name" value={personalDraft.fullName ?? ""} onChange={(event) => setPersonalDraft((current) => ({ ...current, fullName: event.currentTarget.value }))} placeholder="Your full name" disabled={personalBusy} /></label>
+          <label className="form-field"><span>Country</span><input type="text" maxLength={100} autoComplete="country-name" value={personalDraft.country ?? ""} onChange={(event) => setPersonalDraft((current) => ({ ...current, country: event.currentTarget.value }))} placeholder="e.g. India" disabled={personalBusy} /></label>
+          <label className="form-field"><span>Phone number</span><input type="tel" maxLength={32} autoComplete="tel" value={personalDraft.phone ?? ""} onChange={(event) => setPersonalDraft((current) => ({ ...current, phone: event.currentTarget.value }))} placeholder="+91 98765 43210" disabled={personalBusy} /><small>Use an international prefix and 7–15 digits.</small></label>
+          <button className="button button-primary" type="submit" disabled={personalBusy}>{personalBusy ? <LoaderCircle className="account-spinner" size={14} aria-hidden="true" /> : <ShieldCheck size={14} aria-hidden="true" />}{personalBusy ? "Saving…" : "Save contact details"}</button>
+        </form>
+      </section>
+
+      <AccountAuthActivity activity={authActivity} />
 
       {applicationUnderReview && (
         <div className="developer-profile-review-state" role="status">

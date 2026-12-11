@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { readFileSync, rmSync, writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire, _initPaths } from "node:module";
+import { fileURLToPath } from "node:url";
+import { after, test } from "node:test";
+
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
+const modulePaths = fileURLToPath(new URL("../node_modules", import.meta.url));
+process.env.NODE_PATH = [process.env.NODE_PATH, modulePaths].filter(Boolean).join(":");
+_initPaths();
+const temporaryDirectory = mkdtempSync(join(tmpdir(), "gamez-account-profile-activity-test-"));
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+for (const [sourcePath, outputName] of [
+  ["src/lib/account-profile.ts", "account-profile.cjs"],
+  ["src/lib/account-activity-parser.ts", "account-activity-parser.cjs"],
+]) {
+  const compiled = ts.transpileModule(read(sourcePath), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  }).outputText;
+  writeFileSync(join(temporaryDirectory, outputName), compiled);
+}
+
+const { validateAccountProfile } = require(join(temporaryDirectory, "account-profile.cjs"));
+const { captureAccountRequestDetails } = require(join(temporaryDirectory, "account-activity-parser.cjs"));
+const migration = read("supabase/migrations/20261211021037_add_account_profiles_and_auth_activity.sql");
+const signup = read("src/lib/account-signup.ts");
+const activityApi = read("src/app/api/account/activity/route.ts");
+const playerProfileApi = read("src/app/api/account/profile/route.ts");
+const developerProfileApi = read("src/app/api/developers/account-details/route.ts");
+const playerAccountApi = read("src/app/api/player/account/route.ts");
+const developerAccountApi = read("src/app/api/developers/profile/route.ts");
+const adminPlayerApi = read("src/app/api/admin/players/route.ts");
+const adminDeveloperApi = read("src/app/api/admin/developers/accounts/route.ts");
+const playerPage = read("src/components/player-account-page.tsx");
+const developerPage = read("src/components/developer-account-page.tsx");
+const adminDirectories = read("src/components/admin-directories.tsx");
+const authProvider = read("src/components/player-auth.tsx");
+
+after(() => rmSync(temporaryDirectory, { recursive: true, force: true }));
+
+test("account profile validation normalizes names and validates optional developer contact details", () => {
+  const result = validateAccountProfile({ fullName: "  Ada   Lovelace  ", country: "  India ", phone: "+91 (98765) 43210" });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.profile, { fullName: "Ada Lovelace", country: "India", phone: "+91 (98765) 43210" });
+  assert.match(validateAccountProfile({ fullName: "A", country: "India", phone: "9876543" }).error, /full name/i);
+  assert.match(validateAccountProfile({ fullName: "Ada Lovelace", country: "India", phone: "abc12345" }).error, /phone number/i);
+  assert.match(validateAccountProfile({ fullName: "Ada Lovelace", country: "x".repeat(101), phone: "" }).error, /country/i);
+  assert.match(validateAccountProfile({ fullName: "Ada Lovelace", country: "x", phone: "" }).error, /country/i);
+});
+
+test("request metadata parser stores validated network and browser details without trusting an arbitrary forwarded prefix", () => {
+  const headers = new Headers({
+    "x-forwarded-for": "203.0.113.99, 198.51.100.17",
+    "x-vercel-ip-country": "in",
+    "x-vercel-ip-country-region": "MH",
+    "x-vercel-ip-city": "Mumbai%20City",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0",
+  });
+  assert.deepEqual(captureAccountRequestDetails(headers), {
+    ipAddress: "198.51.100.17",
+    country: "IN",
+    region: "MH",
+    city: "Mumbai City",
+    browserName: "Microsoft Edge",
+    browserVersion: "124.0.0.0",
+    operatingSystem: "Windows",
+    deviceType: "Desktop",
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0",
+  });
+
+  const invalid = captureAccountRequestDetails({
+    get(name) {
+      return {
+        "x-real-ip": "not-an-ip",
+        "x-forwarded-for": "fake, 999.999.999.999",
+        "x-vercel-ip-country": "<script>bad</script>",
+        "user-agent": "Mozilla/5.0\nChrome/120.0",
+      }[name] ?? null;
+    },
+  });
+  assert.equal(invalid.ipAddress, null);
+  assert.equal(invalid.country, "<script>bad</script>");
+  assert.equal(invalid.userAgent, "Mozilla/5.0 Chrome/120.0");
+});
+
+test("profile and authentication activity storage is private and backfills legacy account timestamps without guessed metadata", () => {
+  assert.match(migration, /create table if not exists public\.account_profiles/i);
+  assert.match(migration, /role in \('player', 'developer'\)/i);
+  assert.match(migration, /revoke all on public\.account_profiles from public, anon, authenticated/i);
+  assert.match(migration, /grant all on public\.account_profiles to service_role/i);
+  assert.match(migration, /create table if not exists public\.account_auth_activity/i);
+  assert.match(migration, /ip_address inet/i);
+  assert.match(migration, /primary key \(user_id, event_type\)/i);
+  assert.match(migration, /revoke all on public\.account_auth_activity from public, anon, authenticated/i);
+  assert.match(migration, /account\.created_at/);
+  assert.match(migration, /account\.last_sign_in_at/);
+  assert.match(migration, /Their IP and browser fields remain\s+-- null until the next successful sign-in/);
+});
+
+test("signup and explicit successful logins capture server-derived request details for self-service accounts", () => {
+  assert.match(signup, /recordAccountAuthActivity\(database, request, data\.user\.id, accountRole, "signup"/);
+  assert.match(signup, /from\("account_profiles"\)/);
+  assert.match(activityApi, /requestHasSameOrigin\(request\)/);
+  assert.match(activityApi, /requirePlayerAccount\(\)/);
+  assert.match(activityApi, /requireDeveloperAccount\(\)/);
+  assert.match(activityApi, /account\.user\.last_sign_in_at \?\? null/);
+  assert.match(activityApi, /ageMs > 15 \* 60_000/);
+  assert.match(activityApi, /"login",\s+lastSignInAt \?\? new Date\(\)\.toISOString\(\)/);
+  assert.match(authProvider, /fetch\("\/api\/account\/activity"/);
+  assert.match(authProvider, /recordAccountLogin\(role\)/);
+});
+
+test("players and developers can edit account profiles and see their own authentication activity", () => {
+  assert.match(playerProfileApi, /requirePlayerAccount\(\)/);
+  assert.match(playerProfileApi, /validateAccountProfile\(body\)/);
+  assert.match(playerProfileApi, /role: "player"/);
+  assert.match(developerProfileApi, /requireDeveloperAccount\(\)/);
+  assert.match(developerProfileApi, /validateAccountProfile\(body\)/);
+  assert.match(developerProfileApi, /role: "developer"/);
+  assert.match(playerAccountApi, /account_auth_activity/);
+  assert.match(developerAccountApi, /account_auth_activity/);
+  assert.match(playerPage, /Full name/);
+  assert.match(playerPage, /\/api\/account\/profile/);
+  assert.match(developerPage, /Country/);
+  assert.match(developerPage, /Phone number/);
+  assert.match(developerPage, /\/api\/developers\/account-details/);
+  assert.match(playerPage, /<AccountAuthActivity activity=/);
+  assert.match(developerPage, /<AccountAuthActivity activity=/);
+});
+
+test("only admin APIs expose account profile and signup/login origin details in the directories", () => {
+  assert.match(adminPlayerApi, /requireAdmin\(\)/);
+  assert.match(adminPlayerApi, /account_auth_activity/);
+  assert.match(adminPlayerApi, /shapeAccountAuthActivity/);
+  assert.match(adminDeveloperApi, /requireAdmin\(\)/);
+  assert.match(adminDeveloperApi, /account_auth_activity/);
+  assert.match(adminDeveloperApi, /shapeAccountAuthActivity/);
+  assert.match(adminDirectories, /Signup\/login origin/);
+  assert.match(adminDirectories, /<AccountAuthActivity activity=\{player\.authActivity\}/);
+  assert.match(adminDirectories, /<AccountAuthActivity activity=\{developer\.authActivity\}/);
+});

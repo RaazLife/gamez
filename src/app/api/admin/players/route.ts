@@ -1,4 +1,6 @@
 import { adminJson, isAdminEmail, requireAdmin } from "@/lib/admin-auth";
+import { ACCOUNT_AUTH_ACTIVITY_FIELDS, shapeAccountAuthActivity } from "@/lib/account-auth-activity";
+import type { AccountAuthActivityRow } from "@/lib/account-auth-activity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,24 +28,49 @@ export async function GET(request: Request) {
   const roleByUserId = new Map((accountRoles ?? []).map((account) => [account.user_id, account.role]));
   const players = (data.users ?? []).filter((user) => !isAdminEmail(user.email) && roleByUserId.get(user.id) === "player");
   const userIds = players.map((user) => user.id);
-  const { data: developerProfiles, error: profileError } = userIds.length
-    ? await reviewer.database
-      .from("developer_profiles")
-      .select("user_id,status")
-      .in("user_id", userIds)
-    : { data: [], error: null };
-  if (profileError) return adminJson({ error: "Could not load player developer-account states." }, 503);
+  const [developerProfilesResult, accountProfilesResult, authActivityResult] = userIds.length
+    ? await Promise.all([
+      reviewer.database.from("developer_profiles").select("user_id,status").in("user_id", userIds),
+      reviewer.database.from("account_profiles").select("user_id,full_name,country,phone").in("user_id", userIds),
+      reviewer.database.from("account_auth_activity").select(ACCOUNT_AUTH_ACTIVITY_FIELDS).in("user_id", userIds).eq("role", "player"),
+    ])
+    : [
+      { data: [], error: null },
+      { data: [], error: null },
+      { data: [], error: null },
+    ];
 
-  const developerStatusByUser = new Map((developerProfiles ?? []).map((profile) => [profile.user_id, profile.status]));
+  if (developerProfilesResult.error) return adminJson({ error: "Could not load player developer-account states." }, 503);
+  if (accountProfilesResult.error || authActivityResult.error) {
+    return adminJson({ error: "Could not load player profiles and sign-in activity. Apply the latest Gamez database migration and retry." }, 503);
+  }
+
+  const developerStatusByUser = new Map((developerProfilesResult.data ?? []).map((profile) => [profile.user_id, profile.status]));
+  const profileByUserId = new Map((accountProfilesResult.data ?? []).map((profile) => [profile.user_id, profile]));
+  const activityByUserId = new Map<string, AccountAuthActivityRow[]>();
+  for (const event of authActivityResult.data ?? []) {
+    const events = activityByUserId.get(event.user_id) ?? [];
+    events.push(event as AccountAuthActivityRow);
+    activityByUserId.set(event.user_id, events);
+  }
+
   return adminJson({
-    players: players.map((user) => ({
-      id: user.id,
-      email: user.email ?? null,
-      emailVerified: Boolean(user.email_confirmed_at),
-      joinedAt: user.created_at,
-      lastSignInAt: user.last_sign_in_at ?? null,
-      developerStatus: developerStatusByUser.get(user.id) ?? null,
-    })),
+    players: players.map((user) => {
+      const profile = profileByUserId.get(user.id);
+      const metadataName = user.user_metadata?.full_name ?? user.user_metadata?.display_name;
+      return {
+        id: user.id,
+        email: user.email ?? null,
+        fullName: profile?.full_name ?? (typeof metadataName === "string" ? metadataName.slice(0, 100) : null),
+        country: profile?.country ?? null,
+        phone: profile?.phone ?? null,
+        emailVerified: Boolean(user.email_confirmed_at),
+        joinedAt: user.created_at,
+        lastSignInAt: user.last_sign_in_at ?? null,
+        developerStatus: developerStatusByUser.get(user.id) ?? null,
+        authActivity: shapeAccountAuthActivity(activityByUserId.get(user.id) ?? []),
+      };
+    }),
     page,
     nextPage: data.nextPage,
     totalAccountsOnPage: players.length,

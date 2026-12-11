@@ -39,6 +39,20 @@ async function checkAccountAccess(role: AccountRole) {
   return { response, result: (body ?? {}) as { error?: string } };
 }
 
+async function recordAccountLogin(role: AccountRole) {
+  try {
+    const response = await fetch("/api/account/activity", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ role }),
+      cache: "no-store",
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 export function AccountAuthProvider({ role, children }: { role: AccountRole; children: ReactNode }) {
   const client = useMemo(() => getAccountSupabaseClient(role), [role]);
   const [user, setUser] = useState<User | null>(null);
@@ -249,8 +263,13 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
           setMessage({ tone: "error", text: access.result.error || "This email is not registered for the selected account type." });
           return;
         }
+        const activityRecorded = await recordAccountLogin(role);
         setPassword("");
         setCanResendConfirmation(false);
+        if (!activityRecorded) {
+          setMessage({ tone: "error", text: "You are signed in, but your recent sign-in details could not be recorded. Your account remains active; sign out and sign in again later to retry." });
+          return;
+        }
         setDialogOpen(false);
       }
     } catch {
@@ -339,7 +358,7 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
                 </button>
               )}
             </form>
-            <p className="player-auth-privacy">Gamez does not store your password. Authentication and account security are handled by Supabase.</p>
+            <p className="player-auth-privacy">Gamez does not store your password. Supabase handles authentication. We record sign-up and sign-in IP, approximate location, and browser details for account security; you and Gamez admins can view them.</p>
           </section>
         </div>
       )}

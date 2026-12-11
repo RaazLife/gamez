@@ -1,4 +1,5 @@
 import { developerJson, requireDeveloperAccount } from "@/lib/developer-auth";
+import { ACCOUNT_AUTH_ACTIVITY_FIELDS, shapeAccountAuthActivity } from "@/lib/account-auth-activity";
 import { isCompleteDeveloperProfile, validateDeveloperProfile } from "@/lib/developer-profile";
 import { scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
@@ -8,6 +9,15 @@ export const dynamic = "force-dynamic";
 
 const profileFields = "display_name,contact_email,email_confirmed_at,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at";
 const changeRequestFields = "id,user_id,contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at";
+
+function shapeAccountProfile(profile: Record<string, unknown> | null) {
+  if (!profile) return null;
+  return {
+    fullName: profile.full_name,
+    country: profile.country,
+    phone: profile.phone,
+  };
+}
 
 function shapeProfile(profile: Record<string, unknown> | null) {
   if (!profile) return null;
@@ -44,14 +54,28 @@ export async function GET() {
   const developer = await requireDeveloperAccount();
   if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
 
-  const { data: profile, error } = await developer.database
-    .from("developer_profiles")
-    .select(profileFields)
-    .eq("user_id", developer.user.id)
-    .maybeSingle();
+  const [profileResult, accountProfileResult, authActivityResult] = await Promise.all([
+    developer.database
+      .from("developer_profiles")
+      .select(profileFields)
+      .eq("user_id", developer.user.id)
+      .maybeSingle(),
+    developer.database
+      .from("account_profiles")
+      .select("full_name,country,phone")
+      .eq("user_id", developer.user.id)
+      .eq("role", "developer")
+      .maybeSingle(),
+    developer.database
+      .from("account_auth_activity")
+      .select(ACCOUNT_AUTH_ACTIVITY_FIELDS)
+      .eq("user_id", developer.user.id)
+      .eq("role", "developer"),
+  ]);
+  const profile = profileResult.data;
 
-  if (error) {
-    return developerJson({ error: "Developer profiles are not ready. Apply the latest Gamez database migration and retry." }, 503);
+  if (profileResult.error || accountProfileResult.error || authActivityResult.error) {
+    return developerJson({ error: "Developer profiles and account activity are not ready. Apply the latest Gamez database migration and retry." }, 503);
   }
   if (profile?.status === "approved" && (!profile.email_confirmed_at || !isCompleteDeveloperProfile(profile, developer.user.email))) {
     return developerJson({ error: "Your approved developer profile no longer matches your verified account. Contact Gamez support before using developer tools." }, 403);
@@ -83,6 +107,8 @@ export async function GET() {
     },
     status: profile?.status ?? "not_applied",
     profile: shapeProfile(profile),
+    accountProfile: shapeAccountProfile(accountProfileResult.data),
+    authActivity: shapeAccountAuthActivity(authActivityResult.data ?? []),
     changeRequest: shapeChangeRequest(changeRequest),
   });
 }

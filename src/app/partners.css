@@ -953,6 +953,11 @@
 .admin-player-table td:first-child { min-width: 200px; }
 .admin-player-table td a { color: #526b3f; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .admin-player-table td small { margin-top: 4px; display: block; color: #92998f; font-size: 7px; }
+.admin-account-person-name { margin-bottom: 3px; display: block; color: #42513e; font-size: 9px; }
+.admin-account-activity-details { min-width: 85px; }
+.admin-account-activity-details > summary { color: #5e7549; font-size: 7px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.admin-account-activity-details[open] { min-width: min(460px, 65vw); }
+.admin-account-activity-details .account-auth-activity { width: 100%; margin-top: 8px; }
 .admin-player-badge { display: inline-flex; align-items: center; gap: 4px; padding: 5px 7px; color: #697662; background: #f1f3ed; border-radius: 999px; font-size: 7px; font-weight: 750; }
 .admin-player-badge-approved { color: #50713c; background: #eaf3e3; }
 .admin-player-badge-reviewing { color: #516b86; background: #eaf1f8; }
@@ -1008,6 +1013,33 @@
 .player-self-profile-grid > div, .developer-account-summary > div { min-width: 0; padding: 10px; display: grid; align-content: start; gap: 5px; background: #fffefa; border: 1px solid #e9ece4; border-radius: 8px; }
 .player-self-profile-grid span, .developer-account-summary span { color: #899184; font-size: 8px; font-weight: 700; }
 .player-self-profile-grid strong, .developer-account-summary strong { overflow-wrap: anywhere; color: #455341; font-size: 9px; line-height: 1.5; }
+.account-personal-form { margin-top: 12px; display: flex; align-items: flex-end; gap: 10px; }
+.account-personal-form > .form-field { min-width: 0; flex: 1; }
+.account-personal-form .button { min-height: 36px; flex: 0 0 auto; font-size: 8px; }
+.developer-personal-details { margin-top: 16px; padding: 15px; background: #f7f8f3; border: 1px solid #e7eae1; border-radius: 11px; }
+.developer-personal-details-copy { margin: 9px 0 0; color: #7d8778; font-size: 8px; line-height: 1.55; }
+.developer-personal-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 10px; }
+.developer-personal-form .form-field { min-width: 0; }
+.developer-personal-form .button { white-space: nowrap; }
+
+.account-auth-activity { margin-top: 15px; padding: 14px; color: #53614f; background: #f7f8f3; border: 1px solid #e7eae1; border-radius: 11px; }
+.account-auth-activity-heading { display: flex; align-items: center; gap: 9px; }
+.account-auth-activity-heading .account-panel-icon { width: 30px; height: 30px; display: grid; place-items: center; color: #708c49; background: #e5ecd9; border-radius: 8px; }
+.account-auth-activity-heading .article-index { color: #899481; }
+.account-auth-activity-heading h3 { margin: 3px 0 0; color: #344134; font-size: 13px; }
+.account-auth-activity-grid { margin-top: 10px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.account-auth-event { min-width: 0; padding: 10px; background: #fffefa; border: 1px solid #e9ece4; border-radius: 8px; }
+.account-auth-event-title { display: flex; align-items: center; gap: 6px; color: #536847; font-size: 8px; }
+.account-auth-event dl { margin: 8px 0 0; display: grid; gap: 5px; }
+.account-auth-event dl > div { display: flex; justify-content: space-between; gap: 8px; font-size: 7px; }
+.account-auth-event dt { color: #929a8d; }
+.account-auth-event dd { margin: 0; color: #5a6655; text-align: right; overflow-wrap: anywhere; }
+.account-auth-event > p { margin: 8px 0 0; color: #879081; font-size: 7px; line-height: 1.5; }
+.account-auth-event details { margin-top: 7px; padding-top: 7px; border-top: 1px solid #edf0e8; }
+.account-auth-event details summary { color: #60784b; font-size: 7px; font-weight: 750; cursor: pointer; }
+.account-auth-event details code { margin-top: 5px; display: block; color: #7b8476; font-size: 6px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.account-auth-activity-note { margin: 9px 0 0; display: flex; align-items: flex-start; gap: 6px; color: #858e80; font-size: 7px; line-height: 1.55; }
+.account-auth-activity-note svg { flex: 0 0 auto; color: #8a9c70; }
 
 .player-self-stats { margin-top: 13px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .player-self-stats article { padding: 12px; display: grid; gap: 5px; background: #f0f3e9; border: 1px solid #e3e9d9; border-radius: 9px; }
@@ -1057,6 +1089,7 @@
 
 @media (max-width: 700px) {
   .player-self-profile-grid, .developer-account-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .developer-personal-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .player-self-lists { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
@@ -1067,6 +1100,9 @@
   .player-self-account-actions, .developer-account-heading-actions { width: 100%; }
   .player-self-account-actions .button, .developer-account-heading-actions .button { flex: 1; justify-content: center; }
   .player-self-profile-grid, .player-self-stats, .developer-account-summary { grid-template-columns: 1fr 1fr; }
+  .developer-personal-form, .account-auth-activity-grid { grid-template-columns: 1fr; }
+  .account-personal-form { align-items: stretch; flex-direction: column; }
+  .account-personal-form > .button { width: 100%; justify-content: center; }
   .player-self-game-list > li { align-items: flex-start; }
   .player-self-save-actions { gap: 4px; }
   .player-self-save-actions > button { width: 27px; height: 27px; }
