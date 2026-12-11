@@ -40,6 +40,16 @@ Verified developers may request thumbnail changes for their own published games 
 
 The initial schema provides a private submission queue and public table policy for licensed, published games. It does not replace a reviewer or automate malware/archive analysis. Supabase dashboard access should remain limited to trusted reviewers; never expose its service-role key.
 
+## Cross-device browser multiplayer
+
+The PlayThox SDK v1 multiplayer API supports browser and PWA rooms across desktop and mobile devices. Native iOS/Android SDKs are deferred. Only a currently published game with a signed agreement can create or join a room. Rooms use an eight-character invite code, support 2–8 players, track presence through Supabase Realtime, and relay transient game messages (4 KiB maximum, 20 per second per player). They are temporary and expire after two hours without a live member.
+
+The server stores room/member capability records behind service-role-only database access and hashes bearer tokens at rest. A random high-entropy Realtime topic remains inside the PlayThox parent frame; the game receives only its public room summary and the messages it sends/receives. Uploaded games remain in the opaque-origin sandbox and use the existing per-frame bridge token. Room names are optional and limited to 24 characters. Do not add player emails, account IDs, credentials, or other personal data to display names or game messages.
+
+This API is a transport and presence layer, not a trusted or authoritative game server. It does not implement matchmaking, persistent message history, guaranteed delivery, host authority, anti-cheat, or conflict resolution. Developers must validate every incoming message, rate-limit their own game logic as needed, and design reconnect/state-resynchronization behavior. Test a hosted and uploaded game on desktop and mobile, join from separate devices, verify full/expired/wrong-game failures, leave/rejoin, and test browser background/resume. Do not grant uploaded frames same-origin privileges.
+
+Before enabling the feature, apply `supabase/migrations/20261211060940_add_game_multiplayer_rooms.sql`, verify the Realtime service is healthy, and confirm the anonymous Realtime role has only the room-topic policies introduced by this migration (no direct reads of room/member tables). SDK v1's first-party house-promotion `ads.requestBreak()` integration was updated in the prior release and remains available; multiplayer does not activate paid ads, revenue share, or payouts.
+
 ## House promotions, paid ads, and monetization
 
 PlayThox first-party house promotions are live below the player, in a sticky large-screen sidebar, and through optional SDK-requested breaks. They promote other PlayThox games; first-party impressions and clicks are reported separately from paid advertising, and they never create developer revenue. Each event stores only a random deduplication ID, promoted game, placement, event kind, and timestamp—never a player ID, IP address, or user-agent string.

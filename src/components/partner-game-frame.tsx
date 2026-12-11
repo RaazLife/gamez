@@ -6,6 +6,7 @@ import type { Game } from "@/lib/games";
 import { safeGameLaunchUrl } from "@/lib/game-source";
 import { addUploadedGameBaseHref, readUploadedGameHtml } from "@/lib/uploaded-game-html";
 import { usePlayerSession } from "@/components/player-session";
+import { usePartnerGameMultiplayerBridge } from "@/components/partner-game-multiplayer";
 import { isGameAdBreakPlacement, type GameAdBreakRequest, type GameAdBreakResult } from "@/lib/game-ad-break";
 
 type PartnerGameFrameProps = {
@@ -22,7 +23,7 @@ function createBridgeToken() {
 
 export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onAdBreakRequest }: PartnerGameFrameProps) {
   const source = game.source;
-  const { savedSession, sessionLoaded, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
+  const { client, savedSession, sessionLoaded, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const [launchUrl, setLaunchUrl] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [frameLoaded, setFrameLoaded] = useState(false);
@@ -37,6 +38,18 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
   const restoreSentRef = useRef(false);
   const handledResumeVersionRef = useRef(0);
   const autoStartHandledRef = useRef(false);
+
+  usePartnerGameMultiplayerBridge({
+    gameSlug: game.slug,
+    sourceType: source?.type ?? null,
+    launchUrl,
+    frameUrl,
+    started,
+    client,
+    frameRef,
+    bridgeTokenRef,
+    restoreSentRef,
+  });
 
   useEffect(() => {
     savedSessionRef.current = savedSession;
