@@ -213,7 +213,7 @@ export function PlayerAccountPage() {
           <div><span>Last sign-in</span><strong>{formatDate(account?.lastSignInAt ?? user.last_sign_in_at ?? null)}</strong></div>
         </div>
         <form className="account-personal-form" onSubmit={(event) => void saveProfile(event)}>
-          <label className="form-field"><span>Full name</span><input type="text" required minLength={2} maxLength={100} autoComplete="name" value={hasLoadedAccount ? profileDraft.fullName ?? "" : ""} onChange={(event) => setProfileDraft((current) => ({ ...current, fullName: event.currentTarget.value }))} placeholder="Your full name" disabled={profileSaving || !hasLoadedAccount} /></label>
+          <label className="form-field"><span>Full name</span><input type="text" required minLength={2} maxLength={100} autoComplete="name" value={hasLoadedAccount ? profileDraft.fullName ?? "" : ""} onChange={(event) => { const fullName = event.currentTarget.value; setProfileDraft((current) => ({ ...current, fullName })); }} placeholder="Your full name" disabled={profileSaving || !hasLoadedAccount} /></label>
           <button className="button button-primary" type="submit" disabled={profileSaving || !hasLoadedAccount}>{profileSaving ? <LoaderCircle className="account-spinner" size={14} aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}{profileSaving ? "Saving…" : "Save name"}</button>
         </form>
       </section>
