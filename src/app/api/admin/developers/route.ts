@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { adminJson, requireAdmin } from "@/lib/admin-auth";
 import { isCompleteDeveloperProfile, isValidAccountEmail } from "@/lib/developer-profile";
 import { scheduleDeveloperNotice } from "@/lib/email-notifications";
@@ -7,8 +8,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const applicationStatuses = new Set(["pending", "approved", "rejected"]);
-const decisions = new Set(["approved", "rejected"]);
+const applicationStatuses = new Set(["pending", "reviewing", "approved", "rejected"]);
+const profileChangeDecisions = new Set(["approved", "rejected"]);
 const profileFields = "user_id,contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at";
 const changeRequestFields = "id,user_id,contact_email,email_confirmed_at,display_name,social_url,website_url,bio,status,reviewer_notes,submitted_at,reviewed_at";
 
@@ -134,9 +135,10 @@ export async function PATCH(request: Request) {
   const id = typeof values.id === "string" ? values.id : "";
   const kind = values.kind === "profile_change" ? "profile_change" : "application";
   const decision = typeof values.status === "string" ? values.status : "";
+  const allowedDecisions = kind === "profile_change" ? profileChangeDecisions : applicationStatuses;
   const notesValue = values.reviewerNotes;
   const reviewerNotes = typeof notesValue === "string" ? notesValue.trim() : "";
-  if (!uuidPattern.test(id) || !decisions.has(decision) || (notesValue !== undefined && typeof notesValue !== "string") || reviewerNotes.length > 2_000) {
+  if (!uuidPattern.test(id) || !allowedDecisions.has(decision) || (notesValue !== undefined && typeof notesValue !== "string") || reviewerNotes.length > 2_000) {
     return adminJson({ error: "Check the developer decision and note, then try again." }, 400);
   }
   if (decision === "rejected" && reviewerNotes.length < 10) {
@@ -209,7 +211,9 @@ export async function PATCH(request: Request) {
     .maybeSingle();
   if (profileError) return adminJson({ error: "Could not verify this developer application." }, 503);
   if (!profile) return adminJson({ error: "This developer application could not be found." }, 404);
-  if (profile.status !== "pending") return adminJson({ error: "This application has already been reviewed. Refresh the applicant list." }, 409);
+  if (profile.status === decision) {
+    return adminJson({ error: "This application already has that status. Choose a different review state." }, 409);
+  }
 
   if (decision === "approved") {
     const { data: authResult, error: authError } = await reviewer.database.auth.admin.getUserById(id);
@@ -223,32 +227,53 @@ export async function PATCH(request: Request) {
   }
 
   const reviewedAt = new Date().toISOString();
+  const reviewIsOpen = decision === "pending" || decision === "reviewing";
   const { data: updated, error: updateError } = await reviewer.database
     .from("developer_profiles")
     .update({
       status: decision,
       reviewer_notes: reviewerNotes || null,
-      reviewed_by: reviewer.user.id,
-      reviewed_at: reviewedAt,
+      reviewed_by: reviewIsOpen ? null : reviewer.user.id,
+      reviewed_at: reviewIsOpen ? null : reviewedAt,
+      submitted_at: reviewIsOpen ? reviewedAt : profile.submitted_at,
       updated_at: reviewedAt,
     })
     .eq("user_id", id)
-    .eq("status", "pending")
+    .eq("status", profile.status)
     .select(profileFields)
     .maybeSingle();
 
   if (updateError) return adminJson({ error: "Could not save the developer decision. Apply the latest Gamez database migration and retry." }, 503);
   if (!updated) return adminJson({ error: "This application changed while it was being reviewed. Refresh the applicant list." }, 409);
 
+  const notificationSubject = decision === "approved"
+    ? "Your Gamez developer account is approved"
+    : decision === "rejected"
+      ? "Your Gamez developer application needs updates"
+      : decision === "pending"
+        ? "Your Gamez developer application was returned to pending review"
+        : "Your Gamez developer application is under review";
+  const notificationHeading = decision === "approved"
+    ? "Your developer account is approved"
+    : decision === "rejected"
+      ? "Your developer application was not approved yet"
+      : decision === "pending"
+        ? "Your developer application was returned to pending review"
+        : "Your developer application is under review";
+  const notificationMessage = decision === "approved"
+    ? "Your developer account is verified for Gamez submissions. Sign in to your developer dashboard to manage your profile and send games for review. Game approval and publication remain separate review steps."
+    : decision === "rejected"
+      ? "Your developer application needs updates before developer tools can be used. Review the feedback, update your profile, and reapply from your developer account page."
+      : decision === "pending"
+        ? "An administrator returned your developer application to pending review. Developer tools are paused until an administrator approves your account again."
+        : "An administrator marked your developer application as under review. Developer tools are paused while the team reviews your account.";
   scheduleDeveloperNotice({
     to: updated.contact_email,
-    eventKey: `developer-account:${updated.user_id}:reviewed:${updated.reviewed_at ?? reviewedAt}`,
-    subject: decision === "approved" ? "Your Gamez developer account is approved" : "Your Gamez developer application needs updates",
-    heading: decision === "approved" ? "Your developer account is approved" : "Your developer application was not approved yet",
-    message: decision === "approved"
-      ? "Your developer account is verified for Gamez submissions. Sign in to your developer dashboard to manage your profile and send games for review. Game approval and publication remain separate review steps."
-      : "Your developer application needs updates before developer tools can be used. Review the feedback, update your profile, and reapply from your developer account page.",
-    detail: decision === "rejected" ? reviewerNotes : null,
+    eventKey: `developer-account:${updated.user_id}:review:${decision}:${reviewedAt}:${randomUUID()}`,
+    subject: notificationSubject,
+    heading: notificationHeading,
+    message: notificationMessage,
+    detail: reviewerNotes || null,
     actionLabel: "Open your developer account",
     actionPath: "/developers/account",
   });

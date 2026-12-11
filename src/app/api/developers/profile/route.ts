@@ -175,8 +175,8 @@ export async function PUT(request: Request) {
     }, 202);
   }
 
-  if (existing?.status === "pending") {
-    return developerJson({ error: "Your developer application is already waiting for review. Check its status from your account page." }, 409);
+  if (existing?.status === "pending" || existing?.status === "reviewing") {
+    return developerJson({ error: "Your developer application is already under review. Check its status from your account page." }, 409);
   }
 
   const timestamp = new Date().toISOString();
