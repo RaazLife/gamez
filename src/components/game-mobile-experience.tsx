@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Clock3, Gamepad2, Play, Share2, Star, X } from "lucide-react";
 import type { Game } from "@/lib/games";
 import { ArcadeGame } from "@/components/arcade-game";
+import { BrandWatermark } from "@/components/brand-watermark";
 
 type RatingSummary = { ratingCount: number; averageRating: number };
 type EngagementResponse = { summary?: RatingSummary | null };
@@ -156,6 +157,7 @@ export function GameMobileExperience({ game }: { game: Game }) {
         aria-labelledby="mobile-game-title"
         style={{ backgroundImage: `linear-gradient(180deg, rgba(13,18,20,.16) 0%, rgba(13,18,20,.28) 29%, rgba(13,18,20,.94) 66%, rgba(13,18,20,.99) 100%), url("${game.cover}")` }}
       >
+        <BrandWatermark variant="frame" />
         <div className="mobile-game-art-copy">
           <span className="mobile-game-type"><Gamepad2 size={13} aria-hidden="true" /> {game.genre} <span aria-hidden="true">·</span> {game.source ? "PARTNER GAME" : "ARCADE ORIGINAL"}</span>
           <h1 id="mobile-game-title">{game.title}<span>.</span></h1>

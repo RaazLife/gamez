@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import { ArrowRight, Clock3, Gamepad2, LoaderCircle, LogOut, RefreshCw, Save, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { AccountAuthActivity } from "@/components/account-auth-activity";
+import { BrandWatermark } from "@/components/brand-watermark";
 import { usePlayerAuth } from "@/components/player-auth";
 import type { AccountAuthActivitySummary, AccountProfileDetails } from "@/lib/account-profile-types";
 import { deletePlayerGameSession } from "@/lib/player-progress";
@@ -261,7 +262,7 @@ export function PlayerAccountPage() {
               {playedGames.map((game) => (
                 <li key={game.gameSlug}>
                   <div className="player-self-game-main">
-                    <span className="player-self-game-art" style={coverImageStyle(game.coverUrl)} aria-hidden="true">{!game.coverUrl?.startsWith("https://") && <Gamepad2 size={15} />}</span>
+                    <span className="player-self-game-art" style={coverImageStyle(game.coverUrl)} aria-hidden="true">{!game.coverUrl?.startsWith("https://") && <Gamepad2 size={15} />}<BrandWatermark variant="micro" /></span>
                     <span className="player-self-game-copy"><strong>{game.title}</strong><span>{game.playCount} {game.playCount === 1 ? "play" : "plays"} · last played {formatDate(game.lastPlayedAt)}</span></span>
                   </div>
                   {game.available ? <Link href={`/games/${game.gameSlug}`}>Open game <ArrowRight size={13} aria-hidden="true" /></Link> : <span className="player-self-unavailable">Not currently listed</span>}
@@ -284,7 +285,7 @@ export function PlayerAccountPage() {
               {savedProgress.map((progress) => (
                 <li key={progress.gameSlug}>
                   <div className="player-self-game-main">
-                    <span className="player-self-game-art" style={coverImageStyle(progress.coverUrl)} aria-hidden="true">{!progress.coverUrl?.startsWith("https://") && <Gamepad2 size={15} />}</span>
+                    <span className="player-self-game-art" style={coverImageStyle(progress.coverUrl)} aria-hidden="true">{!progress.coverUrl?.startsWith("https://") && <Gamepad2 size={15} />}<BrandWatermark variant="micro" /></span>
                     <span className="player-self-game-copy"><strong>{progress.title}</strong><span>Score {progress.score} · {formatDuration(progress.playedSeconds)} · saved {formatDate(progress.updatedAt)}</span></span>
                   </div>
                   <div className="player-self-save-actions">

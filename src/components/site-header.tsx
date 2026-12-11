@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, ChevronDown, Flame, Gamepad2, Home, LogOut, Search, Sparkles, TrendingUp, UserRound, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
+import { BrandWatermark } from "@/components/brand-watermark";
 import { PwaInstallButton } from "@/components/pwa-install-button";
 import { useAccountAuth } from "@/components/player-auth";
 import type { GameDiscoveryStats } from "@/lib/games";
@@ -266,6 +267,7 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
                         <Link key={announcement.id} className={`header-notification-item${isUnread ? " header-notification-item-unread" : ""}`} href={`/games/${announcement.slug}`} onClick={() => handleNotificationClick(announcement)}>
                           <span className="header-notification-art" style={announcement.coverUrl ? { backgroundImage: `url("${announcement.coverUrl}")` } : undefined} aria-hidden="true">
                             {!announcement.coverUrl && (announcement.kind === "trending" ? <Flame size={17} /> : announcement.kind === "launch" ? <Sparkles size={17} /> : <TrendingUp size={17} />)}
+                            <BrandWatermark variant="micro" />
                           </span>
                           <span className="header-notification-copy">
                             <span className="header-notification-copy-top"><strong>{announcement.title}</strong><small>{kindLabel}</small></span>

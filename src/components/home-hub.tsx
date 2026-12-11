@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { Game, GameDiscoveryStats } from "@/lib/games";
 import { BrandLogo } from "@/components/brand-logo";
+import { BrandWatermark } from "@/components/brand-watermark";
 import { GameCard } from "@/components/game-card";
 import { SiteHeader } from "@/components/site-header";
 
@@ -272,6 +273,7 @@ export function HomeHub({ catalogue, discoveryStats }: HomeHubProps) {
                 </div>
               )}
               <div className="hero-visual-shade" aria-hidden="true" />
+              {featuredGame && <BrandWatermark variant="feature" />}
               {featuredGame && (
                 <>
                   <span className="hero-stamp"><Sparkles size={13} aria-hidden="true" /> PUBLISHED PARTNER PICK</span>
@@ -310,6 +312,7 @@ export function HomeHub({ catalogue, discoveryStats }: HomeHubProps) {
                       aria-label={`Featured player pick ${index + 1}: ${game.title}`}
                     >
                       <span className="featured-game-topline"><span>{index === 0 ? "TOP PLAYER PICK" : `FEATURED 0${index + 1}`}</span><span>{statusLabel}</span></span>
+                      <BrandWatermark variant="feature" />
                       <span className="featured-game-copy">
                         <span className="featured-game-meta">{game.genre.toUpperCase()} <i>·</i> {game.playTime.toUpperCase()}</span>
                         <strong>{game.title}</strong>
