@@ -8,6 +8,8 @@ const eventHandlerComponents = [
   "developer-dashboard.tsx",
   "admin-directories.tsx",
   "admin-dashboard.tsx",
+  "player-account-page.tsx",
+  "developer-account-page.tsx",
 ];
 
 function readsEventCurrentTarget(node) {
