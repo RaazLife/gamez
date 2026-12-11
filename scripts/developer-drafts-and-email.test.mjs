@@ -72,7 +72,9 @@ test("developer lifecycle notices cover account decisions, review outcomes, and 
   for (const route of [profileRoute, adminDevelopersRoute, submissionRoute, adminSubmissionsRoute, versionRoute, publishRoute, releaseRoute]) {
     assert.match(route, /scheduleDeveloperNotice/);
   }
-  assert.match(adminDevelopersRoute, /decision === "approved" \? "Your developer account is approved"/);
+  assert.match(adminDevelopersRoute, /decision === "approved"\s*\? "Your Gamez developer account is approved"/);
+  assert.match(adminDevelopersRoute, /"Your Gamez developer application is under review"/);
+  assert.match(adminDevelopersRoute, /decision === "pending"\s*\? "Your Gamez developer application was returned to pending review"/);
   assert.match(adminDevelopersRoute, /detail: decision === "rejected" \? reviewerNotes/);
   assert.match(adminSubmissionsRoute, /const editableStatuses = new Set\(\["pending", "reviewing", "approved", "rejected"\]\)/);
   assert.match(adminSubmissionsRoute, /reviewed_at: status === "pending" \|\| status === "reviewing"/);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BadgeCheck, Check, Clock3, LoaderCircle, RefreshCw, Search, ShieldCheck, UserRoundCheck, Users, X } from "lucide-react";
+import { BadgeCheck, Check, Clock3, LoaderCircle, RefreshCw, RotateCcw, Search, ShieldCheck, UserRoundCheck, Users, X } from "lucide-react";
 
 type DeveloperApplication = {
   id: string;
@@ -13,7 +13,7 @@ type DeveloperApplication = {
   socialUrl: string;
   websiteUrl: string | null;
   bio: string;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "reviewing" | "approved" | "rejected";
   reviewerNotes: string | null;
   submittedAt: string | null;
   reviewedAt: string | null;
@@ -26,7 +26,7 @@ type PlayerAccount = {
   emailVerified: boolean;
   joinedAt: string;
   lastSignInAt: string | null;
-  developerStatus: "pending" | "approved" | "rejected" | null;
+  developerStatus: "pending" | "reviewing" | "approved" | "rejected" | null;
 };
 
 type ApiBody = {
@@ -41,6 +41,7 @@ type DirectoryProps = { onSessionExpired: () => void };
 
 const applicationFilters = [
   { label: "Pending", value: "pending" },
+  { label: "Reviewing", value: "reviewing" },
   { label: "Approved", value: "approved" },
   { label: "Rejected", value: "rejected" },
   { label: "All", value: "all" },
@@ -59,6 +60,7 @@ function formatDate(value: string | null) {
 
 function statusLabel(status: PlayerAccount["developerStatus"]) {
   if (status === "approved") return "Developer approved";
+  if (status === "reviewing") return "Developer under review";
   if (status === "pending") return "Developer pending";
   if (status === "rejected") return "Developer declined";
   return "Player account";
@@ -86,7 +88,7 @@ export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps)
       if (!response.ok) throw new Error(body.error || "Could not load developer applications.");
       const loaded = Array.isArray(body.applications) ? body.applications : [];
       setApplications(loaded);
-      setNotes((current) => Object.fromEntries(loaded.map((item) => [item.id, current[item.id] ?? ""])));
+      setNotes((current) => Object.fromEntries(loaded.map((item) => [item.id, current[item.id] ?? item.reviewerNotes ?? ""])));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load developer applications.");
     } finally {
@@ -98,21 +100,27 @@ export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps)
     void Promise.resolve().then(() => loadApplications(filter));
   }, [filter, loadApplications]);
 
-  async function decide(application: DeveloperApplication, status: "approved" | "rejected") {
+  async function decide(application: DeveloperApplication, status: DeveloperApplication["status"]) {
     if (busyId) return;
+    const isProfileChange = application.kind === "profile_change";
+    if (isProfileChange && status !== "approved" && status !== "rejected") return;
     const reviewerNotes = notes[application.id] ?? "";
     if (status === "rejected" && reviewerNotes.trim().length < 10) {
       setError("Add at least 10 characters of helpful feedback before rejecting an application.");
       return;
     }
-    const isProfileChange = application.kind === "profile_change";
-    if (!window.confirm(isProfileChange
+    const confirmation = isProfileChange
       ? status === "approved"
         ? `Approve the proposed profile changes for “${application.displayName}”? The current approved details will be replaced.`
         : `Reject the proposed profile changes for “${application.displayName}”? Their current approved details will stay active.`
       : status === "approved"
-        ? `Approve developer access for “${application.displayName}”? This allows their account to send game submissions; each game still goes through review.`
-        : `Reject developer access for “${application.displayName}”?`)) return;
+        ? `Approve developer access for “${application.displayName}”? This allows their account to use developer tools; each game still goes through review.`
+        : status === "pending"
+          ? `Return “${application.displayName}” to pending review? Developer tools will be paused until the account is approved again.`
+          : status === "reviewing"
+            ? `Mark “${application.displayName}” as reviewing? Developer tools will be paused while the team reviews the account.`
+            : `Reject developer access for “${application.displayName}”? Developer tools will be paused.`;
+    if (!window.confirm(confirmation)) return;
 
     setBusyId(application.id);
     setError("");
@@ -130,13 +138,18 @@ export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps)
         return;
       }
       if (!response.ok) throw new Error(body.error || "Could not save the developer decision.");
+      setNotes((current) => ({ ...current, [application.id]: body.application?.reviewerNotes ?? reviewerNotes }));
       setMessage(isProfileChange
         ? status === "approved"
           ? `Profile changes approved for ${application.displayName}.`
           : `Profile changes rejected for ${application.displayName}; their current approved details remain active.`
         : status === "approved"
           ? `Developer access approved for ${application.displayName}.`
-          : `Developer access declined for ${application.displayName}; the applicant can update and reapply.`);
+          : status === "pending"
+            ? `Developer access for ${application.displayName} returned to pending review; developer tools are paused.`
+            : status === "reviewing"
+              ? `${application.displayName} is marked as reviewing; developer tools are paused.`
+              : `Developer access declined for ${application.displayName}; developer tools are paused.`);
       await loadApplications(filter);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the developer decision.");
@@ -148,7 +161,7 @@ export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps)
   return (
     <section className="admin-directory" aria-labelledby="admin-developer-applications-title">
       <div className="admin-directory-heading">
-        <div><span className="article-index">ACCOUNT APPROVAL</span><h3 id="admin-developer-applications-title">Developer applications</h3><p>Review verified account profiles before they can submit or upload games. Approving a developer does not approve a game.</p></div>
+        <div><span className="article-index">ACCOUNT APPROVAL</span><h3 id="admin-developer-applications-title">Developer applications</h3><p>Only approved accounts keep developer tools. You can return a developer to pending review, mark reviewing, or reject them after approval; game approval remains separate.</p></div>
         <button className="button button-quiet" type="button" onClick={() => void loadApplications(filter)} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Refresh</button>
       </div>
       <div className="admin-directory-filters" role="group" aria-label="Filter developer applications">
@@ -164,7 +177,7 @@ export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps)
         <div className="admin-applicant-list">
           {applications.map((application) => {
             const busy = busyId === application.id;
-            const pending = application.status === "pending";
+            const pendingProfileChange = application.kind === "profile_change" && application.status === "pending";
             return (
               <article className="admin-applicant-card" key={application.id}>
                 <div className="admin-applicant-topline"><span className={`admin-status admin-status-${application.status}`}>{application.status}</span><span>{application.kind === "profile_change" ? "Profile change" : "Developer application"} · submitted {formatDate(application.submittedAt)}</span></div>
@@ -181,16 +194,31 @@ export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps)
                     <p>{application.currentProfile.bio}</p>
                   </details>
                 )}
-                {pending ? (
-                  <>
-                    <label className="admin-review-notes admin-applicant-notes"><span>Decision note <small>Visible to the developer · required for rejection</small></span><textarea rows={3} maxLength={2_000} value={notes[application.id] ?? ""} onChange={(event) => { const note = event.currentTarget.value; setNotes((current) => ({ ...current, [application.id]: note })); }} disabled={Boolean(busyId)} placeholder="Share a concise reason or next steps for the applicant…" /></label>
-                    <div className="admin-applicant-actions">
-                      <button className="button button-quiet admin-reject-button" type="button" onClick={() => void decide(application, "rejected")} disabled={Boolean(busyId)}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} {application.kind === "profile_change" ? "Reject changes" : "Reject"}</button>
-                      <button className="button button-primary" type="button" onClick={() => void decide(application, "approved")} disabled={Boolean(busyId)}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} {application.kind === "profile_change" ? "Approve profile changes" : "Approve developer"}</button>
-                    </div>
-                  </>
+                {application.kind === "profile_change" ? (
+                  pendingProfileChange ? (
+                    <>
+                      <label className="admin-review-notes admin-applicant-notes"><span>Decision note <small>Visible to the developer · required for rejection</small></span><textarea rows={3} maxLength={2_000} value={notes[application.id] ?? ""} onChange={(event) => { const note = event.currentTarget.value; setNotes((current) => ({ ...current, [application.id]: note })); }} disabled={Boolean(busyId)} placeholder="Share a concise reason or next steps for the applicant…" /></label>
+                      <div className="admin-applicant-actions">
+                        <button className="button button-quiet admin-reject-button" type="button" onClick={() => void decide(application, "rejected")} disabled={Boolean(busyId)}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} Reject changes</button>
+                        <button className="button button-primary" type="button" onClick={() => void decide(application, "approved")} disabled={Boolean(busyId)}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} Approve profile changes</button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="admin-applicant-decision"><span>{application.status === "approved" ? <UserRoundCheck size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} Reviewed {formatDate(application.reviewedAt)}</span>{application.reviewerNotes && <p>{application.reviewerNotes}</p>}</div>
+                  )
                 ) : (
-                  <div className="admin-applicant-decision"><span>{application.status === "approved" ? <UserRoundCheck size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} Reviewed {formatDate(application.reviewedAt)}</span>{application.reviewerNotes && <p>{application.reviewerNotes}</p>}</div>
+                  <>
+                    <label className="admin-review-notes admin-applicant-notes"><span>Decision note <small>Visible to the developer · required for rejection</small></span><textarea rows={3} maxLength={2_000} value={notes[application.id] ?? ""} onChange={(event) => { const note = event.currentTarget.value; setNotes((current) => ({ ...current, [application.id]: note })); }} disabled={Boolean(busyId)} placeholder="Share a concise status update or next steps for the developer…" /></label>
+                    <div className="admin-applicant-actions admin-developer-status-actions" aria-label="Developer account status controls">
+                      <button className="button button-primary" type="button" aria-pressed={application.status === "approved"} onClick={() => void decide(application, "approved")} disabled={Boolean(busyId) || application.status === "approved"}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : application.status === "approved" ? <UserRoundCheck size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} {application.status === "approved" ? "Approved" : "Approve developer"}</button>
+                      <button className="button button-quiet" type="button" aria-pressed={application.status === "reviewing"} onClick={() => void decide(application, "reviewing")} disabled={Boolean(busyId) || application.status === "reviewing"}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Clock3 size={14} aria-hidden="true" />} {application.status === "reviewing" ? "Reviewing" : "Mark reviewing"}</button>
+                      <button className="button button-quiet" type="button" aria-pressed={application.status === "pending"} onClick={() => void decide(application, "pending")} disabled={Boolean(busyId) || application.status === "pending"}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <RotateCcw size={14} aria-hidden="true" />} {application.status === "pending" ? "Pending" : "Return to pending"}</button>
+                      <button className="button button-quiet admin-reject-button" type="button" aria-pressed={application.status === "rejected"} onClick={() => void decide(application, "rejected")} disabled={Boolean(busyId) || application.status === "rejected"}>{busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} {application.status === "rejected" ? "Rejected" : "Reject developer"}</button>
+                    </div>
+                    <div className="admin-applicant-decision"><span>{application.status === "pending" || application.status === "reviewing"
+                      ? <><Clock3 size={14} aria-hidden="true" /> Review open · submitted {formatDate(application.submittedAt)}</>
+                      : <>{application.status === "approved" ? <UserRoundCheck size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} Reviewed {formatDate(application.reviewedAt)}</>}</span>{application.reviewerNotes && <p>{application.reviewerNotes}</p>}</div>
+                  </>
                 )}
               </article>
             );
@@ -254,7 +282,7 @@ export function AdminPlayerList({ onSessionExpired }: DirectoryProps) {
         <div className="admin-empty-state"><strong>{players.length === 0 ? "No player accounts found." : "No accounts match this filter."}</strong><span>{players.length === 0 ? "New player sign-ups will appear here after registration." : "Clear the filter or load another page of accounts."}</span></div>
       ) : (
         <div className="admin-player-table-wrap"><table className="admin-player-table"><thead><tr><th scope="col">Player</th><th scope="col">Developer status</th><th scope="col">Joined</th><th scope="col">Last sign-in</th></tr></thead><tbody>
-          {visiblePlayers.map((player) => <tr key={player.id}><td>{player.email ? <a href={`mailto:${player.email}`}>{player.email}</a> : <span>Email unavailable</span>}<small>{player.emailVerified ? "Email verified" : "Email not confirmed"}</small></td><td><span className={`admin-player-badge${player.developerStatus === "approved" ? " admin-player-badge-approved" : ""}`}>{player.developerStatus === "approved" ? <ShieldCheck size={12} aria-hidden="true" /> : <Users size={12} aria-hidden="true" />}{statusLabel(player.developerStatus)}</span></td><td>{formatDate(player.joinedAt)}</td><td>{formatDate(player.lastSignInAt)}</td></tr>)}
+          {visiblePlayers.map((player) => <tr key={player.id}><td>{player.email ? <a href={`mailto:${player.email}`}>{player.email}</a> : <span>Email unavailable</span>}<small>{player.emailVerified ? "Email verified" : "Email not confirmed"}</small></td><td><span className={`admin-player-badge${player.developerStatus === "approved" ? " admin-player-badge-approved" : player.developerStatus === "reviewing" ? " admin-player-badge-reviewing" : ""}`}>{player.developerStatus === "approved" ? <ShieldCheck size={12} aria-hidden="true" /> : player.developerStatus === "reviewing" ? <Clock3 size={12} aria-hidden="true" /> : <Users size={12} aria-hidden="true" />}{statusLabel(player.developerStatus)}</span></td><td>{formatDate(player.joinedAt)}</td><td>{formatDate(player.lastSignInAt)}</td></tr>)}
         </tbody></table></div>
       )}
       {nextPage !== null && <div className="admin-player-pagination"><span>Page {page}</span><button className="button button-quiet" type="button" onClick={() => void loadPage(nextPage, true)} disabled={loadingMore}>{loadingMore ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Clock3 size={14} aria-hidden="true" />} Load more players</button></div>}

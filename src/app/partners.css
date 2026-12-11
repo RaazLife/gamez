@@ -934,9 +934,12 @@
 .admin-applicant-bio { margin: 10px 0 0; padding: 10px; color: #667264; background: #f8f9f5; border: 1px solid #e9ece4; border-radius: 7px; font-size: 9px; line-height: 1.65; white-space: pre-wrap; }
 .admin-applicant-notes { margin-top: 11px; }
 .admin-applicant-notes textarea { min-height: 64px; }
-.admin-applicant-actions { margin-top: 9px; display: flex; justify-content: flex-end; gap: 7px; }
+.admin-applicant-actions { margin-top: 9px; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
 .admin-applicant-actions .button { min-height: 32px; padding: 0 9px; font-size: 8px; }
 .admin-applicant-actions .button:disabled { opacity: .55; cursor: wait; }
+.admin-developer-status-actions { justify-content: flex-start; }
+.admin-developer-status-actions .button[aria-pressed="true"] { outline: 1px solid #cbd9bb; outline-offset: 1px; }
+.admin-developer-status-actions .button:disabled { cursor: default; }
 .admin-applicant-decision { margin-top: 10px; padding-top: 9px; border-top: 1px solid #edf0e8; }
 .admin-applicant-decision > span { display: inline-flex; align-items: center; gap: 5px; color: #71806b; font-size: 8px; }
 .admin-applicant-decision p { margin: 6px 0 0; color: #697565; font-size: 8px; line-height: 1.6; white-space: pre-wrap; }
@@ -952,6 +955,7 @@
 .admin-player-table td small { margin-top: 4px; display: block; color: #92998f; font-size: 7px; }
 .admin-player-badge { display: inline-flex; align-items: center; gap: 4px; padding: 5px 7px; color: #697662; background: #f1f3ed; border-radius: 999px; font-size: 7px; font-weight: 750; }
 .admin-player-badge-approved { color: #50713c; background: #eaf3e3; }
+.admin-player-badge-reviewing { color: #516b86; background: #eaf1f8; }
 .admin-player-pagination { margin-top: 11px; display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #899184; font-size: 8px; }
 .admin-player-pagination .button { min-height: 32px; padding: 0 9px; font-size: 8px; }
 @media (max-width: 700px) {

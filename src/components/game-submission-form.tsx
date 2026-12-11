@@ -17,7 +17,7 @@ type SourceType = "hosted" | "uploaded" | "code";
 type GameSubmissionFormProps = { enabled: boolean };
 
 type ApiResponse = { error?: string; id?: string; status?: string; path?: string; token?: string; bucket?: string; maximumBytes?: number };
-type DeveloperAccessStatus = "checking" | "not_applied" | "pending" | "approved" | "rejected" | "error";
+type DeveloperAccessStatus = "checking" | "not_applied" | "pending" | "reviewing" | "approved" | "rejected" | "error";
 type DeveloperProfileSnapshot = {
   displayName: string;
   contactEmail: string;
@@ -25,7 +25,7 @@ type DeveloperProfileSnapshot = {
   socialUrl: string;
   websiteUrl: string | null;
   bio: string;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "reviewing" | "approved" | "rejected";
 };
 type ProfileApiResponse = { error?: string; status?: string; profile?: DeveloperProfileSnapshot | null };
 type DeveloperSubmissionDraft = {
@@ -117,7 +117,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       if (signal?.aborted || requestSequence !== approvalCheckSequenceRef.current || approvalUserIdRef.current !== userId) return;
       if (!response.ok) throw new Error(body.error || "Could not confirm developer approval.");
       const status = body.status;
-      if (status !== "not_applied" && status !== "pending" && status !== "approved" && status !== "rejected") {
+      if (status !== "not_applied" && status !== "pending" && status !== "reviewing" && status !== "approved" && status !== "rejected") {
         throw new Error("Developer approval status is unavailable. Retry from your account page.");
       }
       if (status === "approved" && (!body.profile || body.profile.status !== "approved")) {
@@ -254,16 +254,18 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
   if (visibleApprovalStatus !== "approved") {
     const statusMessage = visibleApprovalStatus === "pending"
       ? "Your complete developer profile is waiting for admin review. You can submit a game after approval."
-      : visibleApprovalStatus === "rejected"
-        ? "Your developer application needs changes before you can submit games. Update your profile and reapply from your developer account page."
-        : visibleApprovalStatus === "not_applied"
-          ? "Apply for developer access with a verified email, a public social or portfolio link, and a complete developer bio. Game submissions open only after admin approval."
-          : visibleApprovalError || "Developer approval could not be confirmed. No submission has been sent.";
+      : visibleApprovalStatus === "reviewing"
+        ? "An admin marked your developer account as under review. Developer tools and game submissions remain paused until the account is approved."
+        : visibleApprovalStatus === "rejected"
+          ? "Your developer application needs changes before you can submit games. Update your profile and reapply from your developer account page."
+          : visibleApprovalStatus === "not_applied"
+            ? "Apply for developer access with a verified email, a public social or portfolio link, and a complete developer bio. Game submissions open only after admin approval."
+            : visibleApprovalError || "Developer approval could not be confirmed. No submission has been sent.";
     return (
       <div className="submission-closed" role="status">
         <span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span>
         <div>
-          <strong>{visibleApprovalStatus === "error" ? "Developer access could not be checked." : "Admin approval required."}</strong>
+          <strong>{visibleApprovalStatus === "error" ? "Developer access could not be checked." : visibleApprovalStatus === "reviewing" ? "Developer account under review." : "Admin approval required."}</strong>
           <p>{statusMessage}</p>
           <div className="developer-approval-actions">
             <Link className="button button-primary" href="/developers/account">Open developer account</Link>

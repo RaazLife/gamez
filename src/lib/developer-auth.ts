@@ -69,8 +69,8 @@ export async function requireApprovedDeveloperAccount(): Promise<DeveloperContex
     return { ok: false, status: 503, error: "Developer approval records are unavailable. Please retry shortly." };
   }
   if (!profile || profile.status !== "approved") {
-    const message = profile?.status === "pending"
-      ? "Your developer application is under review. Game submissions open after admin approval."
+    const message = profile?.status === "pending" || profile?.status === "reviewing"
+      ? "Your developer application is under review. Developer tools remain paused until an admin approves your account."
       : profile?.status === "rejected"
         ? "Your developer application was declined. Update your profile and reapply from the developer dashboard."
         : "Apply for developer access from your dashboard and wait for admin approval before submitting games.";

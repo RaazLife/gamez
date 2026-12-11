@@ -69,7 +69,7 @@ type ApiBody = {
   profile?: DeveloperProfile | null;
   changeRequest?: DeveloperProfileChangeRequest | null;
 };
-type DeveloperProfileStatus = "not_applied" | "pending" | "approved" | "rejected";
+type DeveloperProfileStatus = "not_applied" | "pending" | "reviewing" | "approved" | "rejected";
 type DeveloperProfile = {
   displayName: string;
   contactEmail: string;
@@ -167,7 +167,7 @@ export function DeveloperDashboard() {
       const body = rawBody as ApiBody;
       if (signal?.aborted || requestSequence !== profileRequestSequence.current) return;
       if (!response.ok) throw new Error(body.error || "Could not load your developer profile.");
-      if (body.status !== "not_applied" && body.status !== "pending" && body.status !== "approved" && body.status !== "rejected") {
+      if (body.status !== "not_applied" && body.status !== "pending" && body.status !== "reviewing" && body.status !== "approved" && body.status !== "rejected") {
         throw new Error("Developer approval status is unavailable. Please retry.");
       }
       if (body.status === "approved" && !body.profile) {
@@ -454,18 +454,25 @@ export function DeveloperDashboard() {
   }
   if (currentProfileStatus !== "approved") {
     const isPending = currentProfileStatus === "pending";
+    const isReviewing = currentProfileStatus === "reviewing";
+    const isUnderReview = isPending || isReviewing;
     const isRejected = currentProfileStatus === "rejected";
     return (
       <section className="developer-profile-panel" aria-label="Developer approval application">
         <div className="developer-profile-panel-header">
-          <div><span className="article-index">{isPending ? "APPLICATION UNDER REVIEW" : isRejected ? "PROFILE NEEDS CHANGES" : "INDEPENDENT DEVELOPER ACCESS"}</span><h2>{isPending ? "Your profile is with our team." : isRejected ? "Update your developer profile." : "Set up your developer account."}</h2><p>Developer information and bio are managed from your account page. Game submissions and build uploads stay closed until an admin approves your developer account.</p></div>
+          <div><span className="article-index">{isReviewing ? "ACCOUNT MARKED REVIEWING" : isPending ? "APPLICATION UNDER REVIEW" : isRejected ? "PROFILE NEEDS CHANGES" : "INDEPENDENT DEVELOPER ACCESS"}</span><h2>{isReviewing ? "Your developer account is under review." : isPending ? "Your profile is with our team." : isRejected ? "Update your developer profile." : "Set up your developer account."}</h2><p>Developer information and bio are managed from your account page. Game submissions and build uploads stay closed until an admin approves your developer account.</p></div>
           <button className="button button-quiet" type="button" onClick={() => void handleSignOut()}><LogOut size={15} aria-hidden="true" /> Sign out</button>
         </div>
 
-        {isPending ? (
+        {isUnderReview ? (
           <div className="developer-profile-review-state" role="status">
             <span className="developer-profile-review-icon"><Clock3 size={18} aria-hidden="true" /></span>
-            <div><strong>Waiting for admin review</strong><p>We&apos;ll review the verified email, public profile, social link, and developer bio. You can check again here after review.</p>{developerProfile?.submittedAt && <small>Application sent {formatDate(developerProfile.submittedAt)}.</small>}</div>
+            <div>
+              <strong>{isReviewing ? "An admin marked your account as reviewing." : "Waiting for admin review"}</strong>
+              <p>{isReviewing ? "Developer tools are paused while the team reviews your account. You can check here for a status update." : "We’ll review the verified email, public profile, social link, and developer bio. You can check again here after review."}</p>
+              {developerProfile?.submittedAt && <small>Review opened {formatDate(developerProfile.submittedAt)}.</small>}
+              {developerProfile?.reviewerNotes && <small>Admin note: {developerProfile.reviewerNotes}</small>}
+            </div>
           </div>
         ) : (
           <>
@@ -479,7 +486,7 @@ export function DeveloperDashboard() {
 
         <div className="developer-profile-pending-footer">
           <Link className="button button-primary" href="/developers/account">{isRejected ? "Update profile and reapply" : "Open developer account"}<ArrowRight size={14} aria-hidden="true" /></Link>
-          {isPending && <button className="button button-quiet" type="button" onClick={() => void loadDeveloperProfile(user.id)}><RefreshCw size={14} aria-hidden="true" /> Check application status</button>}
+          {isUnderReview && <button className="button button-quiet" type="button" onClick={() => void loadDeveloperProfile(user.id)}><RefreshCw size={14} aria-hidden="true" /> Check application status</button>}
         </div>
       </section>
     );

@@ -6,7 +6,7 @@ import type { FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Clock3, LoaderCircle, LogOut, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
 import { useDeveloperAuth } from "@/components/player-auth";
 
-type ProfileStatus = "not_applied" | "pending" | "approved" | "rejected";
+type ProfileStatus = "not_applied" | "pending" | "reviewing" | "approved" | "rejected";
 type Profile = {
   displayName: string;
   contactEmail: string;
@@ -102,7 +102,7 @@ export function DeveloperAccountPage() {
       if (body.account?.id !== requestedUserId || body.account.role !== "developer") {
         throw new Error("This developer account response could not be verified. Please sign in again.");
       }
-      if (body.status !== "not_applied" && body.status !== "pending" && body.status !== "approved" && body.status !== "rejected") {
+      if (body.status !== "not_applied" && body.status !== "pending" && body.status !== "reviewing" && body.status !== "approved" && body.status !== "rejected") {
         throw new Error("Developer profile status is unavailable. Please retry.");
       }
       const nextProfile = body.profile ?? null;
@@ -198,7 +198,7 @@ export function DeveloperAccountPage() {
     return <section className="developer-account-state developer-account-error" role="alert"><div><strong>Developer account details could not be loaded.</strong><p>{errorMessage}</p></div><button className="button button-primary" type="button" onClick={() => void loadProfile(user.id)}>Retry</button></section>;
   }
 
-  const pendingInitialApplication = status === "pending";
+  const applicationUnderReview = status === "pending" || status === "reviewing";
   const pendingChangeRequest = status === "approved" && changeRequest?.status === "pending";
   const canEdit = status === "not_applied" || status === "rejected" || (status === "approved" && !pendingChangeRequest);
   const applicationRejected = status === "rejected";
@@ -226,10 +226,14 @@ export function DeveloperAccountPage() {
         <div><span>Last sign-in</span><strong>{formatDate(visibleAccount?.lastSignInAt ?? user.last_sign_in_at)}</strong></div>
       </section>
 
-      {pendingInitialApplication && (
+      {applicationUnderReview && (
         <div className="developer-profile-review-state" role="status">
           <span className="developer-profile-review-icon"><Clock3 size={18} aria-hidden="true" /></span>
-          <div><strong>Your developer application is under review.</strong><p>You can view the profile details below, but they cannot be edited until the team has decided the application.</p>{profile?.submittedAt && <small>Application sent {formatDate(profile.submittedAt)}.</small>}</div>
+          <div>
+            <strong>{status === "reviewing" ? "An admin marked your developer account as under review." : "Your developer application is under review."}</strong>
+            <p>{status === "reviewing" ? "Developer tools are paused while the team reviews your account. Your profile details cannot be edited until an admin decides the application." : "You can view the profile details below, but they cannot be edited until the team has decided the application."}</p>
+            {profile?.submittedAt && <small>Review opened {formatDate(profile.submittedAt)}.</small>}
+          </div>
         </div>
       )}
 
@@ -240,7 +244,7 @@ export function DeveloperAccountPage() {
         </div>
       )}
 
-      {applicationRejected && profile?.reviewerNotes && <div className="developer-profile-feedback"><strong>Admin feedback</strong><p>{profile.reviewerNotes}</p></div>}
+      {(applicationRejected || applicationUnderReview) && profile?.reviewerNotes && <div className="developer-profile-feedback"><strong>{applicationRejected ? "Admin feedback" : "Admin note"}</strong><p>{profile.reviewerNotes}</p></div>}
       {lastChangeRejected && changeRequest?.reviewerNotes && <div className="developer-profile-feedback"><strong>Admin feedback on your profile changes</strong><p>{changeRequest.reviewerNotes}</p></div>}
 
       <form className="developer-profile-form" onSubmit={(event) => void saveProfile(event)}>
@@ -252,7 +256,7 @@ export function DeveloperAccountPage() {
           <label className="form-field form-field-wide"><span>Developer bio <i>*</i></span><textarea required minLength={50} maxLength={1000} rows={5} value={draft.bio} onChange={(event) => { const bio = event.currentTarget.value; setDraft((current) => ({ ...current, bio })); }} placeholder="Tell us who you are, the games you make, and where we can see your work." disabled={!canEdit || busy} /><small>50–1,000 characters. Share relevant experience, genres, and portfolio context.</small></label>
         </div>
         <div className="developer-profile-form-actions">
-          <p>{status === "approved" ? "Approved profile edits are sent to admin review; your current approved details stay active until the decision." : "Your profile application does not publish a game. Game review and written publishing terms remain separate steps."}</p>
+          <p>{status === "approved" ? "Approved profile edits are sent to admin review; your current approved details stay active until the decision." : applicationUnderReview ? "Your developer application is under review. Developer tools stay closed until an admin approves your account." : "Your profile application does not publish a game. Game review and written publishing terms remain separate steps."}</p>
           {canEdit && <button className="button button-primary" type="submit" disabled={busy}>{busy ? <LoaderCircle className="account-spinner" size={15} aria-hidden="true" /> : <ShieldCheck size={15} aria-hidden="true" />}{busy ? "Sending for review…" : status === "approved" ? "Send profile changes for review" : applicationRejected ? "Update profile and reapply" : "Apply for developer approval"}</button>}
           {!canEdit && <Link className="button button-quiet" href="/developers/dashboard"><ArrowLeft size={14} aria-hidden="true" /> Back to developer dashboard</Link>}
         </div>

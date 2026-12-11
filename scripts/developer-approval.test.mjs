@@ -24,6 +24,7 @@ writeFileSync(join(temporaryDirectory, "game-source.cjs"), gameSourceCompiled);
 writeFileSync(join(temporaryDirectory, "developer-profile.cjs"), profileCompiled);
 const profileLib = require(join(temporaryDirectory, "developer-profile.cjs"));
 const migration = readFileSync(new URL("../supabase/migrations/20261210041204_add_developer_approval_and_version_counter_guard.sql", import.meta.url), "utf8");
+const reversibleReviewMigration = readFileSync(new URL("../supabase/migrations/20261211013634_allow_reversible_developer_account_review_states.sql", import.meta.url), "utf8");
 const developerAuth = readFileSync(new URL("../src/lib/developer-auth.ts", import.meta.url), "utf8");
 const profileRoute = readFileSync(new URL("../src/app/api/developers/profile/route.ts", import.meta.url), "utf8");
 const submissionRoute = readFileSync(new URL("../src/app/api/game-submissions/route.ts", import.meta.url), "utf8");
@@ -40,6 +41,9 @@ const latestArchiveRoute = readFileSync(new URL("../src/app/api/developers/games
 const adminDevelopersRoute = readFileSync(new URL("../src/app/api/admin/developers/route.ts", import.meta.url), "utf8");
 const adminPlayersRoute = readFileSync(new URL("../src/app/api/admin/players/route.ts", import.meta.url), "utf8");
 const submissionForm = readFileSync(new URL("../src/components/game-submission-form.tsx", import.meta.url), "utf8");
+const developerAccountPage = readFileSync(new URL("../src/components/developer-account-page.tsx", import.meta.url), "utf8");
+const developerDashboard = readFileSync(new URL("../src/components/developer-dashboard.tsx", import.meta.url), "utf8");
+const adminDirectories = readFileSync(new URL("../src/components/admin-directories.tsx", import.meta.url), "utf8");
 const accountAuthProvider = readFileSync(new URL("../src/components/player-auth.tsx", import.meta.url), "utf8");
 
 after(() => rmSync(temporaryDirectory, { recursive: true, force: true }));
@@ -105,6 +109,31 @@ test("profile application and admin decisions are server-authorized", () => {
   assert.match(adminDevelopersRoute, /auth\.admin\.getUserById/);
   assert.match(adminPlayersRoute, /requireAdmin/);
   assert.match(adminPlayersRoute, /auth\.admin\.listUsers/);
+});
+
+test("developer account review states are reversible while profile-change requests stay separate", () => {
+  assert.match(reversibleReviewMigration, /status in \('pending', 'reviewing', 'approved', 'rejected'\)/i);
+  assert.match(reversibleReviewMigration, /status in \('pending', 'reviewing'\) and reviewed_at is null/i);
+  assert.match(reversibleReviewMigration, /status in \('approved', 'rejected'\) and reviewed_at is not null/i);
+  assert.match(adminDevelopersRoute, /applicationStatuses = new Set\(\["pending", "reviewing", "approved", "rejected"\]\)/);
+  assert.match(adminDevelopersRoute, /profileChangeDecisions = new Set\(\["approved", "rejected"\]\)/);
+  assert.match(adminDevelopersRoute, /changeRequest\.status !== "pending"/);
+  assert.match(adminDevelopersRoute, /const reviewIsOpen = decision === "pending" \|\| decision === "reviewing"/);
+  assert.match(adminDevelopersRoute, /reviewed_by: reviewIsOpen \? null : reviewer\.user\.id/);
+  assert.match(adminDevelopersRoute, /submitted_at: reviewIsOpen \? reviewedAt : profile\.submitted_at/);
+  assert.match(adminDevelopersRoute, /\.eq\("status", profile\.status\)/);
+  assert.match(adminDirectories, /value: "reviewing"/);
+  assert.match(adminDirectories, /decide\(application, "reviewing"\)/);
+  assert.match(adminDirectories, /Mark reviewing/);
+  assert.match(adminDirectories, /pendingProfileChange = application\.kind === "profile_change" && application\.status === "pending"/);
+  assert.match(developerAuth, /profile\?\.status === "pending" \|\| profile\?\.status === "reviewing"/);
+  assert.match(developerAuth, /profile\.status !== "approved"/);
+  assert.match(developerAccountPage, /status === "pending" \|\| status === "reviewing"/);
+  assert.match(developerAccountPage, /An admin marked your developer account as under review/);
+  assert.match(developerDashboard, /body\.status !== "reviewing"/);
+  assert.match(developerDashboard, /An admin marked your account as reviewing/);
+  assert.match(submissionForm, /status !== "reviewing"/);
+  assert.match(submissionForm, /An admin marked your developer account as under review/);
 });
 
 test("submission profile fields are account-derived and an approval refresh cannot unmount an approved form", () => {
