@@ -100,7 +100,7 @@ export function GameBuildPreview({ title, archiveUrl, files, onClose, credential
           allow="autoplay; gamepad"
         />
       )}
-      <p className="game-build-preview-footnote">Preview runs without Gamez account credentials or access to the parent page. It may not match the final hosted environment exactly.</p>
+      <p className="game-build-preview-footnote">Local scripts and styles linked from index.html, plus their local image and font references, are loaded from this build (for example, scripts/game.js and style.css). The game runs without Gamez account credentials or access to the parent page; behavior may differ from the final hosted environment.</p>
     </section>
   );
 }
