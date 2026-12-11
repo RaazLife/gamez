@@ -19,6 +19,15 @@ type GameEngagement = {
   feedbackCount: number;
   feedback: PlayerFeedback[];
 };
+type GameAnalytics = {
+  recordedStarts: number;
+  registeredPlayers: number;
+  activePlayers30d: number;
+  housePromotionImpressions: number;
+  housePromotionClicks: number;
+  housePromotionImpressions30d: number;
+  housePromotionClicks30d: number;
+};
 type GameVersion = { versionNumber: number; sourceType: "hosted" | "uploaded"; releasedAt: string; launchUrl: string | null };
 type DeveloperGame = {
   id: string;
@@ -31,6 +40,7 @@ type DeveloperGame = {
   hasPendingArtwork: boolean;
   pendingArtworkPreviewUrl: string | null;
   engagement: GameEngagement;
+  analytics: GameAnalytics;
   versionHistory: GameVersion[];
 };
 type ArchivedDeveloperGame = {
@@ -41,6 +51,7 @@ type ArchivedDeveloperGame = {
   archivedAt: string | null;
   currentVersionNumber: number;
   engagement: GameEngagement;
+  analytics: GameAnalytics;
   versionHistory: GameVersion[];
 };
 
@@ -93,6 +104,10 @@ function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Date unavailable";
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(date);
+}
+
+function formatCount(value: number) {
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(value);
 }
 
 function hasOpenVersionRequest(gameId: string, submissions: DeveloperSubmission[]) {
@@ -309,7 +324,7 @@ export function DeveloperDashboard() {
       if (!response.ok) throw new Error(body.error || "Could not save your monetization interest.");
       setStatusMessage(game.developerAdsInterest
         ? `Removed monetization interest for “${game.title}”.`
-        : `Recorded your interest in PlayThox-managed ad placements for “${game.title}”.`);
+        : `Recorded your interest in possible future paid-ad placements for “${game.title}”.`);
       await loadDashboard(user.id);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not save your monetization interest.");
@@ -514,6 +529,11 @@ export function DeveloperDashboard() {
       </div>
 
       <div className="developer-dashboard-notice"><ShieldCheck size={16} aria-hidden="true" /><p>New games and rollback requests go through admin review; a previous build only becomes live after a separate approved release. Artwork uploads stay private until a reviewer approves them.</p></div>
+      <div className="developer-monetization-status"><Megaphone size={16} aria-hidden="true" /><p><strong>PlayThox house promotions are active; paid ads are not.</strong> House-promotion impressions and clicks are reported separately and never count as revenue. No paid-network revenue share is active.</p></div>
+      <section className="developer-revenue-status" aria-label="Paid revenue and payouts status">
+        <div><span className="article-index">PAID REVENUE & PAYOUTS · NOT ACTIVE</span><strong>No earnings, revenue share, or payout balance is available.</strong><p>Activation requires an approved compatible web ad provider, a signed per-game revenue split, and an agreed compliant payout method. Only then can provider statements be reconciled into actual revenue, developer shares, and payout status. No payout details are collected here.</p></div>
+        <span className="developer-revenue-status-badge">Awaiting provider and terms</span>
+      </section>
       {profileChangeRequest?.status === "pending" && <div className="developer-dashboard-notice"><Clock3 size={16} aria-hidden="true" /><p>Your profile changes were sent for admin review on {profileChangeRequest.submittedAt ? formatDate(profileChangeRequest.submittedAt) : "recently"}. Your current approved details remain active until a reviewer decides.</p></div>}
       {profileChangeRequest?.status === "rejected" && profileChangeRequest.reviewerNotes && <div className="developer-profile-feedback"><strong>Admin feedback on your last profile change</strong><p>{profileChangeRequest.reviewerNotes} <Link href="/developers/account">Review your account details</Link></p></div>}
       {errorMessage && <p className="developer-dashboard-message developer-dashboard-error" role="alert">{errorMessage}</p>}
@@ -570,6 +590,28 @@ export function DeveloperDashboard() {
                 ) : <p className="developer-feedback-empty">No written feedback yet. Player comments will appear here.</p>}
               </section>
 
+              <section className="developer-analytics-report" aria-label={`${game.title} analytics report`}>
+                <div className="developer-analytics-heading"><div><span className="article-index">GAME ANALYTICS</span><strong>Recorded player activity</strong></div><span>Per title · refreshed with dashboard</span></div>
+                <div className="developer-analytics-metrics">
+                  <span><strong>{formatCount(game.analytics.recordedStarts)}</strong><small>signed-in play starts, all-time</small></span>
+                  <span><strong>{formatCount(game.analytics.registeredPlayers)}</strong><small>players with a recorded start</small></span>
+                  <span><strong>{formatCount(game.analytics.activePlayers30d)}</strong><small>players active in last 30 days</small></span>
+                </div>
+                <div className="developer-house-analytics">
+                  <div className="developer-house-analytics-heading">
+                    <div><span><Megaphone size={13} aria-hidden="true" /></span><div><strong>House-promotion performance</strong><small>First-party PlayThox recommendations · not paid ad metrics</small></div></div>
+                    <span>{game.analytics.housePromotionImpressions > 0 ? `${((game.analytics.housePromotionClicks / game.analytics.housePromotionImpressions) * 100).toFixed(1)}% CTR` : "— CTR"}</span>
+                  </div>
+                  <div className="developer-house-metrics">
+                    <span><strong>{formatCount(game.analytics.housePromotionImpressions)}</strong><small>shown, all-time</small></span>
+                    <span><strong>{formatCount(game.analytics.housePromotionClicks)}</strong><small>clicks, all-time</small></span>
+                    <span><strong>{formatCount(game.analytics.housePromotionImpressions30d)}</strong><small>shown, 30 days</small></span>
+                    <span><strong>{formatCount(game.analytics.housePromotionClicks30d)}</strong><small>clicks, 30 days</small></span>
+                  </div>
+                  <p className="developer-house-analytics-note">A shown event requires a visible placement; these best-effort counts do not identify individual players and never represent revenue, earnings, or a payout.</p>
+                </div>
+              </section>
+
               <details className="developer-version-history">
                 <summary><Archive size={13} aria-hidden="true" /> Version history <span>({game.versionHistory.length})</span></summary>
                 {game.versionHistory.length > 0 ? (
@@ -616,7 +658,7 @@ export function DeveloperDashboard() {
               </div>
 
               <div className="developer-ads-interest">
-                <div><span className="developer-ads-icon"><Megaphone size={15} aria-hidden="true" /></span><div><strong>PlayThox-managed ads</strong><p>Register interest in a future platform-managed ad slot. No ads or provider scripts are active yet.</p></div></div>
+                <div><span className="developer-ads-icon"><Megaphone size={15} aria-hidden="true" /></span><div><strong>Future paid-ad interest</strong><p>House promotions are live, but no paid ad network or revenue share is active. Register interest in possible future paid placements.</p></div></div>
                 <button className={game.developerAdsInterest ? "developer-interest-toggle developer-interest-active" : "developer-interest-toggle"} type="button" aria-pressed={game.developerAdsInterest} disabled={Boolean(busyId)} onClick={() => void updateAdsInterest(game)}>{game.developerAdsInterest ? "Interest registered" : "Register interest"}</button>
               </div>
             </article>
@@ -673,7 +715,7 @@ export function DeveloperDashboard() {
         </ul>
       )}
 
-      <div className="developer-dashboard-footnote"><ShieldCheck size={15} aria-hidden="true" /><p>PlayThox never sends your account email, password, user ID, or Supabase token to a game frame. Ads remain off until a provider, consent setup, and written terms are approved.</p></div>
+      <div className="developer-dashboard-footnote"><ShieldCheck size={15} aria-hidden="true" /><p>PlayThox never sends your account email, password, user ID, or Supabase token to a game frame. Paid ads remain off until a compatible provider, consent setup, and signed terms are approved.</p></div>
     </section>
   );
 }

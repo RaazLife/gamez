@@ -36,6 +36,13 @@ type AdInterest = {
   developerName: string | null;
   developerEmail: string | null;
 };
+type HousePromotionSummary = {
+  impressions: number;
+  clicks: number;
+  impressions30d: number;
+  clicks30d: number;
+  promotedGames: number;
+};
 type ArtworkRequest = {
   id: string;
   slug: string;
@@ -89,10 +96,19 @@ type ApiBody = {
   games?: AdminGame[];
   artworkRequests?: ArtworkRequest[];
   adInterests?: AdInterest[];
+  housePromotionSummary?: HousePromotionSummary;
   submission?: Pick<Submission, "id" | "title" | "status" | "reviewer_notes" | "reviewed_at">;
   publishedGame?: { versionNumber?: number };
   result?: string;
   account?: AdminAccount;
+};
+
+const emptyHousePromotionSummary: HousePromotionSummary = {
+  impressions: 0,
+  clicks: 0,
+  impressions30d: 0,
+  clicks30d: 0,
+  promotedGames: 0,
 };
 
 const filters: Array<{ label: string; value: string }> = [
@@ -119,6 +135,10 @@ function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Date unavailable";
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+function formatCount(value: number) {
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(value);
 }
 
 function slugFromTitle(title: string) {
@@ -151,6 +171,7 @@ export function AdminDashboard() {
   const [versionPublishDrafts, setVersionPublishDrafts] = useState<Record<string, PublishDraft>>({});
   const [artworkRequests, setArtworkRequests] = useState<ArtworkRequest[]>([]);
   const [adInterests, setAdInterests] = useState<AdInterest[]>([]);
+  const [housePromotionSummary, setHousePromotionSummary] = useState<HousePromotionSummary>(emptyHousePromotionSummary);
   const [filter, setFilter] = useState("pending");
   const [refreshing, setRefreshing] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
@@ -178,6 +199,7 @@ export function AdminDashboard() {
         setGames([]);
         setArtworkRequests([]);
         setAdInterests([]);
+        setHousePromotionSummary(emptyHousePromotionSummary);
         setView("signed-out");
         return;
       }
@@ -202,6 +224,7 @@ export function AdminDashboard() {
       setGames(Array.isArray(body.games) ? body.games : []);
       setArtworkRequests(Array.isArray(body.artworkRequests) ? body.artworkRequests : []);
       setAdInterests(Array.isArray(body.adInterests) ? body.adInterests : []);
+      setHousePromotionSummary(body.housePromotionSummary ?? emptyHousePromotionSummary);
       setReviewNotes((current) => Object.fromEntries(
         loaded.map((submission) => [submission.id, current[submission.id] ?? submission.reviewer_notes ?? ""]),
       ));
@@ -667,7 +690,7 @@ export function AdminDashboard() {
 
       {adInterests.length > 0 && (
         <section className="admin-ad-interest" aria-labelledby="admin-ad-interest-title">
-          <div className="admin-ad-interest-heading"><Megaphone size={17} aria-hidden="true" /><div><span className="article-index">NOT AN AD ACTIVATION</span><h3 id="admin-ad-interest-title">Developer monetization interest</h3><p>These developers asked about future PlayThox-managed placements. No ad provider or slots are active.</p></div></div>
+          <div className="admin-ad-interest-heading"><Megaphone size={17} aria-hidden="true" /><div><span className="article-index">NOT AN AD ACTIVATION</span><h3 id="admin-ad-interest-title">Developer monetization interest</h3><p>These developers asked about future paid placements. PlayThox house-promotion slots are live, but no paid ad provider or revenue-share program is active.</p></div></div>
           <ul>
             {adInterests.map((interest) => (
               <li key={interest.id}>
@@ -678,6 +701,18 @@ export function AdminDashboard() {
           </ul>
         </section>
       )}
+
+      <section className="admin-house-promotion-report" aria-labelledby="admin-house-promotion-title">
+        <div className="admin-house-promotion-heading"><Megaphone size={17} aria-hidden="true" /><div><span className="article-index">FIRST-PARTY TELEMETRY · NOT REVENUE</span><h3 id="admin-house-promotion-title">House-promotion reporting</h3><p>PlayThox cross-promotions are measured separately from paid-ad inventory, revenue, and developer payouts.</p></div></div>
+        <div className="admin-house-promotion-metrics">
+          <span><strong>{formatCount(housePromotionSummary.impressions)}</strong><small>shown, all-time</small></span>
+          <span><strong>{formatCount(housePromotionSummary.clicks)}</strong><small>clicks, all-time</small></span>
+          <span><strong>{formatCount(housePromotionSummary.impressions30d)}</strong><small>shown, last 30 days</small></span>
+          <span><strong>{formatCount(housePromotionSummary.clicks30d)}</strong><small>clicks, last 30 days</small></span>
+          <span><strong>{formatCount(housePromotionSummary.promotedGames)}</strong><small>games promoted</small></span>
+        </div>
+        <p className="admin-house-promotion-note">No paid web ad provider is connected. These first-party promotion counts do not produce revenue or earnings; paid reporting and payout processing stay unavailable until a compatible provider and signed per-game terms are approved.</p>
+      </section>
 
       <div className="admin-filters" aria-label="Filter submissions by status">
         {filters.map((item) => (

@@ -5,6 +5,7 @@ import { Clock3, Gamepad2, Play, Share2, Star, X } from "lucide-react";
 import type { Game } from "@/lib/games";
 import { ArcadeGame } from "@/components/arcade-game";
 import { BrandWatermark } from "@/components/brand-watermark";
+import { HousePromotion } from "@/components/house-promotion";
 
 type RatingSummary = { ratingCount: number; averageRating: number };
 type EngagementResponse = { summary?: RatingSummary | null };
@@ -71,7 +72,7 @@ function unlockOrientation() {
   }
 }
 
-export function GameMobileExperience({ game }: { game: Game }) {
+export function GameMobileExperience({ game, promotedGame }: { game: Game; promotedGame?: Game | null }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [isMobile, setIsMobile] = useState(false);
   const [playerActive, setPlayerActive] = useState(false);
@@ -186,13 +187,14 @@ export function GameMobileExperience({ game }: { game: Game }) {
       </section>
 
       <div ref={stageRef} className="game-player-stage" aria-label={`${game.title} game player`}>
-        {(!isMobile || playerActive) && <ArcadeGame game={game} autoStart={playerActive} />}
+        {(!isMobile || playerActive) && <ArcadeGame game={game} autoStart={playerActive} promotedGame={promotedGame} />}
         {playerActive && (
           <button className="mobile-game-exit" type="button" onClick={closePlayer} aria-label="Close game and return to details">
             <X size={20} aria-hidden="true" /><span>Exit</span>
           </button>
         )}
       </div>
+      {promotedGame && <HousePromotion game={promotedGame} placement="after-frame" />}
     </div>
   );
 }

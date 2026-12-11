@@ -40,14 +40,17 @@ Verified developers may request thumbnail changes for their own published games 
 
 The initial schema provides a private submission queue and public table policy for licensed, published games. It does not replace a reviewer or automate malware/archive analysis. Supabase dashboard access should remain limited to trusted reviewers; never expose its service-role key.
 
-## Ads and monetization
+## House promotions, paid ads, and monetization
 
-The ad provider has not been selected, so the site deliberately ships with no advertising script. Before activating ads:
+PlayThox first-party house promotions are live below the player, in a sticky large-screen sidebar, and through optional SDK-requested breaks. They promote other PlayThox games; first-party impressions and clicks are reported separately from paid advertising, and they never create developer revenue. Each event stores only a random deduplication ID, promoted game, placement, event kind, and timestamp—never a player ID, IP address, or user-agent string.
 
-- Select a provider that accepts the site and game format; complete its publisher approval and obtain approved site/slot identifiers.
-- Review its game-content and ad-placement policies, generate and host the required `ads.txt` if applicable, and configure a consent-management flow for the regions where required.
-- Keep ad placements visibly labelled and separate from game controls. Start with a non-interruptive placement below the player or in the catalogue; use interstitial/rewarded formats only through a provider-supported game SDK and an explicit player action.
-- Update the developer agreement to say whether the game can be surrounded by ads, whether the game itself may show ads, and how revenue is shared and reported.
-- Test ads, consent, performance, mobile layout, and user experience before enabling traffic.
+No third-party paid-ad provider, paid inventory, or provider script is active. Start.io's compatibility with these browser placements remains unverified; house inventory must never be labelled or reported as Start.io. AdSense remains a possible future option only after publisher approval. Before enabling any paid provider:
 
-There is no code change that can guarantee income. Revenue varies with audience size and location, ad demand, viewability, user consent, and contractual terms.
+- Verify that the provider officially supports this web/PWA format, games, placements, consent flow, and target regions; complete publisher approval and obtain approved site/slot identifiers.
+- Review its game-content policies, publish `ads.txt` if required, and configure privacy/consent and reporting for the applicable regions.
+- Keep placements visibly labelled and separate from game controls. Use fullscreen breaks only with explicit game cooperation and a provider-supported web implementation.
+- Sign title-specific terms covering placement rights, the agreed revenue-split percentage and calculation basis, reporting, currency, payment schedule, thresholds, tax, refunds/chargebacks, and takedowns.
+- Select and approve a compliant payout method and the required developer payment/tax onboarding. Reconcile provider statements against the signed per-game split before recording payable balances or marking a payout paid.
+- Test the provider, consent, performance, mobile layout, reporting, and payout reconciliation before enabling traffic.
+
+Until those gates are complete, do not show estimated earnings or payout balances, collect payout details, or claim that house promotions generate income. Revenue is not guaranteed and depends on provider statements, consent, demand, and the signed terms.

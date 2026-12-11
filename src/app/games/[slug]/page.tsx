@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Clock3, Gamepad2, Keyboard, MousePointer2 } from "lucide-react";
 import { GameMobileExperience } from "@/components/game-mobile-experience";
+import { HousePromotion } from "@/components/house-promotion";
 import { GameEngagement } from "@/components/game-engagement";
 import { GameCard } from "@/components/game-card";
 import { SiteHeader } from "@/components/site-header";
@@ -69,6 +70,7 @@ export default async function GamePage({ params }: GamePageProps) {
   if (!game) notFound();
 
   const related = getRelatedGames(game.slug, 3, catalogue);
+  const sidebarPromotion = related[1] ?? related[0];
   const steps = getHowToPlay(game.mode, game.title, game.source?.type);
   const releaseInfo = game.source ? await getPublicGameReleaseInfo(game.slug) : null;
   const releaseDate = releaseInfo ? formatReleaseDate(releaseInfo.releasedAt) : null;
@@ -127,7 +129,7 @@ export default async function GamePage({ params }: GamePageProps) {
 
           <div className="game-layout">
             <div className="game-main-column">
-              <GameMobileExperience game={game} />
+              <GameMobileExperience game={game} promotedGame={related[0] ?? null} />
               <section className="game-description" aria-labelledby="about-game-title">
                 <div className="game-description-header">
                   <span className="article-index">01 / THE GAME</span>
@@ -177,6 +179,7 @@ export default async function GamePage({ params }: GamePageProps) {
                 <span className="sidebar-note-mark">g<span>.</span></span>
                 <p><strong>No account required to play.</strong> No install. Just a game and the time you have.</p>
               </section>
+              {sidebarPromotion && <HousePromotion game={sidebarPromotion} placement="sidebar" />}
             </aside>
           </div>
 

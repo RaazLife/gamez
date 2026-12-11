@@ -18,6 +18,8 @@ function createSdk({ childOrigin = "https://games.example", options = {} } = {})
   const window = {
     parent,
     location: { origin: childOrigin },
+    setTimeout,
+    clearTimeout,
     addEventListener(type, listener) { listeners.set(type, listener); },
     removeEventListener(type, listener) {
       if (listeners.get(type) === listener) listeners.delete(type);
@@ -121,6 +123,65 @@ test("hosted saves target the exact Gamez origin, normalize counters, and thrott
   assert.equal(save.data.playedSeconds, 0);
   assert.equal(sdk.save({ level: 6 }), false, "saves less than one second apart are not posted");
   assert.throws(() => sdk.save({ payload: "x".repeat(49 * 1024) }), /48 KiB/);
+});
+
+test("SDK requests house promotion breaks at explicit placements and trusts only the PlayThox parent", async () => {
+  const { sdk, parent, sent, listeners } = createSdk();
+  const handleMessage = listeners.get("message");
+  handleMessage(restoreEvent({ parent, state: null }));
+  await delay(0);
+
+  const resultPromise = sdk.ads.requestBreak({ placement: "level-end" });
+  const request = messagesOfType(sent, "gamez:ads:request")[0];
+  assert.equal(request.targetOrigin, gamezOrigin);
+  assert.equal(request.data.placement, "level-end");
+  assert.match(request.data.requestId, /^ad-[a-z0-9]+-[a-z0-9]+$/i);
+
+  const reply = {
+    channel: "gamez",
+    type: "gamez:ads:result",
+    version: 1,
+    requestId: request.data.requestId,
+    status: "shown",
+  };
+  handleMessage({ source: parent, origin: "https://attacker.example", data: reply });
+  handleMessage({ source: {}, origin: gamezOrigin, data: reply });
+  handleMessage({ source: parent, origin: gamezOrigin, data: { ...reply, requestId: "not-the-pending-request" } });
+  handleMessage({ source: parent, origin: gamezOrigin, data: { ...reply, status: "paid" } });
+
+  handleMessage({ source: parent, origin: gamezOrigin, data: reply });
+  assert.equal((await resultPromise).status, "shown");
+  assert.throws(() => sdk.ads.requestBreak({ placement: "fake-placement" }), /placement must be/);
+  assert.throws(() => sdk.ads.requestBreak({ placement: "toString" }), /placement must be/);
+});
+
+test("uploaded ad-break replies require the per-frame bridge token and destroy resolves pending calls", async () => {
+  const token = "b".repeat(48);
+  const { sdk, parent, sent, listeners } = createSdk({ childOrigin: "null" });
+  const handleMessage = listeners.get("message");
+  handleMessage(restoreEvent({ parent, token, state: null }));
+  await delay(0);
+
+  const resultPromise = sdk.ads.requestBreak({ placement: "pause" });
+  const request = messagesOfType(sent, "gamez:ads:request")[0];
+  assert.equal(request.targetOrigin, gamezOrigin);
+  assert.equal(request.data.bridgeToken, token);
+  const reply = {
+    channel: "gamez",
+    type: "gamez:ads:result",
+    version: 1,
+    requestId: request.data.requestId,
+    status: "shown",
+  };
+  handleMessage({ source: parent, origin: gamezOrigin, data: { ...reply, bridgeToken: "c".repeat(48) } });
+  const stillPending = await Promise.race([resultPromise.then(() => "settled"), delay(0).then(() => "pending")]);
+  assert.equal(stillPending, "pending");
+  handleMessage({ source: parent, origin: gamezOrigin, data: { ...reply, bridgeToken: token } });
+  assert.equal((await resultPromise).status, "shown");
+
+  const cancelled = sdk.ads.requestBreak({ placement: "user-requested" });
+  sdk.destroy();
+  assert.equal((await cancelled).status, "unavailable");
 });
 
 test("uploaded sandbox echoes its per-frame token without broadening the target origin", async () => {

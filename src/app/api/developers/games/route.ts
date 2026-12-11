@@ -16,6 +16,17 @@ type RawEngagementSummary = {
   feedback?: Array<{ text?: string; updatedAt?: string }>;
 };
 
+type RawGameAnalytics = {
+  gameId?: string;
+  recordedStarts?: number;
+  registeredPlayers?: number;
+  activePlayers30d?: number;
+  housePromotionImpressions?: number;
+  housePromotionClicks?: number;
+  housePromotionImpressions30d?: number;
+  housePromotionClicks30d?: number;
+};
+
 type RawVersion = { game_id: string; version_number: number; source_type: "hosted" | "uploaded"; launch_url: string; created_at: string };
 
 function safeCount(value: unknown) {
@@ -35,11 +46,23 @@ function shapeEngagement(value: RawEngagementSummary | undefined) {
   };
 }
 
+function shapeAnalytics(value: RawGameAnalytics | undefined) {
+  return {
+    recordedStarts: safeCount(value?.recordedStarts),
+    registeredPlayers: safeCount(value?.registeredPlayers),
+    activePlayers30d: safeCount(value?.activePlayers30d),
+    housePromotionImpressions: safeCount(value?.housePromotionImpressions),
+    housePromotionClicks: safeCount(value?.housePromotionClicks),
+    housePromotionImpressions30d: safeCount(value?.housePromotionImpressions30d),
+    housePromotionClicks30d: safeCount(value?.housePromotionClicks30d),
+  };
+}
+
 export async function GET() {
   const developer = await requireApprovedDeveloperAccount();
   if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
 
-  const [gamesResult, archivedGamesResult, submissionsResult, summariesResult] = await Promise.all([
+  const [gamesResult, archivedGamesResult, submissionsResult, summariesResult, analyticsResult] = await Promise.all([
     developer.database
       .from("published_games")
       .select("id,slug,title,cover_url,pending_cover_object_path,developer_ads_interest,source_type,current_version_number,created_at")
@@ -63,9 +86,10 @@ export async function GET() {
       .order("created_at", { ascending: false })
       .limit(100),
     developer.database.rpc("get_developer_game_engagement_summaries", { p_developer_user_id: developer.user.id }),
+    developer.database.rpc("get_developer_game_analytics", { p_developer_user_id: developer.user.id }),
   ]);
 
-  if (gamesResult.error || archivedGamesResult.error || submissionsResult.error || summariesResult.error) {
+  if (gamesResult.error || archivedGamesResult.error || submissionsResult.error || summariesResult.error || analyticsResult.error) {
     return developerJson({ error: "Could not load your developer dashboard. Apply the latest PlayThox migration and retry." }, 503);
   }
 
@@ -79,6 +103,8 @@ export async function GET() {
     : { data: [] as RawVersion[], error: null };
   if (versionsResult.error) return developerJson({ error: "Could not load version history. Apply the latest PlayThox migration and retry." }, 503);
 
+  const summaryRows = Array.isArray(summariesResult.data) ? summariesResult.data as RawEngagementSummary[] : [];
+  const analyticsRows = Array.isArray(analyticsResult.data) ? analyticsResult.data as RawGameAnalytics[] : [];
   const pendingArtworkBucket = getGameArtworkReviewBucket();
   const games = await Promise.all((gamesResult.data ?? []).map(async (game) => {
     const pendingPath = typeof game.pending_cover_object_path === "string" ? game.pending_cover_object_path : "";
@@ -96,8 +122,8 @@ export async function GET() {
         releasedAt: version.created_at,
         launchUrl: safeGameLaunchUrl(version.launch_url, new URL(siteUrl).origin),
       }));
-    const summaryRows = Array.isArray(summariesResult.data) ? summariesResult.data as RawEngagementSummary[] : [];
     const engagement = shapeEngagement(summaryRows.find((summary) => summary.gameId === game.id));
+    const analytics = shapeAnalytics(analyticsRows.find((summary) => summary.gameId === game.id));
 
     return {
       id: game.id,
@@ -111,10 +137,10 @@ export async function GET() {
       pendingArtworkPreviewUrl,
       versionHistory,
       engagement,
+      analytics,
     };
   }));
 
-  const summaryRows = Array.isArray(summariesResult.data) ? summariesResult.data as RawEngagementSummary[] : [];
   const archivedGames = (archivedGamesResult.data ?? []).map((game) => ({
     id: game.id,
     slug: game.slug,
@@ -123,6 +149,7 @@ export async function GET() {
     archivedAt: game.archived_at,
     currentVersionNumber: game.current_version_number,
     engagement: shapeEngagement(summaryRows.find((summary) => summary.gameId === game.id)),
+    analytics: shapeAnalytics(analyticsRows.find((summary) => summary.gameId === game.id)),
     versionHistory: ((versionsResult.data ?? []) as RawVersion[])
       .filter((version) => version.game_id === game.id)
       .map((version) => ({

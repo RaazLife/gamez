@@ -1,5 +1,55 @@
 /* Partner game player and developer tools */
 .arcade-playfield-external { min-height: 410px; aspect-ratio: 16 / 9; background: #18241f; }
+.playthox-house-promo { min-width: 0; padding: 12px; color: #354236; background: #f8f9f3; border: 1px solid #e1e6d9; border-radius: 12px; }
+.playthox-house-promo-after-frame { margin-top: 15px; }
+.playthox-house-promo-label { margin-bottom: 9px; display: flex; align-items: center; gap: 6px; color: #7c8c68; font-size: 8px; font-weight: 850; letter-spacing: .8px; }
+.playthox-house-promo-label > span { margin-left: auto; padding: 4px 6px; color: #70844e; background: #edf2e5; border-radius: 5px; font-size: 6px; letter-spacing: .6px; }
+.playthox-house-promo-link { min-width: 0; display: grid; grid-template-columns: minmax(90px, 135px) minmax(0, 1fr) auto; align-items: center; gap: 11px; }
+.playthox-house-promo-art { position: relative; min-width: 0; aspect-ratio: 16 / 10; display: block; overflow: hidden; background: #e7eddf; border-radius: 8px; }
+.playthox-house-promo-art img { object-fit: cover; transition: transform .25s ease; }
+.playthox-house-promo-link:hover .playthox-house-promo-art img { transform: scale(1.04); }
+.playthox-house-promo-copy { min-width: 0; display: grid; gap: 4px; }
+.playthox-house-promo-genre { color: #879574; font-size: 7px; font-weight: 800; letter-spacing: .65px; text-transform: uppercase; }
+.playthox-house-promo-copy strong { overflow: hidden; color: #364336; font-size: 14px; font-weight: 800; letter-spacing: -.3px; text-overflow: ellipsis; white-space: nowrap; }
+.playthox-house-promo-copy > span:last-child { overflow: hidden; color: #788172; font-size: 9px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.playthox-house-promo-cta { min-height: 33px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: #26342b; background: #d7eea8; border: 1px solid #cbe397; border-radius: 7px; font-size: 8px; font-weight: 800; white-space: nowrap; }
+.playthox-house-promo-sidebar { position: sticky; top: 92px; }
+.playthox-house-promo-sidebar .playthox-house-promo-link { grid-template-columns: 1fr; gap: 9px; }
+.playthox-house-promo-sidebar .playthox-house-promo-art { aspect-ratio: 16 / 9; }
+.playthox-house-promo-sidebar .playthox-house-promo-cta { justify-self: start; }
+.playthox-house-ad-break { position: absolute; inset: 0; z-index: 30; padding: 16px; display: grid; place-items: center; overflow-y: auto; background: rgba(11,18,15,.78); backdrop-filter: blur(6px); }
+.playthox-house-ad-break-card { width: min(100%, 430px); max-height: 100%; padding: 18px; overflow-y: auto; color: #384337; background: #fbfcf7; border: 1px solid rgba(255,255,255,.72); border-radius: 15px; box-shadow: 0 18px 55px rgba(0,0,0,.34); }
+.playthox-house-ad-break-kicker { margin-bottom: 12px; display: flex; align-items: center; gap: 7px; color: #798a63; font-size: 8px; font-weight: 850; letter-spacing: .8px; }
+.playthox-house-ad-break-art-link { position: relative; width: 100%; aspect-ratio: 16 / 8; display: block; overflow: hidden; background: #e6ebdf; border-radius: 9px; }
+.playthox-house-ad-break-art-link img { object-fit: cover; }
+.playthox-house-ad-break-copy { margin-top: 13px; }
+.playthox-house-ad-break-copy > span { color: #83916d; font-size: 7px; font-weight: 850; letter-spacing: .8px; text-transform: uppercase; }
+.playthox-house-ad-break-copy h2 { margin: 5px 0; color: #344035; font-size: clamp(20px, 3vw, 28px); letter-spacing: -.8px; }
+.playthox-house-ad-break-copy p { margin: 0; color: #758071; font-size: 10px; line-height: 1.55; }
+.playthox-house-ad-break-actions { margin-top: 15px; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.playthox-house-ad-break-actions a, .playthox-house-ad-break-actions button { min-height: 38px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; font: inherit; font-size: 9px; font-weight: 800; cursor: pointer; }
+.playthox-house-ad-break-actions a { color: #3c5336; background: #eaf1df; border: 1px solid #d9e5cb; }
+.playthox-house-ad-break-actions button { color: #f8f8ef; background: #304334; border: 1px solid #304334; }
+.playthox-house-ad-break-actions button:focus-visible { outline-color: #6b923c; }
+@media (max-width: 1040px) {
+  .playthox-house-promo-sidebar { display: none; }
+}
+@media (max-width: 560px) {
+  .playthox-house-promo { padding: 9px; border-radius: 10px; }
+  .playthox-house-promo-after-frame { margin-top: 4px; }
+  .playthox-house-promo-link { grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+  .playthox-house-promo-cta { grid-column: 2; justify-self: start; min-height: 30px; }
+  .playthox-house-promo-copy strong { font-size: 11px; }
+  .playthox-house-promo-copy > span:last-child { font-size: 8px; }
+  .playthox-house-ad-break { padding: 10px; }
+  .playthox-house-ad-break-card { padding: 13px; border-radius: 12px; }
+  .playthox-house-ad-break-art-link { aspect-ratio: 16 / 7; }
+  .playthox-house-ad-break-actions { justify-content: stretch; }
+  .playthox-house-ad-break-actions a, .playthox-house-ad-break-actions button { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .playthox-house-promo-art img { transition: none; }
+}
 .partner-game-shell { position: absolute; inset: 0; overflow: hidden; background: #17231e; }
 .partner-game-iframe { display: block; width: 100%; height: 100%; border: 0; background: #17231e; }
 .partner-game-loading { position: absolute; inset: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; color: #f2f4e9; text-align: center; }
@@ -190,6 +240,36 @@
 .developer-dashboard-notice { margin-top: 16px; padding: 11px; display: flex; align-items: flex-start; gap: 8px; color: #56674d; background: #f0f4e9; border: 1px solid #e1e9d6; border-radius: 9px; }
 .developer-dashboard-notice svg { flex: 0 0 auto; color: #75934f; }
 .developer-dashboard-notice p { margin: 0; font-size: 9px; line-height: 1.6; }
+.developer-monetization-status { margin-top: 9px; padding: 11px; display: flex; align-items: flex-start; gap: 8px; color: #765d37; background: #faf5e8; border: 1px solid #efe5cd; border-radius: 9px; }
+.developer-monetization-status > svg { flex: 0 0 auto; margin-top: 1px; color: #a08046; }
+.developer-monetization-status p { margin: 0; font-size: 9px; line-height: 1.6; }
+.developer-monetization-status strong { color: #5b4c31; }
+.developer-revenue-status { margin-top: 9px; padding: 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; color: #6d5d43; background: #fbf8f2; border: 1px solid #eee5d6; border-radius: 9px; }
+.developer-revenue-status > div { display: grid; gap: 5px; }
+.developer-revenue-status .article-index { color: #8b7959; font-size: 7px; }
+.developer-revenue-status strong { color: #554a39; font-size: 9px; }
+.developer-revenue-status p { max-width: 760px; margin: 0; color: #817662; font-size: 8px; line-height: 1.6; }
+.developer-revenue-status-badge { flex: 0 0 auto; padding: 5px 8px; color: #7b6b4e; background: #f3eddf; border: 1px solid #e8dec9; border-radius: 999px; font-size: 7px; font-weight: 750; }
+.developer-analytics-report { margin-top: 11px; padding: 11px; background: #f8f9f5; border: 1px solid #e8ebe3; border-radius: 9px; }
+.developer-analytics-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.developer-analytics-heading > div { display: grid; gap: 3px; }
+.developer-analytics-heading strong { color: #52604e; font-size: 9px; }
+.developer-analytics-heading > span { color: #7e8977; font-size: 7px; }
+.developer-analytics-metrics { margin-top: 9px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.developer-analytics-metrics > span, .developer-house-metrics > span { min-width: 0; padding: 8px; display: grid; gap: 3px; background: #fff; border: 1px solid #edf0e9; border-radius: 6px; }
+.developer-analytics-metrics strong, .developer-house-metrics > span strong { color: #526249; font-size: 11px; }
+.developer-analytics-metrics small, .developer-house-metrics > span small { color: #899184; font-size: 7px; line-height: 1.4; }
+.developer-house-analytics { margin-top: 9px; padding-top: 9px; border-top: 1px solid #e9ede5; }
+.developer-house-analytics-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.developer-house-analytics-heading > div { min-width: 0; display: flex; align-items: center; gap: 7px; }
+.developer-house-analytics-heading > div > span { width: 25px; height: 25px; flex: 0 0 auto; display: grid; place-items: center; color: #786744; background: #f1ebdd; border-radius: 7px; }
+.developer-house-analytics-heading strong { display: block; color: #62563d; font-size: 8px; }
+.developer-house-analytics-heading small { display: block; margin-top: 2px; color: #8b816b; font-size: 7px; }
+.developer-house-analytics-heading > span { flex: 0 0 auto; padding: 4px 7px; color: #786744; background: #f5f0e5; border-radius: 999px; font-size: 7px; font-weight: 750; }
+.developer-house-metrics { margin-top: 7px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.developer-house-metrics > span { border-color: #f0ecdf; }
+.developer-house-metrics > span strong { color: #695b3f; }
+.developer-house-analytics-note { margin: 7px 0 0; color: #8d846e; font-size: 7px; line-height: 1.55; }
 .developer-dashboard-message { margin: 11px 0 0; padding: 9px 10px; border-radius: 8px; font-size: 9px; line-height: 1.55; }
 .developer-dashboard-error { color: #964a3f; background: #fbefec; }
 .developer-dashboard-success { color: #526d3d; background: #eef5e7; }
@@ -411,6 +491,16 @@
 .admin-ad-interest li strong { color: #514d3e; font-size: 9px; }
 .admin-ad-interest li span, .admin-ad-interest li a, .admin-ad-interest li time { color: #827d6f; font-size: 7px; line-height: 1.45; overflow-wrap: anywhere; }
 .admin-ad-interest li a { color: #687d50; text-decoration: underline; text-underline-offset: 2px; }
+.admin-house-promotion-report { margin: 15px 0 18px; padding: 13px; background: #f8f9f5; border: 1px solid #e4e9de; border-radius: 11px; }
+.admin-house-promotion-heading { display: flex; align-items: flex-start; gap: 9px; color: #788e5c; }
+.admin-house-promotion-heading > svg { flex: 0 0 auto; margin-top: 2px; }
+.admin-house-promotion-heading h3 { margin: 5px 0 3px; color: #43523f; font-size: 14px; }
+.admin-house-promotion-heading p { margin: 0; color: #778171; font-size: 8px; line-height: 1.55; }
+.admin-house-promotion-metrics { margin-top: 10px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.admin-house-promotion-metrics > span { min-width: 0; padding: 8px; display: grid; gap: 3px; background: #fff; border: 1px solid #e9ede5; border-radius: 7px; }
+.admin-house-promotion-metrics strong { color: #506249; font-size: 12px; }
+.admin-house-promotion-metrics small { color: #899184; font-size: 7px; line-height: 1.4; }
+.admin-house-promotion-note { margin: 8px 0 0; color: #8b927f; font-size: 7px; line-height: 1.55; }
 .admin-project-queue { margin: 15px 0 18px; padding: 14px; background: #f7f8f2; border: 1px solid #e4e9da; border-radius: 11px; }
 .admin-project-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; }
 .admin-project-heading h3 { margin: 5px 0 3px; color: #3c4d3a; font-size: 15px; }
@@ -575,7 +665,15 @@
   .game-build-preview-frame { min-height: 260px; }
   .developer-ads-interest { align-items: flex-start; flex-direction: column; }
   .developer-interest-toggle { width: 100%; }
+  .developer-revenue-status { flex-direction: column; }
+  .developer-revenue-status-badge { align-self: flex-start; }
+  .developer-analytics-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .developer-house-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .developer-house-analytics-heading { align-items: flex-start; flex-direction: column; }
+  .developer-analytics-heading { align-items: flex-start; flex-direction: column; }
   .admin-artwork-queue { padding: 10px; }
+  .admin-house-promotion-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-house-promotion-heading { align-items: flex-start; }
   .admin-artwork-previews { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-artwork-previews img, .admin-artwork-missing { height: 75px; }
   .admin-artwork-actions { align-items: stretch; flex-direction: column-reverse; }

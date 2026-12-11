@@ -36,7 +36,7 @@ test("mobile game page uses published ratings, share action, real fullscreen pla
   assert.match(mobileExperience, /stage\.requestFullscreen/);
   assert.match(mobileExperience, /orientation\.lock\("landscape"\)/);
   assert.match(mobileExperience, /\(!isMobile \|\| playerActive\) && <ArcadeGame/);
-  assert.match(gamePage, /<GameMobileExperience game=\{game\} \/>/);
+  assert.match(gamePage, /<GameMobileExperience game=\{game\} promotedGame=\{related\[0\] \?\? null\} \/>/);
   assert.match(gamePage, /<GameEngagement slug=\{game\.slug\} title=\{game\.title\} \/>/);
 });
 
