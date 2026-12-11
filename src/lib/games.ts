@@ -7,6 +7,8 @@ export type GameSource = {
   developerUrl?: string;
 };
 
+export type GameReleaseInfo = { versionNumber: number; releasedAt: string | null };
+
 export type Game = {
   slug: string;
   title: string;

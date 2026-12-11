@@ -18,11 +18,11 @@ import type { Game } from "@/lib/games";
 import { PartnerGameFrame } from "@/components/partner-game-frame";
 import { PlayerAccountPanel, PlayerSessionProvider, usePlayerSession } from "@/components/player-session";
 
-type ArcadeGameProps = { game: Game };
+type ArcadeGameProps = { game: Game; autoStart?: boolean };
 
-type PlayableProps = { game: Game };
+type PlayableProps = { game: Game; autoStart?: boolean };
 
-export function ArcadeGame({ game }: ArcadeGameProps) {
+export function ArcadeGame({ game, autoStart = false }: ArcadeGameProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -61,7 +61,7 @@ export function ArcadeGame({ game }: ArcadeGameProps) {
           </div>
         </div>
         <div className={`arcade-playfield arcade-playfield-${game.mode ?? "external"}`}>
-          <Playable game={game} />
+          <Playable game={game} autoStart={autoStart} />
         </div>
         <div className="arcade-footbar">
           <span><Keyboard size={14} aria-hidden="true" /> {game.controls}</span>
@@ -73,18 +73,18 @@ export function ArcadeGame({ game }: ArcadeGameProps) {
   );
 }
 
-function Playable({ game }: PlayableProps) {
-  if (game.source) return <PartnerGameFrame game={game} />;
+function Playable({ game, autoStart = false }: PlayableProps) {
+  if (game.source) return <PartnerGameFrame game={game} autoStart={autoStart} />;
 
   switch (game.mode) {
     case "lane":
-      return <LaneGame game={game} />;
+      return <LaneGame game={game} autoStart={autoStart} />;
     case "stack":
-      return <StackGame game={game} />;
+      return <StackGame game={game} autoStart={autoStart} />;
     case "memory":
-      return <MemoryGame game={game} />;
+      return <MemoryGame game={game} autoStart={autoStart} />;
     case "bubble":
-      return <BubbleGame game={game} />;
+      return <BubbleGame game={game} autoStart={autoStart} />;
     default:
       return null;
   }
@@ -98,7 +98,7 @@ function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, wi
   context.roundRect(x, y, width, height, radius);
 }
 
-function LaneGame({ game }: PlayableProps) {
+function LaneGame({ game, autoStart = false }: PlayableProps) {
   const { savedSession, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<LaneState>({ running: false, lane: 1, obstacles: [], score: 0, spawn: 0, stripe: 0, elapsed: 0 });
@@ -166,6 +166,12 @@ function LaneGame({ game }: PlayableProps) {
     setScore(0);
     setStatus("running");
   }, [claimCurrentGame, recordGamePlay, saveSession]);
+
+  useEffect(() => {
+    if (!autoStart || status !== "ready") return;
+    const frame = window.requestAnimationFrame(begin);
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoStart, begin, status]);
 
   const move = useCallback((direction: number) => {
     if (!stateRef.current.running) return;
@@ -419,7 +425,7 @@ type Layer = { left: number; width: number; shade: string };
 const baseLayers: Layer[] = [{ left: 32, width: 36, shade: "#e39a66" }];
 const stackColors = ["#d88391", "#7fb7b2", "#e7b460", "#9e91d0", "#89ad79", "#e89470", "#84abc7", "#e6c16f"];
 
-function StackGame({ game }: PlayableProps) {
+function StackGame({ game, autoStart = false }: PlayableProps) {
   const { savedSession, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const handledResumeVersion = useRef(0);
   const [layers, setLayers] = useState<Layer[]>(baseLayers);
@@ -482,6 +488,12 @@ function StackGame({ game }: PlayableProps) {
     setRunning(true);
     void saveSession({ gamezMode: "stack", layers: baseLayers, position: 14, blockWidth: 36, completed: false }, 0, 0);
   }, [claimCurrentGame, recordGamePlay, saveSession]);
+
+  useEffect(() => {
+    if (!autoStart || running || finished) return;
+    const frame = window.requestAnimationFrame(restart);
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoStart, finished, restart, running]);
 
   const drop = useCallback(() => {
     if (!running || finished) return;
@@ -610,7 +622,7 @@ function shuffledDeck(symbols: string[]): MemoryCard[] {
   ]).sort(() => Math.random() - 0.5);
 }
 
-function MemoryGame({ game }: PlayableProps) {
+function MemoryGame({ game, autoStart = false }: PlayableProps) {
   const { savedSession, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const handledResumeVersion = useRef(0);
   const symbols = game.slug === "tiny-treasures" ? tinyTreasureSymbols : misoSymbols;
@@ -663,7 +675,7 @@ function MemoryGame({ game }: PlayableProps) {
     void saveSession({ gamezMode: "memory", deck, matched, moves }, matched.length, 0);
   }, [deck, matched, moves, playing, saveSession]);
 
-  function start() {
+  const start = useCallback(() => {
     recordGamePlay();
     claimCurrentGame();
     if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
@@ -674,7 +686,13 @@ function MemoryGame({ game }: PlayableProps) {
     setMoves(0);
     setLocked(false);
     setPlaying(true);
-  }
+  }, [claimCurrentGame, recordGamePlay, symbols]);
+
+  useEffect(() => {
+    if (!autoStart || playing) return;
+    const frame = window.requestAnimationFrame(start);
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoStart, playing, start]);
 
   function flip(card: MemoryCard) {
     if (!playing || locked || matched.includes(card.pair) || flipped.includes(card.id)) return;
@@ -758,7 +776,7 @@ function makeBubbles(count: number): Bubble[] {
   }));
 }
 
-function BubbleGame({ game }: PlayableProps) {
+function BubbleGame({ game, autoStart = false }: PlayableProps) {
   const { savedSession, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const handledResumeVersion = useRef(0);
   const initialBubbles: Bubble[] = [
@@ -856,7 +874,7 @@ function BubbleGame({ game }: PlayableProps) {
     return () => window.clearInterval(checkpoint);
   }, [running, saveSession]);
 
-  function start() {
+  const start = useCallback(() => {
     recordGamePlay();
     claimCurrentGame();
     const nextBubbles = makeBubbles(7);
@@ -869,7 +887,13 @@ function BubbleGame({ game }: PlayableProps) {
     setFinished(false);
     setRunning(true);
     void saveSession({ gamezMode: "bubble", bubbles: nextBubbles, score: 0, time: 30 }, 0, 0);
-  }
+  }, [claimCurrentGame, recordGamePlay, saveSession]);
+
+  useEffect(() => {
+    if (!autoStart || running || finished) return;
+    const frame = window.requestAnimationFrame(start);
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoStart, finished, running, start]);
 
   function pop(id: number) {
     if (!running) return;

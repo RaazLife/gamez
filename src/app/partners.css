@@ -1114,3 +1114,30 @@
   .developer-account-footer { flex-wrap: wrap; }
   .player-self-account-note { align-items: flex-start; }
 }
+
+@media (max-width: 560px), (max-height: 500px) and (orientation: landscape) and (max-width: 900px) {
+  .game-engagement { margin-top: 3px; padding: 14px; border-radius: 12px; }
+  .game-engagement-heading { gap: 10px; }
+  .game-engagement-heading h2 { font-size: 17px; }
+  .game-engagement-heading p { font-size: 9px; }
+  .game-share-button { min-height: 36px; padding: 0 9px; font-size: 8px; }
+  .game-engagement-summary { margin: 12px 0; padding: 10px 0; gap: 9px 13px; }
+  .game-engagement-summary > span { font-size: 8px; }
+  .game-average-rating strong { font-size: 14px; }
+  .game-average-rating small { font-size: 7px; }
+  .game-engagement-editor { align-items: flex-start; gap: 11px; }
+  .game-rating-input > span { font-size: 9px; }
+  .game-rating-input button { width: 33px; height: 33px; }
+  .game-reaction-input { flex-wrap: wrap; gap: 5px; }
+  .game-reaction-input button { min-height: 34px; padding: 0 8px; font-size: 8px; }
+  .game-feedback-field { margin-top: 11px; }
+  .game-feedback-field > span { font-size: 9px; }
+  .game-feedback-field > span small { font-size: 7px; }
+  .game-feedback-field textarea { min-height: 78px; font-size: 10px; }
+  .game-engagement-actions { align-items: stretch; flex-direction: column; gap: 7px; }
+  .game-engagement-actions > span { margin: 0; font-size: 8px; }
+  .game-engagement-actions .button, .game-engagement-reset { min-height: 37px; width: 100%; justify-content: center; font-size: 9px; }
+  .game-public-feedback h3 { font-size: 11px; }
+  .game-public-feedback li p { font-size: 9px; }
+  .game-public-feedback time { font-size: 7px; }
+}

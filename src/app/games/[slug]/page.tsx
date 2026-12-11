@@ -3,11 +3,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Clock3, Gamepad2, Keyboard, MousePointer2 } from "lucide-react";
-import { ArcadeGame } from "@/components/arcade-game";
+import { GameMobileExperience } from "@/components/game-mobile-experience";
 import { GameEngagement } from "@/components/game-engagement";
 import { GameCard } from "@/components/game-card";
 import { SiteHeader } from "@/components/site-header";
-import { getPublishedGames } from "@/lib/catalog";
+import { getPublicGameReleaseInfo, getPublishedGames } from "@/lib/catalog";
 import { getGame, getRelatedGames, type GameMode, siteUrl } from "@/lib/games";
 
 type GamePageProps = { params: Promise<{ slug: string }> };
@@ -41,6 +41,13 @@ export async function generateMetadata({ params }: GamePageProps): Promise<Metad
   };
 }
 
+function formatReleaseDate(value: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" }).format(date);
+}
+
 function getHowToPlay(mode: GameMode | null, title: string, sourceType?: "hosted" | "uploaded") {
   if (mode === null) return [
     "Press Play game to launch the HTML5 game.",
@@ -63,6 +70,8 @@ export default async function GamePage({ params }: GamePageProps) {
 
   const related = getRelatedGames(game.slug, 3, catalogue);
   const steps = getHowToPlay(game.mode, game.title, game.source?.type);
+  const releaseInfo = game.source ? await getPublicGameReleaseInfo(game.slug) : null;
+  const releaseDate = releaseInfo ? formatReleaseDate(releaseInfo.releasedAt) : null;
   const gameStructuredData = {
     "@context": "https://schema.org",
     "@type": "VideoGame",
@@ -93,7 +102,7 @@ export default async function GamePage({ params }: GamePageProps) {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(gameStructuredData).replace(/</g, "\\u003c") }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbData).replace(/</g, "\\u003c") }} />
-      <SiteHeader playHref={`/games/${game.slug}`} playLabel="Play this game" />
+      <SiteHeader playHref={`/games/${game.slug}`} playLabel="Play this game" backHref="/" />
       <main className="game-page">
         <div className="page-shell">
           <nav className="breadcrumb" aria-label="Breadcrumb">
@@ -118,7 +127,7 @@ export default async function GamePage({ params }: GamePageProps) {
 
           <div className="game-layout">
             <div className="game-main-column">
-              <ArcadeGame game={game} />
+              <GameMobileExperience game={game} />
               <section className="game-description" aria-labelledby="about-game-title">
                 <div className="game-description-header">
                   <span className="article-index">01 / THE GAME</span>
@@ -133,6 +142,20 @@ export default async function GamePage({ params }: GamePageProps) {
                       <> · <a href={game.source.developerUrl} target="_blank" rel="noopener noreferrer">Visit developer</a></>
                     )}
                   </p>
+                )}
+              </section>
+              <section className="game-release-info" aria-labelledby="game-release-title">
+                <div className="game-release-heading">
+                  <span className="article-index">VERSION &amp; UPDATES</span>
+                  <h2 id="game-release-title">Release details</h2>
+                </div>
+                {releaseInfo ? (
+                  <div className="game-release-facts">
+                    <span><small>LIVE VERSION</small><strong>v{releaseInfo.versionNumber}</strong></span>
+                    {releaseDate && <span><small>LAST RELEASED</small><strong>{releaseDate}</strong></span>}
+                  </div>
+                ) : (
+                  <p>Version numbers and release dates are not publicly available for this title yet.</p>
                 )}
               </section>
               {game.source && <GameEngagement slug={game.slug} title={game.title} />}

@@ -7,14 +7,14 @@ import { safeGameLaunchUrl } from "@/lib/game-source";
 import { addUploadedGameBaseHref, readUploadedGameHtml } from "@/lib/uploaded-game-html";
 import { usePlayerSession } from "@/components/player-session";
 
-type PartnerGameFrameProps = { game: Game };
+type PartnerGameFrameProps = { game: Game; autoStart?: boolean };
 
 function createBridgeToken() {
   const bytes = window.crypto.getRandomValues(new Uint8Array(24));
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
-export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
+export function PartnerGameFrame({ game, autoStart = false }: PartnerGameFrameProps) {
   const source = game.source;
   const { savedSession, sessionLoaded, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const [launchUrl, setLaunchUrl] = useState<string | null>(null);
@@ -30,6 +30,7 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
   const bridgeTokenRef = useRef<string | null>(null);
   const restoreSentRef = useRef(false);
   const handledResumeVersionRef = useRef(0);
+  const autoStartHandledRef = useRef(false);
 
   useEffect(() => {
     savedSessionRef.current = savedSession;
@@ -97,6 +98,12 @@ export function PartnerGameFrame({ game }: PartnerGameFrameProps) {
       if (!controller.signal.aborted) setLaunchError(true);
     }
   }, [launchUrl, recordGamePlay, source]);
+
+  useEffect(() => {
+    if (!autoStart || !launchUrl || started || autoStartHandledRef.current) return;
+    autoStartHandledRef.current = true;
+    void startGame();
+  }, [autoStart, launchUrl, startGame, started]);
 
   useEffect(() => {
     if (!resumeVersion || resumeVersion === handledResumeVersionRef.current || !source || !launchUrl) return;
