@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { Archive, ArrowUpRight, Check, Clock3, Download, Eye, Image as ImageIcon, LoaderCircle, LogIn, LogOut, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Users, X } from "lucide-react";
-import { AdminDeveloperApplications, AdminPlayerList } from "@/components/admin-directories";
+import { AdminDeveloperApplications, AdminDeveloperList, AdminPlayerList } from "@/components/admin-directories";
 import { GameBuildPreview } from "@/components/game-build-preview";
 import { useCallback, useEffect, useState } from "react";
 
@@ -74,7 +74,7 @@ type Submission = {
 };
 
 type PortalView = "checking" | "signed-out" | "forbidden" | "unconfigured" | "error" | "ready";
-type AdminSection = "submissions" | "developers" | "players";
+type AdminSection = "submissions" | "developers" | "developer-accounts" | "players";
 type AdminAccount = {
   id: string;
   role: "admin";
@@ -564,7 +564,7 @@ export function AdminDashboard() {
         <div>
           <span className="article-index">PRIVATE ADMIN CONSOLE</span>
           <h2>Review and manage Gamez accounts</h2>
-          <p>Use the sections below for game submissions, developer approvals, and player accounts.</p>
+          <p>Use the sections below for game submissions, developer approvals, and private player and developer account directories.</p>
         </div>
         <div className="admin-queue-actions">
           <button className="button button-quiet" type="button" onClick={() => { setRefreshing(true); setActionError(""); void loadSubmissions(); }} disabled={refreshing}>
@@ -591,11 +591,14 @@ export function AdminDashboard() {
       <div className="admin-console-tabs" role="group" aria-label="Admin dashboard sections">
         <button className={section === "submissions" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "submissions"} onClick={() => setSection("submissions")}><ShieldCheck size={14} aria-hidden="true" /> Game submissions</button>
         <button className={section === "developers" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "developers"} onClick={() => setSection("developers")}><ShieldCheck size={14} aria-hidden="true" /> Developer applicants</button>
+        <button className={section === "developer-accounts" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "developer-accounts"} onClick={() => setSection("developer-accounts")}><Users size={14} aria-hidden="true" /> Developer accounts</button>
         <button className={section === "players" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "players"} onClick={() => setSection("players")}><Users size={14} aria-hidden="true" /> Player list</button>
       </div>
 
       {section === "developers" ? (
         <AdminDeveloperApplications onSessionExpired={handleDirectorySessionExpired} />
+      ) : section === "developer-accounts" ? (
+        <AdminDeveloperList onSessionExpired={handleDirectorySessionExpired} />
       ) : section === "players" ? (
         <AdminPlayerList onSessionExpired={handleDirectorySessionExpired} />
       ) : (

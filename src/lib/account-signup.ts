@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import type { GamezAccountRole, SelfServiceRole } from "@/lib/account-types";
 import { isAdminEmail } from "@/lib/admin-emails";
+import { recordAccountAuthActivity } from "@/lib/account-auth-activity";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
@@ -48,6 +49,15 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
   if (roleTableError) {
     return json({ error: "Account roles are not ready yet. Apply the latest Gamez database migration and retry." }, 503);
   }
+  if (accountRole !== "admin") {
+    const [profilesReady, activityReady] = await Promise.all([
+      database.from("account_profiles").select("user_id").limit(1),
+      database.from("account_auth_activity").select("user_id").limit(1),
+    ]);
+    if (profilesReady.error || activityReady.error) {
+      return json({ error: "Account profiles and sign-in activity are not ready yet. Apply the latest Gamez database migration and retry." }, 503);
+    }
+  }
 
   try {
     const auth = createClient(projectUrl, anonKey, {
@@ -78,6 +88,23 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
         return json({ error: "Your account was created but could not be assigned a role. Contact Gamez support to finish setup." }, 503);
       }
       return json({ error: "Account setup could not be completed. Please try registering again." }, 503);
+    }
+
+    if (accountRole !== "admin") {
+      const { error: profileError } = await database.from("account_profiles").insert({
+        user_id: data.user.id,
+        role: accountRole,
+      });
+      const activityResult = profileError
+        ? { ok: false as const }
+        : await recordAccountAuthActivity(database, request, data.user.id, accountRole, "signup", data.user.created_at ?? new Date().toISOString());
+      if (profileError || !activityResult.ok) {
+        const { error: cleanupError } = await database.auth.admin.deleteUser(data.user.id);
+        if (cleanupError) {
+          return json({ error: "Your account was created but its profile and sign-in activity could not be set up. Contact Gamez support to finish setup." }, 503);
+        }
+        return json({ error: "Account profile setup could not be completed. Please try registering again." }, 503);
+      }
     }
 
     return json({

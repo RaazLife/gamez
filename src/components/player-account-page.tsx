@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { ArrowRight, Clock3, Gamepad2, LoaderCircle, LogOut, RefreshCw, Save, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { AccountAuthActivity } from "@/components/account-auth-activity";
 import { usePlayerAuth } from "@/components/player-auth";
+import type { AccountAuthActivitySummary, AccountProfileDetails } from "@/lib/account-profile-types";
 import { deletePlayerGameSession } from "@/lib/player-progress";
 
 type Account = {
@@ -38,6 +41,8 @@ type SavedProgress = AccountGame & {
 type AccountResponse = {
   error?: string;
   account?: Account;
+  profile?: AccountProfileDetails;
+  authActivity?: AccountAuthActivitySummary;
   stats?: { gamesPlayed: number; playSessions: number; savedGames: number };
   playedGames?: PlayedGame[];
   savedProgress?: SavedProgress[];
@@ -65,6 +70,8 @@ export function PlayerAccountPage() {
   const [busySlug, setBusySlug] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
+  const [profileDraft, setProfileDraft] = useState<AccountProfileDetails>({ fullName: "", country: null, phone: null });
+  const [profileSaving, setProfileSaving] = useState(false);
   const userId = user?.id ?? "";
 
   const loadAccount = useCallback(async (requestedUserId: string) => {
@@ -79,6 +86,11 @@ export function PlayerAccountPage() {
         throw new Error("This player account response could not be verified. Please sign in again.");
       }
       setData(body);
+      setProfileDraft({
+        fullName: body.profile?.fullName ?? body.account?.displayName ?? "",
+        country: body.profile?.country ?? null,
+        phone: body.profile?.phone ?? null,
+      });
       setLoadedUserId(requestedUserId);
     } catch (error) {
       setData(null);
@@ -97,6 +109,36 @@ export function PlayerAccountPage() {
     });
     return () => { active = false; };
   }, [authReady, loadAccount, user?.email_confirmed_at, userId]);
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || profileSaving) return;
+    setProfileSaving(true);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const response = await fetch("/api/account/profile", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(profileDraft),
+        cache: "no-store",
+      });
+      const body = await response.json().catch(() => ({})) as { error?: string; profile?: AccountProfileDetails };
+      if (!response.ok) throw new Error(body.error || "Could not save your player name.");
+      if (!body.profile) throw new Error("Your name was saved, but the updated profile could not be confirmed.");
+      setProfileDraft(body.profile);
+      setData((current) => current ? {
+        ...current,
+        profile: body.profile,
+        account: current.account ? { ...current.account, displayName: body.profile?.fullName ?? null } : current.account,
+      } : current);
+      setStatusMessage("Your player name was updated.");
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not save your player name.");
+    } finally {
+      setProfileSaving(false);
+    }
+  }
 
   async function clearProgress(progress: SavedProgress) {
     if (!user || busySlug) return;
@@ -170,7 +212,13 @@ export function PlayerAccountPage() {
           <div><span>Joined Gamez</span><strong>{formatDate(account?.createdAt ?? user.created_at ?? null)}</strong></div>
           <div><span>Last sign-in</span><strong>{formatDate(account?.lastSignInAt ?? user.last_sign_in_at ?? null)}</strong></div>
         </div>
+        <form className="account-personal-form" onSubmit={(event) => void saveProfile(event)}>
+          <label className="form-field"><span>Full name</span><input type="text" required minLength={2} maxLength={100} autoComplete="name" value={hasLoadedAccount ? profileDraft.fullName ?? "" : ""} onChange={(event) => setProfileDraft((current) => ({ ...current, fullName: event.currentTarget.value }))} placeholder="Your full name" disabled={profileSaving || !hasLoadedAccount} /></label>
+          <button className="button button-primary" type="submit" disabled={profileSaving || !hasLoadedAccount}>{profileSaving ? <LoaderCircle className="account-spinner" size={14} aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}{profileSaving ? "Saving…" : "Save name"}</button>
+        </form>
       </section>
+
+      <AccountAuthActivity activity={hasLoadedAccount ? data?.authActivity : null} />
 
       <section className="player-self-stats" aria-label="Player activity summary">
         <article><span><Gamepad2 size={15} aria-hidden="true" /> GAMES PLAYED</span><strong>{stats?.gamesPlayed ?? "—"}</strong><small>Different games you have started</small></article>

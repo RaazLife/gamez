@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BadgeCheck, Check, Clock3, LoaderCircle, RefreshCw, RotateCcw, Search, ShieldCheck, UserRoundCheck, Users, X } from "lucide-react";
+import { AccountAuthActivity } from "@/components/account-auth-activity";
+import type { AccountAuthActivitySummary } from "@/lib/account-profile-types";
 
 type DeveloperApplication = {
   id: string;
@@ -23,10 +25,28 @@ type DeveloperApplication = {
 type PlayerAccount = {
   id: string;
   email: string | null;
+  fullName: string | null;
+  country: string | null;
+  phone: string | null;
   emailVerified: boolean;
   joinedAt: string;
   lastSignInAt: string | null;
   developerStatus: "pending" | "reviewing" | "approved" | "rejected" | null;
+  authActivity: AccountAuthActivitySummary;
+};
+
+type DeveloperAccount = {
+  id: string;
+  email: string | null;
+  fullName: string | null;
+  country: string | null;
+  phone: string | null;
+  developerName: string | null;
+  developerStatus: "not_applied" | "pending" | "reviewing" | "approved" | "rejected";
+  emailVerified: boolean;
+  joinedAt: string;
+  lastSignInAt: string | null;
+  authActivity: AccountAuthActivitySummary;
 };
 
 type ApiBody = {
@@ -34,6 +54,7 @@ type ApiBody = {
   applications?: DeveloperApplication[];
   application?: DeveloperApplication;
   players?: PlayerAccount[];
+  developers?: DeveloperAccount[];
   nextPage?: number | null;
 };
 
@@ -64,6 +85,14 @@ function statusLabel(status: PlayerAccount["developerStatus"]) {
   if (status === "pending") return "Developer pending";
   if (status === "rejected") return "Developer declined";
   return "Player account";
+}
+
+function developerAccountStatusLabel(status: DeveloperAccount["developerStatus"]) {
+  if (status === "approved") return "Approved";
+  if (status === "reviewing") return "Under review";
+  if (status === "pending") return "Pending";
+  if (status === "rejected") return "Declined";
+  return "Not applied";
 }
 
 export function AdminDeveloperApplications({ onSessionExpired }: DirectoryProps) {
@@ -266,26 +295,89 @@ export function AdminPlayerList({ onSessionExpired }: DirectoryProps) {
     void Promise.resolve().then(() => loadPage(1, false));
   }, [loadPage]);
 
-  const visiblePlayers = players.filter((player) => (player.email ?? "").toLowerCase().includes(search.trim().toLowerCase()));
+  const visiblePlayers = players.filter((player) => `${player.fullName ?? ""} ${player.email ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
     <section className="admin-directory" aria-labelledby="admin-players-title">
       <div className="admin-directory-heading">
-        <div><span className="article-index">ACCOUNT DIRECTORY</span><h3 id="admin-players-title">Player accounts</h3><p>Verified email status, join date, recent sign-in, and developer approval state. Reviewer accounts are excluded.</p></div>
+        <div><span className="article-index">ACCOUNT DIRECTORY</span><h3 id="admin-players-title">Player accounts</h3><p>Player names, signup and last-login dates, IP/location, browser details, and developer approval state. Reviewer accounts are excluded.</p></div>
         <button className="button button-quiet" type="button" onClick={() => void loadPage(1, false)} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Refresh</button>
       </div>
-      <label className="admin-player-search"><Search size={15} aria-hidden="true" /><span className="sr-only">Search visible player accounts by email</span><input type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} placeholder="Filter loaded accounts by email" /></label>
+      <label className="admin-player-search"><Search size={15} aria-hidden="true" /><span className="sr-only">Search visible player accounts by name or email</span><input type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} placeholder="Filter loaded accounts by name or email" /></label>
       {error && <p className="admin-error admin-action-message" role="alert">{error}</p>}
       {loading && players.length === 0 ? (
         <div className="admin-state-card" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Loading player accounts…</div>
       ) : visiblePlayers.length === 0 ? (
         <div className="admin-empty-state"><strong>{players.length === 0 ? "No player accounts found." : "No accounts match this filter."}</strong><span>{players.length === 0 ? "New player sign-ups will appear here after registration." : "Clear the filter or load another page of accounts."}</span></div>
       ) : (
-        <div className="admin-player-table-wrap"><table className="admin-player-table"><thead><tr><th scope="col">Player</th><th scope="col">Developer status</th><th scope="col">Joined</th><th scope="col">Last sign-in</th></tr></thead><tbody>
-          {visiblePlayers.map((player) => <tr key={player.id}><td>{player.email ? <a href={`mailto:${player.email}`}>{player.email}</a> : <span>Email unavailable</span>}<small>{player.emailVerified ? "Email verified" : "Email not confirmed"}</small></td><td><span className={`admin-player-badge${player.developerStatus === "approved" ? " admin-player-badge-approved" : player.developerStatus === "reviewing" ? " admin-player-badge-reviewing" : ""}`}>{player.developerStatus === "approved" ? <ShieldCheck size={12} aria-hidden="true" /> : player.developerStatus === "reviewing" ? <Clock3 size={12} aria-hidden="true" /> : <Users size={12} aria-hidden="true" />}{statusLabel(player.developerStatus)}</span></td><td>{formatDate(player.joinedAt)}</td><td>{formatDate(player.lastSignInAt)}</td></tr>)}
+        <div className="admin-player-table-wrap"><table className="admin-player-table"><thead><tr><th scope="col">Player</th><th scope="col">Developer status</th><th scope="col">Joined</th><th scope="col">Last sign-in</th><th scope="col">Signup/login origin</th></tr></thead><tbody>
+          {visiblePlayers.map((player) => <tr key={player.id}><td>{player.fullName && <strong className="admin-account-person-name">{player.fullName}</strong>}{player.email ? <a href={`mailto:${player.email}`}>{player.email}</a> : <span>Email unavailable</span>}{(player.country || player.phone) && <small>{[player.country, player.phone].filter(Boolean).join(" · ")}</small>}<small>{player.emailVerified ? "Email verified" : "Email not confirmed"}</small></td><td><span className={`admin-player-badge${player.developerStatus === "approved" ? " admin-player-badge-approved" : player.developerStatus === "reviewing" ? " admin-player-badge-reviewing" : ""}`}>{player.developerStatus === "approved" ? <ShieldCheck size={12} aria-hidden="true" /> : player.developerStatus === "reviewing" ? <Clock3 size={12} aria-hidden="true" /> : <Users size={12} aria-hidden="true" />}{statusLabel(player.developerStatus)}</span></td><td>{formatDate(player.joinedAt)}</td><td>{formatDate(player.lastSignInAt)}</td><td><details className="admin-account-activity-details"><summary>View details</summary><AccountAuthActivity activity={player.authActivity} /></details></td></tr>)}
         </tbody></table></div>
       )}
       {nextPage !== null && <div className="admin-player-pagination"><span>Page {page}</span><button className="button button-quiet" type="button" onClick={() => void loadPage(nextPage, true)} disabled={loadingMore}>{loadingMore ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Clock3 size={14} aria-hidden="true" />} Load more players</button></div>}
+    </section>
+  );
+}
+
+export function AdminDeveloperList({ onSessionExpired }: DirectoryProps) {
+  const [developers, setDevelopers] = useState<DeveloperAccount[]>([]);
+  const [page, setPage] = useState(1);
+  const [nextPage, setNextPage] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadPage = useCallback(async (pageToLoad: number, append: boolean) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/developers/accounts?page=${pageToLoad}`, { cache: "no-store" });
+      const body = await readBody(response);
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!response.ok) throw new Error(body.error || "Could not load developer accounts.");
+      const loaded = Array.isArray(body.developers) ? body.developers : [];
+      setDevelopers((current) => append ? [...current, ...loaded] : loaded);
+      setPage(pageToLoad);
+      setNextPage(typeof body.nextPage === "number" ? body.nextPage : null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load developer accounts.");
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, [onSessionExpired]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadPage(1, false));
+  }, [loadPage]);
+
+  const visibleDevelopers = developers.filter((developer) => (
+    `${developer.fullName ?? ""} ${developer.email ?? ""} ${developer.developerName ?? ""} ${developer.country ?? ""}`
+  ).toLowerCase().includes(search.trim().toLowerCase()));
+
+  return (
+    <section className="admin-directory" aria-labelledby="admin-developer-accounts-title">
+      <div className="admin-directory-heading">
+        <div><span className="article-index">ACCOUNT DIRECTORY</span><h3 id="admin-developer-accounts-title">Developer accounts</h3><p>Private name, country, phone, signup and last-login origin, browser, and developer-approval status. Only allowlisted admins can inspect this information.</p></div>
+        <button className="button button-quiet" type="button" onClick={() => void loadPage(1, false)} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Refresh</button>
+      </div>
+      <label className="admin-player-search"><Search size={15} aria-hidden="true" /><span className="sr-only">Search loaded developers by name, email, studio, or country</span><input type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} placeholder="Filter loaded developers" /></label>
+      {error && <p className="admin-error admin-action-message" role="alert">{error}</p>}
+      {loading && developers.length === 0 ? (
+        <div className="admin-state-card" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Loading developer accounts…</div>
+      ) : visibleDevelopers.length === 0 ? (
+        <div className="admin-empty-state"><strong>{developers.length === 0 ? "No developer accounts found." : "No accounts match this filter."}</strong><span>{developers.length === 0 ? "New developer sign-ups will appear here after registration." : "Clear the filter or load another page of accounts."}</span></div>
+      ) : (
+        <div className="admin-player-table-wrap"><table className="admin-player-table admin-developer-account-table"><thead><tr><th scope="col">Developer</th><th scope="col">Application</th><th scope="col">Joined</th><th scope="col">Last sign-in</th><th scope="col">Signup/login origin</th></tr></thead><tbody>
+          {visibleDevelopers.map((developer) => <tr key={developer.id}><td>{developer.fullName && <strong className="admin-account-person-name">{developer.fullName}</strong>}{developer.email ? <a href={`mailto:${developer.email}`}>{developer.email}</a> : <span>Email unavailable</span>}{developer.developerName && <small>Studio: {developer.developerName}</small>}{(developer.country || developer.phone) && <small>{[developer.country, developer.phone].filter(Boolean).join(" · ")}</small>}<small>{developer.emailVerified ? "Email verified" : "Email not confirmed"}</small></td><td><span className={`admin-player-badge${developer.developerStatus === "approved" ? " admin-player-badge-approved" : developer.developerStatus === "reviewing" ? " admin-player-badge-reviewing" : ""}`}>{developer.developerStatus === "approved" ? <ShieldCheck size={12} aria-hidden="true" /> : developer.developerStatus === "reviewing" ? <Clock3 size={12} aria-hidden="true" /> : <Users size={12} aria-hidden="true" />}{developerAccountStatusLabel(developer.developerStatus)}</span></td><td>{formatDate(developer.joinedAt)}</td><td>{formatDate(developer.lastSignInAt)}</td><td><details className="admin-account-activity-details"><summary>View details</summary><AccountAuthActivity activity={developer.authActivity} /></details></td></tr>)}
+        </tbody></table></div>
+      )}
+      {nextPage !== null && <div className="admin-player-pagination"><span>Page {page}</span><button className="button button-quiet" type="button" onClick={() => void loadPage(nextPage, true)} disabled={loadingMore}>{loadingMore ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Clock3 size={14} aria-hidden="true" />} Load more developers</button></div>}
     </section>
   );
 }
