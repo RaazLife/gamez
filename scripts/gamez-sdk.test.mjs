@@ -199,6 +199,154 @@ test("uploaded sandbox echoes its per-frame token without broadening the target 
   assert.equal(save.data.bridgeToken, token);
 });
 
+test("SDK multiplayer creates invite rooms, tracks presence, relays messages, and leaves safely", async () => {
+  const { sdk, parent, sent, listeners } = createSdk();
+  const handleMessage = listeners.get("message");
+  handleMessage(restoreEvent({ parent, state: null }));
+  await delay(0);
+
+  const receivedMessages = [];
+  const receivedPlayers = [];
+  const receivedConnections = [];
+  const messageListener = sdk.multiplayer.onMessage((message) => receivedMessages.push(message));
+  const playersListener = sdk.multiplayer.onPlayersChanged((players) => receivedPlayers.push(players));
+  const connectionListener = sdk.multiplayer.onConnectionChanged((status) => receivedConnections.push(status));
+  const createResult = sdk.multiplayer.createRoom({ displayName: "  A\u0000da  ", maxPlayers: 4 });
+  const createRequest = messagesOfType(sent, "gamez:multiplayer:request")[0];
+  assert.equal(createRequest.targetOrigin, gamezOrigin);
+  assert.equal(createRequest.data.action, "create");
+  assert.deepEqual(createRequest.data.payload, { displayName: "Ada", maxPlayers: 4 });
+  assert.match(createRequest.data.requestId, /^mp-[a-z0-9]+-[a-z0-9]+$/i);
+
+  const hostId = "11111111-1111-4111-8111-111111111111";
+  const guestId = "22222222-2222-4222-8222-222222222222";
+  const room = {
+    code: "ABCD2345",
+    playerId: hostId,
+    displayName: "Ada",
+    maxPlayers: 4,
+    players: [{ playerId: hostId, displayName: "Ada" }],
+  };
+  const response = {
+    channel: "gamez",
+    type: "gamez:multiplayer:result",
+    version: 1,
+    requestId: createRequest.data.requestId,
+    action: "create",
+    status: "ready",
+    room,
+  };
+  handleMessage({ source: parent, origin: "https://attacker.example", data: response });
+  assert.equal((await Promise.race([createResult.then(() => "settled"), delay(0).then(() => "pending")])).toString(), "pending");
+  handleMessage({ source: parent, origin: gamezOrigin, data: response });
+  const created = await createResult;
+  assert.equal(created.status, "ready");
+  assert.equal(created.room.code, "ABCD2345");
+  assert.equal(sdk.multiplayer.currentRoom.playerId, hostId);
+
+  handleMessage({
+    source: parent,
+    origin: gamezOrigin,
+    data: {
+      channel: "gamez",
+      type: "gamez:multiplayer:event",
+      version: 1,
+      event: "players",
+      code: room.code,
+      players: room.players.concat({ playerId: guestId, displayName: "Lin" }),
+    },
+  });
+  handleMessage({
+    source: parent,
+    origin: gamezOrigin,
+    data: {
+      channel: "gamez",
+      type: "gamez:multiplayer:event",
+      version: 1,
+      event: "message",
+      code: room.code,
+      message: { playerId: guestId, type: "move", payload: { x: 3, y: 4 } },
+    },
+  });
+  handleMessage({
+    source: parent,
+    origin: gamezOrigin,
+    data: {
+      channel: "gamez",
+      type: "gamez:multiplayer:event",
+      version: 1,
+      event: "connection",
+      code: room.code,
+      status: "connected",
+    },
+  });
+  assert.equal(receivedPlayers.at(-1).length, 2);
+  assert.equal(JSON.stringify(receivedMessages[0]), JSON.stringify({ playerId: guestId, type: "move", payload: { x: 3, y: 4 } }));
+  assert.deepEqual(receivedConnections, ["connected"]);
+
+  const sendResult = sdk.multiplayer.send("move", { x: 5, y: 7 });
+  const sendRequest = messagesOfType(sent, "gamez:multiplayer:request").at(-1);
+  assert.equal(sendRequest.data.action, "send");
+  assert.deepEqual(sendRequest.data.payload, { type: "move", payload: { x: 5, y: 7 } });
+  handleMessage({ source: parent, origin: gamezOrigin, data: {
+    channel: "gamez", type: "gamez:multiplayer:result", version: 1,
+    requestId: sendRequest.data.requestId, action: "send", status: "sent",
+  } });
+  assert.equal((await sendResult).status, "sent");
+
+  const leaveResult = sdk.multiplayer.leaveRoom();
+  const leaveRequest = messagesOfType(sent, "gamez:multiplayer:request").at(-1);
+  assert.equal(leaveRequest.data.action, "leave");
+  handleMessage({ source: parent, origin: gamezOrigin, data: {
+    channel: "gamez", type: "gamez:multiplayer:result", version: 1,
+    requestId: leaveRequest.data.requestId, action: "leave", status: "left",
+  } });
+  assert.equal((await leaveResult).status, "left");
+  assert.equal(sdk.multiplayer.currentRoom, null);
+  messageListener();
+  playersListener();
+  connectionListener();
+});
+
+test("uploaded multiplayer replies require the opaque-frame token and SDK input stays bounded", async () => {
+  const token = "d".repeat(48);
+  const { sdk, parent, sent, listeners } = createSdk({ childOrigin: "null" });
+  const handleMessage = listeners.get("message");
+  handleMessage(restoreEvent({ parent, token, state: null }));
+  await delay(0);
+
+  const joinResult = sdk.multiplayer.joinRoom({ code: "abcd2345", displayName: "Mira" });
+  const joinRequest = messagesOfType(sent, "gamez:multiplayer:request")[0];
+  assert.equal(joinRequest.targetOrigin, gamezOrigin);
+  assert.equal(joinRequest.data.bridgeToken, token);
+  assert.equal(joinRequest.data.action, "join");
+  assert.equal(joinRequest.data.payload.code, "ABCD2345");
+  const playerId = "33333333-3333-4333-8333-333333333333";
+  const room = {
+    code: "ABCD2345",
+    playerId,
+    displayName: "Mira",
+    maxPlayers: 4,
+    players: [{ playerId, displayName: "Mira" }],
+  };
+  const result = {
+    channel: "gamez", type: "gamez:multiplayer:result", version: 1,
+    requestId: joinRequest.data.requestId, action: "join", status: "ready", room,
+  };
+  handleMessage({ source: parent, origin: gamezOrigin, data: { ...result, bridgeToken: "e".repeat(48) } });
+  assert.equal((await Promise.race([joinResult.then(() => "settled"), delay(0).then(() => "pending")])).toString(), "pending");
+  handleMessage({ source: parent, origin: gamezOrigin, data: { ...result, bridgeToken: token } });
+  assert.equal((await joinResult).room.code, "ABCD2345");
+  assert.throws(() => sdk.multiplayer.createRoom({ maxPlayers: 9 }), /maxPlayers/);
+  assert.throws(() => sdk.multiplayer.joinRoom({ code: "bad" }), /Room codes/);
+  assert.throws(() => sdk.multiplayer.send("bad type", {}), /Message type/);
+  assert.throws(() => sdk.multiplayer.send("move", { data: "x".repeat(5000) }), /4 KiB/);
+
+  const pendingLeave = sdk.multiplayer.leaveRoom();
+  sdk.destroy();
+  assert.equal((await pendingLeave).status, "unavailable");
+});
+
 test("rejects unsafe Gamez origins and removes the message listener on destroy", () => {
   const { sdk, listeners } = createSdk();
   assert.throws(() => createSdk({ options: { gamezOrigin: "http://outside.example" } }), /HTTPS origin/);

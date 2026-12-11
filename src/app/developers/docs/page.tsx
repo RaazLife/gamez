@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
   title: "Independent Developer Handbook",
-  description: "Build, upload, or host an HTML5 game on PlayThox and add optional player checkpoint sync with the versioned PlayThox SDK.",
+  description: "Build, upload, or host a browser game on PlayThox with optional player saves, cross-device multiplayer rooms, and cooperative house-promotion breaks.",
   alternates: { canonical: "/developers/docs" },
 };
 
@@ -38,6 +38,40 @@ async function showBreakAtLevelEnd() {
   if (!result || result.status === "unavailable" || result.status === "shown") game.resume();
 }`;
 
+const multiplayerExample = `async function hostRoom() {
+  const result = await gamez?.multiplayer?.createRoom({
+    displayName: "Ada",
+    maxPlayers: 4,
+  });
+  if (result?.status !== "ready") return showSoloMode();
+
+  showInviteCode(result.room.code);
+  gamez.multiplayer.onPlayersChanged((players) => renderPlayers(players));
+  gamez.multiplayer.onMessage(({ playerId, type, payload }) => {
+    if (type === "player-move" && isValidMove(payload)) {
+      applyRemoteMove(playerId, payload);
+    }
+  });
+}
+
+async function joinRoom(code) {
+  const result = await gamez?.multiplayer?.joinRoom({
+    code,
+    displayName: "Lin",
+  });
+  if (result?.status !== "ready") return showSoloMode();
+  showInviteCode(result.room.code);
+}
+
+async function sendMove(move) {
+  const result = await gamez?.multiplayer?.send("player-move", move);
+  if (result?.status !== "sent") queueOrRetryMove(move);
+}
+
+async function exitRoom() {
+  await gamez?.multiplayer?.leaveRoom();
+}`;
+
 export default function DeveloperDocsPage() {
   return (
     <>
@@ -67,6 +101,7 @@ export default function DeveloperDocsPage() {
             <a href="#build-paths">Build paths</a>
             <a href="#review-release">Review and release</a>
             <a href="#save-sync">Save and sync</a>
+            <a href="#multiplayer">Multiplayer</a>
             <a href="#ads">Advertising</a>
           </nav>
 
@@ -171,14 +206,48 @@ export default function DeveloperDocsPage() {
               <article><code>gamez.save(state, metrics?)</code><p>Send a JSON object and optional <code>{"{ score, playedSeconds }"}</code>. Returns false before restore, outside an iframe, after destroy, or during the one-second throttle.</p></article>
               <article><code>gamez.requestRestore()</code><p>Ask the parent to resend the current checkpoint after the initial restore handshake.</p></article>
               <article><code>gamez.ready()</code><p>Use this when <code>autoReady: false</code>; it tells PlayThox that your game has applied the restored state.</p></article>
-              <article><code>gamez.ads.requestBreak({"{ placement }"})</code><p>Optional placements are <code>level-end</code>, <code>pause</code>, or <code>user-requested</code>. Pause first; await a result of <code>{"{ status: \"shown\" | \"unavailable\" }"}</code> before resuming. Only a PlayThox house promotion is available today.</p></article>
+              <article><code>gamez.ads.requestBreak({"{ placement }"})</code><p>Optional placements are <code>level-end</code>, <code>pause</code>, or <code>user-requested</code>. Pause first; await a result of <code>{"{ status: \"shown\" | \"unavailable\" }"}</code> before resuming. The PlayThox house-promotion break integration was already updated in the prior SDK release and remains available; it is not paid advertising.</p></article>
+              <article><code>gamez.multiplayer.createRoom(options)</code><p>Create a temporary room and share its eight-character invite code. Room sizes are 2–8 (default 4); the caller gets a room summary with a random player ID and current players.</p></article>
+              <article><code>gamez.multiplayer.joinRoom({"{ code, displayName }"})</code><p>Join a room for the current published game using its invite code. A full, expired, or different-game room is rejected.</p></article>
+              <article><code>gamez.multiplayer.send(type, payload)</code><p>Broadcast a JSON object (up to 4 KiB) to room peers. Use message types of 1–48 letters, numbers, dots, underscores, or hyphens; limit traffic to 20 messages/second per player.</p></article>
+              <article><code>gamez.multiplayer.onMessage(callback)</code><p>Subscribe to transient peer messages with <code>{"{ playerId, type, payload }"}</code>. The returned function unsubscribes. Broadcast acknowledgement is not a guarantee of delivery or game-state agreement.</p></article>
+              <article><code>gamez.multiplayer.onPlayersChanged(callback)</code><p>Subscribe to live room presence; the returned function unsubscribes. <code>onConnectionChanged(callback)</code> reports connection transitions.</p></article>
+              <article><code>gamez.multiplayer.leaveRoom()</code><p>Leave the current room and release the temporary player session. The SDK also asks the parent to clean up on destroy/frame close.</p></article>
             </div>
             <p className="developer-doc-muted">The production script is <a href="/sdk/v1.js" target="_blank" rel="noopener noreferrer">/sdk/v1.js</a>. Pin that versioned URL in your game. Local PlayThox development can use an exact localhost origin; hosted games must set the production PlayThox origin.</p>
           </section>
 
+          <section id="multiplayer" className="developer-doc-section" aria-labelledby="multiplayer-title">
+            <div className="developer-doc-section-heading">
+              <span className="article-index">04 / CROSS-DEVICE MULTIPLAYER</span>
+              <h2 id="multiplayer-title">Invite a friend into the same live game room.</h2>
+              <p>SDK v1 rooms work in desktop and mobile browsers, including installed PWAs. One player creates a room and shares its eight-character code; friends enter that code from another device to join the same published game.</p>
+            </div>
+            <div className="developer-doc-sdk-layout">
+              <div className="developer-doc-copy">
+                <h3>Room flow</h3>
+                <ul>
+                  <li>Load <code>/sdk/v1.js</code> and call <code>GamezSDK.connect()</code> as usual. The room API becomes available after the player has started the game and the restore handshake is complete.</li>
+                  <li>Create a room with <code>createRoom({"{ displayName, maxPlayers }"})</code>, show <code>result.room.code</code>, and let the game UI collect the code for <code>joinRoom({"{ code, displayName }"})</code>. Invite codes are case-insensitive; show a solo/offline path if a room is unavailable.</li>
+                  <li>Room capacity is 2–8 players (four by default). Presence updates arrive through <code>onPlayersChanged</code>; connection transitions arrive through <code>onConnectionChanged</code>. Rooms are temporary and expire after two hours without a live member.</li>
+                  <li>Use <code>send(type, payload)</code> and <code>onMessage(callback)</code> for real-time game events. Messages are transient, JSON-object payloads capped at 4 KiB and 20 per second per player. The service does not save or replay game state.</li>
+                  <li>Validate every incoming event against your game rules. The SDK is a transport and presence layer—not an authoritative game server, anti-cheat system, state reconciler, or guaranteed-delivery queue. Add sequencing, acknowledgements, and resynchronization where your game needs them.</li>
+                </ul>
+                <h3>Privacy and platform</h3>
+                <p>Room sessions use random temporary player IDs and optional display names. The bearer credential and Realtime topic stay in the PlayThox parent; game code receives only its public room summary and player messages. Do not put account credentials, personal information, secrets, or trusted game decisions in client messages: every player can inspect and modify their own client.</p>
+                <p>Only currently published games with a signed publishing agreement can open rooms. Browser/PWA support is in scope; native iOS and Android SDKs are not included in this release. Test invite entry, reconnects, orientation changes, and mobile background/resume behavior on the devices you support.</p>
+              </div>
+              <div className="developer-doc-example">
+                <div className="developer-doc-example-heading"><span><Code2 size={13} aria-hidden="true" /> Cross-device room integration</span><a href="/sdk/v1.js" target="_blank" rel="noopener noreferrer">SDK source <ExternalLink size={12} aria-hidden="true" /></a></div>
+                <pre aria-label="PlayThox SDK multiplayer room example"><code>{multiplayerExample}</code></pre>
+                <p>A successful <code>send()</code> means the realtime service accepted the broadcast, not that every peer processed it. Keep critical game state recoverable and handle <code>unavailable</code> results without blocking solo play.</p>
+              </div>
+            </div>
+          </section>
+
           <section id="ads" className="developer-doc-section" aria-labelledby="ads-title">
             <div className="developer-doc-section-heading">
-              <span className="article-index">04 / ADS & MONETIZATION</span>
+              <span className="article-index">05 / ADS & MONETIZATION</span>
               <h2 id="ads-title">House promotions are live; paid ads are not.</h2>
               <p>PlayThox can promote published games below the player, in the large-screen sidebar, and at optional SDK-requested breaks.</p>
             </div>
