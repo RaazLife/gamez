@@ -1,17 +1,22 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { ArrowUpRight, Heart } from "lucide-react";
-import type { Game } from "@/lib/games";
+import { ArrowUpRight, Flame, Heart, Sparkles, Star } from "lucide-react";
+import type { Game, GameDiscoveryStats } from "@/lib/games";
 
 type GameCardProps = {
   game: Game;
   saved?: boolean;
   onToggleSaved?: (slug: string) => void;
   featured?: boolean;
+  discovery?: GameDiscoveryStats;
 };
 
-export function GameCard({ game, saved = false, onToggleSaved, featured = false }: GameCardProps) {
+function formatCount(value: number) {
+  return new Intl.NumberFormat("en-IN", { notation: value >= 1_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
+}
+
+export function GameCard({ game, saved = false, onToggleSaved, featured = false, discovery }: GameCardProps) {
   return (
     <article className={`game-card${featured ? " game-card-featured" : ""}`} style={{ "--game-accent": game.accent } as CSSProperties}>
       <Link className="game-card-link" href={`/games/${game.slug}`} aria-label={`Play ${game.title}`}>
@@ -42,6 +47,13 @@ export function GameCard({ game, saved = false, onToggleSaved, featured = false 
               <h3>{game.title}</h3>
             </div>
             <p>{game.kicker}</p>
+            {discovery && (discovery.playCount > 0 || discovery.ratingCount > 0 || discovery.isNewlyLaunched) && (
+              <span className="game-card-proof" aria-label={`${discovery.playCount} recorded plays${discovery.ratingCount ? `, rated ${discovery.averageRating.toFixed(1)} from ${discovery.ratingCount} players` : ""}`}>
+                {discovery.playCount > 0 && <span><Flame size={11} aria-hidden="true" /> {formatCount(discovery.playCount)} plays</span>}
+                {discovery.ratingCount > 0 && <span><Star size={10} fill="currentColor" aria-hidden="true" /> {discovery.averageRating.toFixed(1)}</span>}
+                {discovery.isNewlyLaunched && <span className="game-card-new"><Sparkles size={10} aria-hidden="true" /> NEW</span>}
+              </span>
+            )}
           </div>
           <span className="game-card-category">{game.genre}</span>
         </div>

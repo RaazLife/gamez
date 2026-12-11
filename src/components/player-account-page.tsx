@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import { ArrowRight, Clock3, Gamepad2, LoaderCircle, LogOut, RefreshCw, Save, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { AccountAuthActivity } from "@/components/account-auth-activity";
 import { usePlayerAuth } from "@/components/player-auth";
@@ -60,6 +60,17 @@ function formatDuration(seconds: number) {
   if (safeSeconds < 60) return `${safeSeconds} sec saved`;
   const minutes = Math.floor(safeSeconds / 60);
   return `${minutes} min saved`;
+}
+
+function coverImageStyle(value: string | null): CSSProperties | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return undefined;
+    return { backgroundImage: `url(${JSON.stringify(url.href)})` };
+  } catch {
+    return undefined;
+  }
 }
 
 export function PlayerAccountPage() {
@@ -189,11 +200,21 @@ export function PlayerAccountPage() {
   const stats = hasLoadedAccount ? data?.stats : null;
   const playedGames = hasLoadedAccount ? data?.playedGames ?? [] : [];
   const savedProgress = hasLoadedAccount ? data?.savedProgress ?? [] : [];
+  const accountName = (profileDraft.fullName?.trim() || account?.displayName?.trim() || "").split(/\s+/)[0];
+  const greetingName = accountName || "player";
+  const avatarInitial = accountName ? accountName.charAt(0).toUpperCase() : "G";
 
   return (
     <section className="player-self-account" aria-label="Your player account">
       <div className="player-self-account-heading">
-        <div><span className="article-index">YOUR PLAYER ACCOUNT</span><h2>Good to see you, player.</h2><p>Only your player account can view these details, play stats, and cloud checkpoints.</p></div>
+        <div className="player-self-account-welcome">
+          <span className="player-self-account-avatar" aria-hidden="true">{avatarInitial}</span>
+          <div>
+            <span className="player-self-account-eyebrow"><span className="player-self-account-online" /> PLAYER DASHBOARD · PRIVATE TO YOU</span>
+            <h2>Welcome back, {greetingName}.</h2>
+            <p>Pick up your progress or find a new game to play.</p>
+          </div>
+        </div>
         <div className="player-self-account-actions">
           <button className="button button-quiet" type="button" onClick={() => void loadAccount(user.id)} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Refresh</button>
           <button className="button button-quiet" type="button" onClick={() => void handleSignOut()}><LogOut size={14} aria-hidden="true" /> Sign out</button>
@@ -239,7 +260,10 @@ export function PlayerAccountPage() {
             <ul className="player-self-game-list">
               {playedGames.map((game) => (
                 <li key={game.gameSlug}>
-                  <div><strong>{game.title}</strong><span>{game.playCount} {game.playCount === 1 ? "play" : "plays"} · last played {formatDate(game.lastPlayedAt)}</span></div>
+                  <div className="player-self-game-main">
+                    <span className="player-self-game-art" style={coverImageStyle(game.coverUrl)} aria-hidden="true">{!game.coverUrl?.startsWith("https://") && <Gamepad2 size={15} />}</span>
+                    <span className="player-self-game-copy"><strong>{game.title}</strong><span>{game.playCount} {game.playCount === 1 ? "play" : "plays"} · last played {formatDate(game.lastPlayedAt)}</span></span>
+                  </div>
                   {game.available ? <Link href={`/games/${game.gameSlug}`}>Open game <ArrowRight size={13} aria-hidden="true" /></Link> : <span className="player-self-unavailable">Not currently listed</span>}
                 </li>
               ))}
@@ -259,7 +283,10 @@ export function PlayerAccountPage() {
             <ul className="player-self-game-list player-self-save-list">
               {savedProgress.map((progress) => (
                 <li key={progress.gameSlug}>
-                  <div><strong>{progress.title}</strong><span>Score {progress.score} · {formatDuration(progress.playedSeconds)} · saved {formatDate(progress.updatedAt)}</span></div>
+                  <div className="player-self-game-main">
+                    <span className="player-self-game-art" style={coverImageStyle(progress.coverUrl)} aria-hidden="true">{!progress.coverUrl?.startsWith("https://") && <Gamepad2 size={15} />}</span>
+                    <span className="player-self-game-copy"><strong>{progress.title}</strong><span>Score {progress.score} · {formatDuration(progress.playedSeconds)} · saved {formatDate(progress.updatedAt)}</span></span>
+                  </div>
                   <div className="player-self-save-actions">
                     {progress.available ? <Link href={`/games/${progress.gameSlug}`}>Continue <ArrowRight size={13} aria-hidden="true" /></Link> : <span className="player-self-unavailable">Not currently listed</span>}
                     <button type="button" onClick={() => void clearProgress(progress)} disabled={Boolean(busySlug)} aria-label={`Clear saved progress for ${progress.title}`} title="Clear saved progress">

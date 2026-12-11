@@ -1,4 +1,4 @@
-import type { Game, GameReleaseInfo } from "@/lib/games";
+import type { Game, GameDiscoveryStats, GameReleaseInfo } from "@/lib/games";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 
 const revalidateSeconds = 300;
@@ -127,5 +127,67 @@ export async function getPublicGameReleaseInfo(slug: string): Promise<GameReleas
     };
   } catch {
     return null;
+  }
+}
+
+function publicDate(value: unknown) {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
+}
+
+function publicCount(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+export async function getPublicGameDiscoveryStats(): Promise<GameDiscoveryStats[]> {
+  const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
+  const publicKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!projectUrl || !publicKey) return [];
+
+  try {
+    const response = await fetch(`${projectUrl}/rest/v1/rpc/get_public_game_discovery_stats`, {
+      method: "POST",
+      headers: {
+        apikey: publicKey,
+        Authorization: `Bearer ${publicKey}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({}),
+      next: { revalidate: revalidateSeconds, tags: ["published-game-discovery"] },
+    });
+    if (!response.ok) return [];
+
+    const result: unknown = await response.json();
+    if (!Array.isArray(result)) return [];
+
+    return result.flatMap((value): GameDiscoveryStats[] => {
+      if (!value || typeof value !== "object") return [];
+      const record = value as Record<string, unknown>;
+      const slug = text(record.slug, 80);
+      const title = text(record.title, 80);
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !title) return [];
+      const averageRating = typeof record.averageRating === "number" && Number.isFinite(record.averageRating)
+        ? Math.max(0, Math.min(5, record.averageRating))
+        : 0;
+      return [{
+        slug,
+        title,
+        genre: text(record.genre, 40, "Casual"),
+        coverUrl: safeHttpsUrl(text(record.coverUrl, 2048)),
+        versionNumber: Math.max(1, publicCount(record.versionNumber)),
+        publishedAt: publicDate(record.publishedAt),
+        releasedAt: publicDate(record.releasedAt),
+        playCount: publicCount(record.playCount),
+        playerCount: publicCount(record.playerCount),
+        activePlayers30d: publicCount(record.activePlayers30d),
+        ratingCount: publicCount(record.ratingCount),
+        averageRating,
+        likes: publicCount(record.likes),
+        trendingScore: publicCount(record.trendingScore),
+        isNewlyLaunched: record.isNewlyLaunched === true,
+        isRecentlyUpdated: record.isRecentlyUpdated === true,
+      }];
+    });
+  } catch {
+    return [];
   }
 }
