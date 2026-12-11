@@ -1,4 +1,4 @@
-# Gamez partner onboarding checklist
+# PlayThox partner onboarding checklist
 
 This is an operational checklist, not legal advice or a publishing agreement. Ask qualified counsel to prepare/review the actual license and privacy/ad disclosures for the jurisdictions you serve.
 
@@ -6,7 +6,7 @@ This is an operational checklist, not legal advice or a publishing agreement. As
 
 Ask for:
 
-- A verified Gamez account for the developer. New submissions are associated with the signed-in account; a confirmed account may claim older submissions only when its email matches the existing contact email.
+- A verified PlayThox account for the developer. New submissions are associated with the signed-in account; a confirmed account may claim older submissions only when its email matches the existing contact email.
 - Developer or studio name, a contact email, developer website, game title, genre, short player-facing description, controls, age guidance, and original artwork or a cleared artwork URL.
 - One of three game paths: the browser code studio, an imported ZIP/folder with `index.html` at its root, or a public HTTPS game URL that permits embedding.
 - A list of third-party SDKs, analytics, ads, login or payment features, external network calls, and any personal data the game collects.
@@ -19,20 +19,20 @@ A checkbox on the intake form is only a screening step; it is not the publicatio
 Before publishing, obtain written permission from the actual rights holder (or an authorized representative) that clearly covers:
 
 - The specific game, version, title, logos, screenshots, music, fonts, characters, and other assets used in the listing or build.
-- The right to host or embed the game, make it available to players, and promote it on Gamez using the approved title and artwork.
-- Whether Gamez may place advertising around the game, whether in-game ads or SDKs are permitted, and who controls those placements.
+- The right to host or embed the game, make it available to players, and promote it on PlayThox using the approved title and artwork.
+- Whether PlayThox may place advertising around the game, whether in-game ads or SDKs are permitted, and who controls those placements.
 - Commercial terms: any revenue share, calculation basis, reporting, payment schedule, taxes, currency, refunds/chargebacks, and thresholds.
 - Territory, term, exclusivity (if any), updates, maintenance, support contacts, takedown process, and what happens to player data or analytics when the agreement ends.
 - The developer's warranties about ownership/third-party licenses, age suitability, privacy disclosures, security, and compliance with the agreed markets.
 
-Do not copy or rehost games from other portals without explicit permission. A game's presence on another site, a downloadable ZIP, or an embed URL is not proof that Gamez may distribute or monetize it. Check the third-party terms and the rights to every bundled asset.
+Do not copy or rehost games from other portals without explicit permission. A game's presence on another site, a downloadable ZIP, or an embed URL is not proof that PlayThox may distribute or monetize it. Check the third-party terms and the rights to every bundled asset.
 
 ## Manual review and safe release
 
 1. Keep new listings in `pending`; never render a submission directly from the intake table.
 2. For URL submissions, verify HTTPS, embedding permission, the fallback link, mobile behavior, external services, and whether the game follows the agreed terms.
 3. For ZIP submissions, keep the object private during review. Inspect before extraction; reject archive path traversal, symlinks, zip bombs, unexpected executables, malicious scripts, undisclosed trackers, and content outside the site's acceptance policy. The publisher repeats structural checks before extracting: a root `index.html` is required; unsafe/hidden paths, symlinks, executable files, nested archives, malformed data, over 300 entries, files over 32 MiB, and total extracted builds over 120 MiB are rejected. The ZIP upload itself is limited to 50 MiB.
-4. Do not execute an unreviewed build on the Gamez origin. After approval, uploaded ZIPs are extracted to a unique release path in the public `game-builds` bucket on Supabase's separate HTTPS storage origin. The submitted ZIP remains private in `game-submissions`. Supabase serves HTML objects as plain text, so the player fetches only the root `index.html`, creates a `text/html` Blob URL, and opens it in an opaque-origin sandbox; the injected base URL keeps relative assets pointed at that same release directory. Verify the generated preview works on desktop and mobile. Do not grant `allow-top-navigation`, pop-ups, or same-origin privileges to uploaded builds.
+4. Do not execute an unreviewed build on the PlayThox origin. After approval, uploaded ZIPs are extracted to a unique release path in the public `game-builds` bucket on Supabase's separate HTTPS storage origin. The submitted ZIP remains private in `game-submissions`. Supabase serves HTML objects as plain text, so the player fetches only the root `index.html`, creates a `text/html` Blob URL, and opens it in an opaque-origin sandbox; the injected base URL keeps relative assets pointed at that same release directory. Verify the generated preview works on desktop and mobile. Do not grant `allow-top-navigation`, pop-ups, or same-origin privileges to uploaded builds.
 5. Confirm the separate signed agreement, attribution, license state, public launch URL or generated ZIP launch, description, age guidance, and final preview. Reviewer approval alone is not publication. For a public release, use the private admin dashboard's separate **Set up publishing** action on an approved submission; hosted submissions need a public HTTPS URL on a separate origin, while uploaded submissions use the generated static-host URL and need no developer-supplied launch URL. Record an internal agreement reference and signed date, complete the hosting review notes, and confirm both release safeguards. The server requires an approved submission, retains HTTPS/origin and ZIP-safety checks, and records the agreement/hosting audit details before setting `license_status = 'signed'` and `is_published = true`.
 6. Keep a contact and takedown process. If a rights dispute or security issue is reported, disable the published row and remove/disable the build while investigating.
 

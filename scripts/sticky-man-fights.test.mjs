@@ -23,7 +23,7 @@ test("the sample shows static intermission ad-space placeholders only on result 
   assert.doesNotMatch(game, /googlesyndication|adsbygoogle|googletag\.pubads/);
 });
 
-test("the sample accepts the Gamez v1 bridge from its exact parent and echoes uploaded-build tokens", () => {
+test("the sample accepts the PlayThox v1 bridge from its exact parent and echoes uploaded-build tokens", () => {
   assert.match(game, /const ALLOWED_GAMEZ_ORIGINS = new Set\(\["https:\/\/gamez-psi\.vercel\.app"\]\)/);
   assert.match(game, /event\.source !== window\.parent/);
   assert.match(game, /message\.type !== "gamez:session:restore"/);
@@ -32,5 +32,5 @@ test("the sample accepts the Gamez v1 bridge from its exact parent and echoes up
   assert.match(game, /type: "gamez:session:save"/);
   assert.match(game, /\.\.\.\(gamezBridgeToken \? \{ bridgeToken: gamezBridgeToken \} : \{\}\)/);
   assert.doesNotMatch(game, /gamezPlayerSignedIn/);
-  assert.match(readme, /echoes Gamez's per-frame token/);
+  assert.match(readme, /echoes PlayThox's per-frame token/);
 });

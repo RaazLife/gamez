@@ -72,7 +72,7 @@ export async function POST(request: Request) {
     .select("id");
 
   if (claimGamesError) {
-    return developerJson({ error: "Older submissions were linked, but Gamez could not finish claiming their published listings. Retry from the developer area." }, 503);
+    return developerJson({ error: "Older submissions were linked, but PlayThox could not finish claiming their published listings. Retry from the developer area." }, 503);
   }
 
   return developerJson({

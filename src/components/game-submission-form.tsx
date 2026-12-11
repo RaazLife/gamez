@@ -231,7 +231,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Checking your developer account.</strong><p>Sign in with a verified developer account before sending a submission.</p></div></div>;
   }
   if (!client) {
-    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>Gamez accounts are not configured.</strong><p>Developer submissions need a verified developer account. Please try again later or contact Gamez.</p></div></div>;
+    return <div className="submission-closed" role="status"><span className="submission-closed-mark"><ShieldCheck size={19} aria-hidden="true" /></span><div><strong>PlayThox accounts are not configured.</strong><p>Developer submissions need a verified developer account. Please try again later or contact PlayThox.</p></div></div>;
   }
   if (!user) {
     return (
@@ -486,7 +486,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
   function previewHostedGame() {
     try {
       const previewUrl = safeGameLaunchUrl(sourceUrl, window.location.origin);
-      if (!previewUrl) throw new Error("Enter a public HTTPS game URL on a different origin from Gamez.");
+      if (!previewUrl) throw new Error("Enter a public HTTPS game URL on a different origin from PlayThox.");
       setHostedPreviewUrl(previewUrl);
       setDraftError("");
     } catch (error) {
@@ -519,7 +519,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       return;
     }
     if (sourceType === "hosted" && !safeGameLaunchUrl(sourceUrl, window.location.origin)) {
-      setErrorMessage("Enter a public HTTPS game URL on a different origin from Gamez.");
+      setErrorMessage("Enter a public HTTPS game URL on a different origin from PlayThox.");
       return;
     }
     if (sourceType !== "hosted" && (!buildFiles || !Object.hasOwn(buildFiles, "index.html"))) {
@@ -759,7 +759,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
             <label className={`source-choice-card${sourceType === "code" ? " source-choice-active" : ""}`}>
               <input type="radio" name="sourceType" value="code" checked={sourceType === "code"} onChange={() => selectSourceType("code")} />
               <span className="source-choice-icon"><Code2 size={18} aria-hidden="true" /></span>
-              <span><strong>Build in Gamez</strong><small>Start from a small HTML/CSS/JS game—no ZIP or host required.</small></span>
+              <span><strong>Build in PlayThox</strong><small>Start from a small HTML/CSS/JS game—no ZIP or host required.</small></span>
             </label>
           </fieldset>
 
@@ -768,7 +768,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
               <span>Playable game URL <i>*</i></span>
               <input name="sourceUrl" type="url" required maxLength={2048} value={sourceUrl} placeholder="https://games.yourstudio.com/my-game/" onChange={(event) => { setSourceUrl(event.currentTarget.value); setHostedPreviewUrl(""); setRightsConfirmed(false); }} />
               <button className="button button-quiet hosted-game-preview-button" type="button" onClick={previewHostedGame} disabled={!sourceUrl.trim()}>Preview hosted game</button>
-              <small>The URL must allow embedding from Gamez. We&apos;ll also preview it in a restrictive sandbox.</small>
+              <small>The URL must allow embedding from PlayThox. We&apos;ll also preview it in a restrictive sandbox.</small>
             </label>
           ) : (
             <Html5GameBuilder
@@ -789,7 +789,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
 
           <label className="rights-confirmation">
             <input name="rightsConfirmed" type="checkbox" required checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.currentTarget.checked)} />
-            <span>I have authority to submit this game and its artwork, and can provide proof of the necessary rights. I understand this grants Gamez permission to review the submission only; publication and monetization require a separate written agreement.</span>
+            <span>I have authority to submit this game and its artwork, and can provide proof of the necessary rights. I understand this grants PlayThox permission to review the submission only; publication and monetization require a separate written agreement.</span>
           </label>
 
           <div className="submission-privacy-note">

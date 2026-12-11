@@ -60,7 +60,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     siteOrigin = new URL(siteUrl).origin;
     requestOrigin = new URL(request.url).origin;
   } catch {
-    return adminJson({ error: "The Gamez site URL is not configured safely." }, 503);
+    return adminJson({ error: "The PlayThox site URL is not configured safely." }, 503);
   }
 
   const { data: submission, error: submissionError } = await reviewer.database
@@ -94,7 +94,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (submission.source_type === "hosted") {
     launchUrl = safeGameLaunchUrl(submission.source_url ?? "", siteOrigin) ?? "";
     if (!launchUrl || isGamezOrigin(launchUrl, [siteOrigin, requestOrigin])) {
-      return adminJson({ error: "The approved hosted URL must be HTTPS and served from a host separate from Gamez." }, 400);
+      return adminJson({ error: "The approved hosted URL must be HTTPS and served from a host separate from PlayThox." }, 400);
     }
   } else if (submission.source_type === "uploaded") {
     if (!submission.build_object_path || !incomingZipPattern.test(submission.build_object_path)) {
@@ -127,7 +127,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const safeLaunchUrl = safeGameLaunchUrl(deployed.launchUrl, siteOrigin);
       if (!safeLaunchUrl || isGamezOrigin(safeLaunchUrl, [siteOrigin, requestOrigin])) {
         await removeStaticGameObjects(reviewer.database, deployed.bucket, deployed.objectPaths);
-        return adminJson({ error: "The configured static game host is not a safe HTTPS origin separate from Gamez." }, 503);
+        return adminJson({ error: "The configured static game host is not a safe HTTPS origin separate from PlayThox." }, 503);
       }
       launchUrl = safeLaunchUrl;
       uploadedBuild = { bucket: deployed.bucket, objectPaths: deployed.objectPaths };
@@ -153,16 +153,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (publishError?.code === "23505" || publishError?.code === "23514") {
       return adminJson({ error: "This version could not be released because the game or review status changed. Refresh the queue and try again." }, 409);
     }
-    return adminJson({ error: "Could not record this release. Apply the latest Gamez migration and retry." }, 503);
+    return adminJson({ error: "Could not record this release. Apply the latest PlayThox migration and retry." }, 503);
   }
 
   revalidateTag("published-games", { expire: 0 });
   scheduleDeveloperNotice({
     to: submission.developer_email,
     eventKey: `game-version:${submission.id}:published`,
-    subject: `The new version of “${game.title}” is live on Gamez`,
+    subject: `The new version of “${game.title}” is live on PlayThox`,
     heading: "Your game update is now live",
-    message: `The approved update to “${game.title}” has been released. The new version is live on Gamez, and the previous release remains recorded in version history.`,
+    message: `The approved update to “${game.title}” has been released. The new version is live on PlayThox, and the previous release remains recorded in version history.`,
     actionLabel: "Open your developer dashboard",
     actionPath: "/developers/dashboard",
   });

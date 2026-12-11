@@ -13,7 +13,7 @@ export type RoleAccessResult =
 function roleMismatchMessage(role: GamezAccountRole, expected: GamezAccountRole) {
   if (role === "admin") {
     return expected === "admin"
-      ? "This email is not authorized for the Gamez admin console."
+      ? "This email is not authorized for the PlayThox admin console."
       : "This email is reserved for admin access. Sign in at /admin.";
   }
   if (role === "developer") {
@@ -74,31 +74,31 @@ export async function ensureAccountRole(
     }
     const stored = await readStoredRole(database, user.id);
     if (!stored.ok) {
-      return { ok: false, status: 503, error: "Admin role records are unavailable. Apply the latest Gamez database migration and retry." };
+      return { ok: false, status: 503, error: "Admin role records are unavailable. Apply the latest PlayThox database migration and retry." };
     }
     if (stored.role !== "admin") {
       const { error } = await database
         .from("account_roles")
         .upsert({ user_id: user.id, role: "admin", updated_at: new Date().toISOString() }, { onConflict: "user_id" });
-      if (error) return { ok: false, status: 503, error: "Admin role records are unavailable. Apply the latest Gamez database migration and retry." };
+      if (error) return { ok: false, status: 503, error: "Admin role records are unavailable. Apply the latest PlayThox database migration and retry." };
     }
     return { ok: true, role: "admin" };
   }
 
   if (expectedRole === "admin") {
-    return { ok: false, status: 403, error: "This account is not on the server-side Gamez admin allowlist." };
+    return { ok: false, status: 403, error: "This account is not on the server-side PlayThox admin allowlist." };
   }
 
   const stored = await readStoredRole(database, user.id);
   if (!stored.ok) {
-    return { ok: false, status: 503, error: "Account role records are unavailable. Apply the latest Gamez database migration and retry." };
+    return { ok: false, status: 503, error: "Account role records are unavailable. Apply the latest PlayThox database migration and retry." };
   }
 
   let role = stored.role;
   if (!role) {
     const legacyDeveloper = await readLegacyDeveloperProfile(database, user.id);
     if (!legacyDeveloper.ok) {
-      return { ok: false, status: 503, error: "Developer role records are unavailable. Apply the latest Gamez database migration and retry." };
+      return { ok: false, status: 503, error: "Developer role records are unavailable. Apply the latest PlayThox database migration and retry." };
     }
     if (legacyDeveloper.exists) {
       role = "developer";

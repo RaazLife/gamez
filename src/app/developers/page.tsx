@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, FileArchive, ShieldCheck } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
   title: "Game Developer Partners",
-  description: "Learn how Gamez reviews HTML5 game submissions, embeds, licensing, and monetization before applying as a developer partner.",
+  description: "Learn how PlayThox reviews HTML5 game submissions, embeds, licensing, and monetization before applying as a developer partner.",
   alternates: { canonical: "/developers" },
 };
 
@@ -24,7 +25,7 @@ export default function DevelopersPage() {
           <section className="developer-hero developer-guide-hero">
             <span className="developer-eyebrow"><span /> A HOME FOR HTML5 GAMES</span>
             <h1>Independent games.<br /><em>Thoughtfully played.</em></h1>
-            <p>Independent developers can start in the browser code studio, import a ZIP or folder to edit, or submit a hosted HTTPS game. First, apply with a complete profile and verified email; a Gamez admin must approve your developer account before game uploads or submissions open. Game approval and publication remain separate safeguards.</p>
+            <p>Independent developers can start in the browser code studio, import a ZIP or folder to edit, or submit a hosted HTTPS game. First, apply with a complete profile and verified email; a PlayThox admin must approve your developer account before game uploads or submissions open. Game approval and publication remain separate safeguards.</p>
             <div className="developer-hero-actions">
               <Link className="button button-primary" href="/submit-game">Submit a game <ArrowRight size={16} aria-hidden="true" /></Link>
               <Link className="button button-quiet" href="/developers/dashboard">Developer dashboard <ArrowRight size={15} aria-hidden="true" /></Link>
@@ -47,21 +48,21 @@ export default function DevelopersPage() {
             <article className="developer-guide-card">
               <span className="developer-card-index">02 <ShieldCheck size={18} aria-hidden="true" /></span>
               <h2>Rights before release.</h2>
-              <p>Before publication, we need written permission covering the specific game and assets. You keep ownership; the agreement should state exactly what Gamez may do.</p>
+              <p>Before publication, we need written permission covering the specific game and assets. You keep ownership; the agreement should state exactly what PlayThox may do.</p>
               <ul>
                 <li>Host or embed, distribute to players, and promote the approved title.</li>
                 <li>Display approved artwork, studio name, and attribution on the listing.</li>
                 <li>Place ads around the game, plus any agreed revenue share, reporting, and payment terms.</li>
                 <li>Define term, territory, updates, takedowns, warranties, and who handles support.</li>
-                <li>The dashboard can record interest in Gamez-managed ads; that does not activate ads or replace an approved provider and signed terms.</li>
+                <li>The dashboard can record interest in PlayThox-managed ads; that does not activate ads or replace an approved provider and signed terms.</li>
               </ul>
             </article>
             <article className="developer-guide-card">
               <span className="developer-card-index">03 <Check size={18} aria-hidden="true" /></span>
               <h2>Review, agreement, then listing.</h2>
-              <p>Every title starts as private and pending. Review approval is separate from publication: we verify rights, sign the publishing agreement, and confirm safe hosting before adding an indexable Gamez page.</p>
+              <p>Every title starts as private and pending. Review approval is separate from publication: we verify rights, sign the publishing agreement, and confirm safe hosting before adding an indexable PlayThox page.</p>
               <ul>
-                <li>Submitted ZIPs stay private and are not executed on Gamez&apos;s own origin.</li>
+                <li>Submitted ZIPs stay private and are not executed on PlayThox&apos;s own origin.</li>
                 <li>Only approved, signed, safely hosted games enter the public catalogue and sitemap.</li>
                 <li>Thumbnail changes from developer accounts remain private until a reviewer approves them.</li>
                 <li>External embeds load only after a player chooses to start.</li>
@@ -83,7 +84,7 @@ export default function DevelopersPage() {
               <p className="developer-save-guide-note">State limit: 48 KiB per save. Example: <code>{'{ level: 3, bestScore: 840 }'}</code>. The full guide covers restore timing, metrics, message limits, and manual restore acknowledgements.</p>
               <Link className="button button-quiet" href="/developers/docs#save-sync"><FileArchive size={15} aria-hidden="true" /> Read the SDK integration guide</Link>
             </div>
-            <pre aria-label="Gamez SDK save bridge example"><code>{`const gamez = window.GamezSDK?.connect({
+            <pre aria-label="PlayThox SDK save bridge example"><code>{`const gamez = window.GamezSDK?.connect({
   gamezOrigin: "https://gamez-psi.vercel.app",
   onRestore({ state }) {
     if (state) game.restoreProgress(state);
@@ -113,7 +114,7 @@ function saveCheckpoint() {
         </div>
         <footer className="site-footer game-footer">
           <div className="footer-inner">
-            <Link className="brand footer-brand" href="/" aria-label="Gamez home">gamez<span className="brand-period">.</span></Link>
+            <BrandLogo className="footer-brand" />
             <p>Good games for the gaps in your day.</p>
             <Link className="footer-made footer-developer-link" href="/submit-game">SUBMIT A GAME <span>✳</span></Link>
           </div>

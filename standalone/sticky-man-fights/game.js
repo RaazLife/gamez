@@ -204,9 +204,9 @@
     if (message) {
       status.textContent = message;
     } else if (!gamezBridgeAvailable) {
-      status.textContent = "Progress saves in this browser only. Sign in on the Gamez game page to sync it to your account.";
+      status.textContent = "Progress saves in this browser only. Sign in on the PlayThox game page to sync it to your account.";
     } else {
-      status.textContent = "Connected to Gamez. Checkpoints are sent to your Gamez player session and kept in this browser.";
+      status.textContent = "Connected to PlayThox. Checkpoints are sent to your PlayThox player session and kept in this browser.";
     }
   }
 
@@ -220,7 +220,7 @@
       playedSeconds: Math.floor(model.elapsed),
       ...(gamezBridgeToken ? { bridgeToken: gamezBridgeToken } : {}),
     }, gamezOrigin);
-    renderSaveStatus("Checkpoint sent to Gamez. Browser progress is saved on this device too.");
+    renderSaveStatus("Checkpoint sent to PlayThox. Browser progress is saved on this device too.");
   }
 
   function receiveGamezMessage(event) {
@@ -262,7 +262,7 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(currentCheckpoint()));
     } catch {
-      // A private browser can still play; Gamez will retain the account save.
+      // A private browser can still play; PlayThox will retain the account save.
     }
     window.parent.postMessage({
       channel: "gamez",
@@ -270,7 +270,7 @@
       ...(gamezBridgeToken ? { bridgeToken: gamezBridgeToken } : {}),
     }, gamezOrigin);
     saveProgress();
-    renderSaveStatus("Gamez save bridge connected. Checkpoints save locally and can sync through your Gamez account.");
+    renderSaveStatus("PlayThox save bridge connected. Checkpoints save locally and can sync through your PlayThox account.");
     renderMenu(Math.min(unlockedLevel, selectedLevel));
   }
 

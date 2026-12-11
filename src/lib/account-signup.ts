@@ -21,7 +21,7 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const database = getSupabaseAdmin();
   if (!projectUrl || !anonKey || !database) {
-    return json({ error: "Gamez account registration is not configured yet." }, 503);
+    return json({ error: "PlayThox account registration is not configured yet." }, 503);
   }
 
   let body: unknown;
@@ -47,7 +47,7 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
   // Fail before creating an Auth user if the production role table has not been migrated.
   const { error: roleTableError } = await database.from("account_roles").select("user_id").limit(1);
   if (roleTableError) {
-    return json({ error: "Account roles are not ready yet. Apply the latest Gamez database migration and retry." }, 503);
+    return json({ error: "Account roles are not ready yet. Apply the latest PlayThox database migration and retry." }, 503);
   }
   if (accountRole !== "admin") {
     const [profilesReady, activityReady] = await Promise.all([
@@ -55,7 +55,7 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
       database.from("account_auth_activity").select("user_id").limit(1),
     ]);
     if (profilesReady.error || activityReady.error) {
-      return json({ error: "Account profiles and sign-in activity are not ready yet. Apply the latest Gamez database migration and retry." }, 503);
+      return json({ error: "Account profiles and sign-in activity are not ready yet. Apply the latest PlayThox database migration and retry." }, 503);
     }
   }
 
@@ -70,7 +70,7 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
     // Supabase deliberately returns an identity-less user for an existing email
     // when email enumeration protection is enabled. Never reclassify that account.
     if (data.user.identities?.length === 0) {
-      return json({ error: "A Gamez account may already exist for this email. Sign in using its registered account type." }, 409);
+      return json({ error: "A PlayThox account may already exist for this email. Sign in using its registered account type." }, 409);
     }
 
     const roleInsert = await database.from("account_roles").insert({ user_id: data.user.id, role: accountRole });
@@ -81,11 +81,11 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
         .eq("user_id", data.user.id)
         .maybeSingle();
       if (!roleReadError && existingRole) {
-        return json({ error: "A Gamez account may already exist for this email. Sign in using its registered account type." }, 409);
+        return json({ error: "A PlayThox account may already exist for this email. Sign in using its registered account type." }, 409);
       }
       const { error: cleanupError } = await database.auth.admin.deleteUser(data.user.id);
       if (cleanupError) {
-        return json({ error: "Your account was created but could not be assigned a role. Contact Gamez support to finish setup." }, 503);
+        return json({ error: "Your account was created but could not be assigned a role. Contact PlayThox support to finish setup." }, 503);
       }
       return json({ error: "Account setup could not be completed. Please try registering again." }, 503);
     }
@@ -101,7 +101,7 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
       if (profileError || !activityResult.ok) {
         const { error: cleanupError } = await database.auth.admin.deleteUser(data.user.id);
         if (cleanupError) {
-          return json({ error: "Your account was created but its profile and sign-in activity could not be set up. Contact Gamez support to finish setup." }, 503);
+          return json({ error: "Your account was created but its profile and sign-in activity could not be set up. Contact PlayThox support to finish setup." }, 503);
         }
         return json({ error: "Account profile setup could not be completed. Please try registering again." }, 503);
       }

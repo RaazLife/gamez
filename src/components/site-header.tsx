@@ -1,11 +1,12 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, ChevronDown, Flame, Gamepad2, Home, LogOut, Search, Sparkles, TrendingUp, UserRound, X } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
+import { PwaInstallButton } from "@/components/pwa-install-button";
 import { useAccountAuth } from "@/components/player-auth";
 import type { GameDiscoveryStats } from "@/lib/games";
 
@@ -70,6 +71,9 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
   const [readStorageReady, setReadStorageReady] = useState(false);
   const localSearchRef = useRef<HTMLInputElement | null>(null);
+  const mobileSearchRef = useRef<HTMLInputElement | null>(null);
+  const mobileSearchPanelRef = useRef<HTMLDivElement | null>(null);
+  const mobileSearchTriggerRef = useRef<HTMLButtonElement | null>(null);
   const notificationsRef = useRef<HTMLDivElement | null>(null);
   const accountLabel = role === "developer" ? "Developer" : "Player";
   const accountHref = role === "developer" ? "/developers/account" : "/account";
@@ -78,6 +82,11 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
   const unreadCount = readStorageReady
     ? announcements.filter((item) => item.kind !== "trending" && !readNotificationIds.includes(item.id)).length
     : 0;
+  const dismissMobileSearch = useCallback((restoreFocus: boolean) => {
+    setMobileSearchOpen(false);
+    mobileSearchRef.current?.blur();
+    if (restoreFocus) window.requestAnimationFrame(() => mobileSearchTriggerRef.current?.focus());
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,9 +131,27 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
     };
   }, [notificationsOpen]);
 
+  useEffect(() => {
+    if (!mobileSearchOpen) return;
+    function closeOnOutside(event: PointerEvent) {
+      const target = event.target as Node;
+      if (mobileSearchPanelRef.current?.contains(target) || mobileSearchTriggerRef.current?.contains(target)) return;
+      dismissMobileSearch(false);
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") dismissMobileSearch(true);
+    }
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [dismissMobileSearch, mobileSearchOpen]);
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMobileSearchOpen(false);
+    dismissMobileSearch(false);
     if (onSearchChange) return;
     const query = value.trim();
     router.push(query ? `/?q=${encodeURIComponent(query)}#explore` : "/#explore");
@@ -136,10 +163,13 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
   }
 
   function toggleMobileSearch() {
-    const next = !mobileSearchOpen;
-    setMobileSearchOpen(next);
-    if (next) window.requestAnimationFrame(() => (inputRef?.current ?? localSearchRef.current)?.focus());
-    else (inputRef?.current ?? localSearchRef.current)?.blur();
+    if (mobileSearchOpen) {
+      dismissMobileSearch(false);
+      return;
+    }
+    setNotificationsOpen(false);
+    setMobileSearchOpen(true);
+    window.requestAnimationFrame(() => mobileSearchRef.current?.focus());
   }
 
   function markNotificationsRead(ids: string[]) {
@@ -164,25 +194,22 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
 
   return (
     <>
-      <header className={`site-header${showMobileNav ? " site-header-mobile-arcade" : ""}`}>
+      <header className={`site-header site-header-compact${showMobileNav ? " site-header-mobile-arcade" : ""}`}>
         <div className="header-inner">
           <div className="header-brand-group">
             {backHref && <Link className="mobile-header-back" href={backHref} aria-label="Back to the lobby"><ArrowLeft size={19} aria-hidden="true" /></Link>}
-            <Link className="brand" href="/" aria-label="Gamez home" onClick={() => setMobileSearchOpen(false)}>
-              <Image src="/brand-mark.svg" alt="" width={38} height={38} priority />
-              <span>gamez<span className="brand-period">.</span></span>
-            </Link>
+            <BrandLogo priority onClick={() => dismissMobileSearch(false)} />
           </div>
 
           <nav className="main-nav" aria-label="Main navigation">
             <Link href="/#explore" className="nav-link nav-link-active">Explore</Link>
             <Link href="/#categories" className="nav-link">Categories</Link>
-            <Link href="/#about" className="nav-link">The Gamez way</Link>
+            <Link href="/#about" className="nav-link">The PlayThox way</Link>
             <Link href="/developers" className="nav-link">For developers</Link>
           </nav>
 
           <div className="header-tools">
-            <form className={`search-box${mobileSearchOpen ? " search-box-open" : ""}`} role="search" onSubmit={handleSubmit}>
+            <form className="search-box desktop-search-box" role="search" onSubmit={handleSubmit}>
               <Search size={17} aria-hidden="true" />
               <label className="sr-only" htmlFor="site-search">Search games</label>
               <input
@@ -191,9 +218,6 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
                 type="search"
                 value={value}
                 onChange={(event) => handleChange(event.target.value)}
-                onFocus={() => {
-                  if (showMobileNav && window.matchMedia("(max-width: 560px), (max-height: 500px) and (orientation: landscape) and (max-width: 900px)").matches) setMobileSearchOpen(true);
-                }}
                 placeholder="Find a game"
                 autoComplete="off"
               />
@@ -204,15 +228,15 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
               ) : (
                 <kbd className="search-shortcut" aria-hidden="true">⌘ K</kbd>
               )}
-              <button className="mobile-search-close" type="button" aria-label="Close search" onClick={(event) => { setMobileSearchOpen(false); (inputRef?.current ?? localSearchRef.current)?.blur(); event.currentTarget.blur(); }}>
-                <X size={16} aria-hidden="true" />
-              </button>
             </form>
             <div className="header-notification-wrap" ref={notificationsRef}>
               <button
                 className={`header-notification-trigger${notificationsOpen ? " header-notification-trigger-open" : ""}`}
                 type="button"
-                onClick={() => setNotificationsOpen((open) => !open)}
+                onClick={() => {
+                  setMobileSearchOpen(false);
+                  setNotificationsOpen((open) => !open);
+                }}
                 aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
                 aria-haspopup="dialog"
                 aria-expanded={notificationsOpen}
@@ -223,7 +247,7 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
               </button>
               <div className="header-notification-panel" id="header-notification-panel" role="dialog" aria-label="Arcade updates" hidden={!notificationsOpen}>
                 <div className="header-notification-heading">
-                  <div><span>GAMEZ ARCADE</span><strong>What&apos;s new</strong></div>
+                  <div><span>PLAYTHOX ARCADE</span><strong>What&apos;s new</strong></div>
                   {unreadCount > 0 && <button type="button" onClick={() => markNotificationsRead(announcements.filter((item) => item.kind !== "trending").map((item) => item.id))}>Mark read</button>}
                 </div>
                 {!notificationsLoaded ? (
@@ -259,9 +283,7 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
                 )}
               </div>
             </div>
-            <button className="mobile-header-search" type="button" onClick={toggleMobileSearch} aria-label={mobileSearchOpen ? "Close search" : "Search games"} aria-expanded={mobileSearchOpen}>
-              {mobileSearchOpen ? <X size={19} aria-hidden="true" /> : <Search size={19} aria-hidden="true" />}
-            </button>
+            <PwaInstallButton />
             <Link className="header-cta" href={playHref ?? "/#explore"}>
               <span>{playLabel ?? "Browse games"}</span><ArrowUpRight size={16} aria-hidden="true" />
             </Link>
@@ -281,7 +303,7 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
                 </div>
               </details>
             ) : (
-              <button className="header-sign-in" type="button" onClick={() => openAuthDialog("signin")} disabled={!client}>
+              <button className="header-sign-in" type="button" onClick={() => openAuthDialog("signin")} aria-label={client ? "Sign in" : "Accounts offline"} disabled={!client}>
                 <UserRound size={15} aria-hidden="true" /><span>{client ? "Sign in" : "Accounts offline"}</span>
               </button>
             )}
@@ -290,26 +312,58 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
       </header>
 
       {showMobileNav && (
-        <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
-          <Link className={`mobile-tab${pathname === "/" ? " mobile-tab-active" : ""}`} href="/" aria-current={pathname === "/" ? "page" : undefined} onClick={() => setMobileSearchOpen(false)}>
-            <Home size={20} aria-hidden="true" /><span>Home</span>
-          </Link>
-          <button className={`mobile-tab${mobileSearchOpen ? " mobile-tab-active" : ""}`} type="button" onClick={toggleMobileSearch} aria-expanded={mobileSearchOpen}>
-            <Search size={20} aria-hidden="true" /><span>Search</span>
-          </button>
-          <Link className={`mobile-tab${pathname.startsWith("/developers/dashboard") ? " mobile-tab-active" : ""}`} href="/developers/dashboard" aria-current={pathname.startsWith("/developers/dashboard") ? "page" : undefined} onClick={() => setMobileSearchOpen(false)}>
-            <Gamepad2 size={20} aria-hidden="true" /><span>My games</span>
-          </Link>
-          {user ? (
-            <Link className={`mobile-tab${pathname === "/account" ? " mobile-tab-active" : ""}`} href={accountHref} aria-current={pathname === "/account" ? "page" : undefined} onClick={() => setMobileSearchOpen(false)}>
-              <UserRound size={20} aria-hidden="true" /><span>Account</span>
+        <>
+          <div className="mobile-search-panel" id="mobile-search-panel" ref={mobileSearchPanelRef} hidden={!mobileSearchOpen}>
+            <form className="mobile-search-form" role="search" onSubmit={handleSubmit}>
+              <Search size={18} aria-hidden="true" />
+              <div className="mobile-search-field">
+                <label className="sr-only" htmlFor="mobile-site-search">Search games</label>
+                <input
+                  id="mobile-site-search"
+                  ref={mobileSearchRef}
+                  type="search"
+                  value={value}
+                  onChange={(event) => handleChange(event.target.value)}
+                  placeholder="Find a game"
+                  autoComplete="off"
+                  enterKeyHint="search"
+                />
+              </div>
+              {value && <button className="search-clear" type="button" aria-label="Clear search" onClick={() => handleChange("")}><X size={16} aria-hidden="true" /></button>}
+              <button className="mobile-search-dismiss" type="button" aria-label="Close search" onClick={() => dismissMobileSearch(true)}><X size={17} aria-hidden="true" /></button>
+            </form>
+            <p>Search the arcade by game, category, or mood.</p>
+          </div>
+          <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+            <Link className={`mobile-tab${pathname === "/" ? " mobile-tab-active" : ""}`} href="/" aria-current={pathname === "/" ? "page" : undefined} onClick={() => dismissMobileSearch(false)}>
+              <Home size={20} aria-hidden="true" /><span>Home</span>
             </Link>
-          ) : (
-            <button className={`mobile-tab${pathname === "/account" ? " mobile-tab-active" : ""}`} type="button" onClick={() => openAuthDialog("signin")} disabled={!client}>
-              <UserRound size={20} aria-hidden="true" /><span>{pathname === "/account" ? "Player account" : "Login"}</span>
+            <button
+              className={`mobile-tab${mobileSearchOpen ? " mobile-tab-active" : ""}`}
+              id="mobile-search-trigger"
+              ref={mobileSearchTriggerRef}
+              type="button"
+              onClick={toggleMobileSearch}
+              aria-label={mobileSearchOpen ? "Close search" : "Search games"}
+              aria-expanded={mobileSearchOpen}
+              aria-controls="mobile-search-panel"
+            >
+              {mobileSearchOpen ? <X size={20} aria-hidden="true" /> : <Search size={20} aria-hidden="true" />}<span>Search</span>
             </button>
-          )}
-        </nav>
+            <Link className={`mobile-tab${pathname.startsWith("/developers/dashboard") ? " mobile-tab-active" : ""}`} href="/developers/dashboard" aria-current={pathname.startsWith("/developers/dashboard") ? "page" : undefined} onClick={() => dismissMobileSearch(false)}>
+              <Gamepad2 size={20} aria-hidden="true" /><span>My games</span>
+            </Link>
+            {user ? (
+              <Link className={`mobile-tab${pathname === "/account" ? " mobile-tab-active" : ""}`} href={accountHref} aria-current={pathname === "/account" ? "page" : undefined} onClick={() => dismissMobileSearch(false)}>
+                <UserRound size={20} aria-hidden="true" /><span>Account</span>
+              </Link>
+            ) : (
+              <button className={`mobile-tab${pathname === "/account" ? " mobile-tab-active" : ""}`} type="button" onClick={() => { dismissMobileSearch(false); openAuthDialog("signin"); }} disabled={!client}>
+                <UserRound size={20} aria-hidden="true" /><span>{pathname === "/account" ? "Player account" : "Login"}</span>
+              </button>
+            )}
+          </nav>
+        </>
       )}
     </>
   );

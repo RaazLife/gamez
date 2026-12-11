@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-label="PlayThox adaptive app icon">
+  <defs>
+    <linearGradient id="background" x1="52" y1="12" x2="460" y2="500" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D8F584"/>
+      <stop offset=".52" stop-color="#B8EF7A"/>
+      <stop offset="1" stop-color="#7FE4BD"/>
+    </linearGradient>
+    <linearGradient id="controller" x1="15" y1="18" x2="48" y2="45" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#26382E"/>
+      <stop offset="1" stop-color="#17251F"/>
+    </linearGradient>
+    <filter id="shadow" x="0" y="8" width="64" height="54" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#1E3025" flood-opacity=".2"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#background)"/>
+  <circle cx="400" cy="102" r="104" fill="#F8FFF0" opacity=".14"/>
+  <circle cx="102" cy="406" r="76" fill="#6BD9B4" opacity=".18"/>
+  <g transform="translate(-82 -80) scale(10)" filter="url(#shadow)">
+    <path d="M15.55 27.4c.86-5.12 4.61-8.4 9.48-8.4h13.94c4.87 0 8.62 3.28 9.48 8.4l1.58 9.43c.75 4.47-4.29 7.33-7.86 4.45l-5.44-4.39H27.27l-5.44 4.39c-3.57 2.88-8.61.02-7.86-4.45l1.58-9.43Z" fill="url(#controller)"/>
+    <path d="M23.8 25.1v10m-5-5h10" stroke="#D9F47B" stroke-width="3.1" stroke-linecap="round"/>
+    <circle cx="39.25" cy="27.1" r="2.15" fill="#FF8A6E"/>
+    <circle cx="43.6" cy="32.15" r="2.15" fill="#F5F2E8"/>
+    <path d="m40.5 47 1.5-3.5 1.5 3.5 3.5 1.5-3.5 1.5-1.5 3.5-1.5-3.5L37 48.5l3.5-1.5Z" fill="#F7FFF0"/>
+  </g>
+</svg>

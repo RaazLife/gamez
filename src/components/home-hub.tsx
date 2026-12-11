@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -19,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import type { Game, GameDiscoveryStats } from "@/lib/games";
+import { BrandLogo } from "@/components/brand-logo";
 import { GameCard } from "@/components/game-card";
 import { SiteHeader } from "@/components/site-header";
 
@@ -66,14 +66,25 @@ export function HomeHub({ catalogue, discoveryStats }: HomeHubProps) {
   }, []);
 
   useEffect(() => {
+    function focusSearch() {
+      const isMobile = window.matchMedia("(max-width: 560px), (max-height: 500px) and (orientation: landscape) and (max-width: 900px)").matches;
+      if (!isMobile) {
+        searchRef.current?.focus();
+        return;
+      }
+      const trigger = document.getElementById("mobile-search-trigger");
+      if (trigger?.getAttribute("aria-expanded") === "true") document.getElementById("mobile-site-search")?.focus();
+      else trigger?.click();
+    }
+
     function handleShortcut(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        searchRef.current?.focus();
+        focusSearch();
       }
       if (event.key === "/" && !["INPUT", "TEXTAREA"].includes((event.target as HTMLElement)?.tagName)) {
         event.preventDefault();
-        searchRef.current?.focus();
+        focusSearch();
       }
       if (event.key === "Escape" && document.activeElement === searchRef.current) {
         setSearch("");
@@ -239,7 +250,7 @@ export function HomeHub({ catalogue, discoveryStats }: HomeHubProps) {
                 )}
                 <a className="button button-quiet" href="#explore">Browse the arcade</a>
               </div>
-              <div className="hero-notes" aria-label="Gamez highlights">
+              <div className="hero-notes" aria-label="PlayThox highlights">
                 <span><Check size={14} aria-hidden="true" /> Reviewed releases</span>
                 <span><Check size={14} aria-hidden="true" /> Signed rights</span>
                 <span><Check size={14} aria-hidden="true" /> Safe external hosting</span>
@@ -316,7 +327,7 @@ export function HomeHub({ catalogue, discoveryStats }: HomeHubProps) {
               <p className="featured-games-footnote">Play counts are aggregate signed-in starts; guest play stays private and is not included.</p>
             </section>
           ) : (
-            <section className="mobile-featured-empty" aria-label="Gamez is growing">
+            <section className="mobile-featured-empty" aria-label="PlayThox is growing">
               <Gamepad2 size={21} aria-hidden="true" />
               <span><strong>The lobby is growing.</strong><small>Reviewed partner games will appear here.</small></span>
             </section>
@@ -412,7 +423,7 @@ export function HomeHub({ catalogue, discoveryStats }: HomeHubProps) {
               <h2 id="about-title">Big fun.<br /><em>Small commitment.</em></h2>
             </div>
             <div className="about-copy">
-              <p>Sometimes you want a whole adventure. Sometimes you just want a quick puzzle before your tea gets cold. Gamez is a growing collection of free online games made for the little gaps in your day.</p>
+              <p>Sometimes you want a whole adventure. Sometimes you just want a quick puzzle before your tea gets cold. PlayThox is a growing collection of free online games made for the little gaps in your day.</p>
               <p>Every published game runs right in your browser. Pick an arcade challenge, a gentle puzzle or a quick race; play with a keyboard, mouse or touch screen, and come back whenever you feel like it. No install, and no account is required to play.</p>
               <div className="about-facts">
                 <span><Clock3 size={15} aria-hidden="true" /> Games for a spare minute</span>
@@ -424,10 +435,7 @@ export function HomeHub({ catalogue, discoveryStats }: HomeHubProps) {
 
         <footer className="site-footer">
           <div className="footer-inner">
-            <Link className="brand footer-brand" href="/">
-              <Image src="/brand-mark.svg" alt="" width={30} height={30} />
-              <span>gamez<span className="brand-period">.</span></span>
-            </Link>
+            <BrandLogo className="footer-brand" />
             <p>Good games for the gaps in your day.</p>
             <Link className="footer-made footer-developer-link" href="/developers">FOR DEVELOPERS <span>✳</span></Link>
           </div>

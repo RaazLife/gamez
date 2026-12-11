@@ -51,7 +51,7 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
   if (!lookup.ok) return jsonError(lookup.error, lookup.status);
 
   const { data: summary, error: summaryError } = await lookup.database.rpc("get_public_game_engagement", { p_game_id: lookup.game.id });
-  if (summaryError) return jsonError("Could not load player engagement. Apply the latest Gamez migration and retry.", 503);
+  if (summaryError) return jsonError("Could not load player engagement. Apply the latest PlayThox migration and retry.", 503);
 
   let myEngagement: PlayerEngagement | null = null;
   const player = await requirePlayerAccount();
@@ -128,6 +128,6 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     }, { onConflict: "game_id,user_id" })
     .select("rating,reaction,feedback")
     .single();
-  if (error || !data) return jsonError("Could not save your game feedback. Apply the latest Gamez migration and retry.", 503);
+  if (error || !data) return jsonError("Could not save your game feedback. Apply the latest PlayThox migration and retry.", 503);
   return json({ ok: true, myEngagement: data });
 }

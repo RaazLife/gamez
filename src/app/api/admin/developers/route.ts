@@ -84,7 +84,7 @@ export async function GET(request: Request) {
 
   const [profilesResult, requestsResult] = await Promise.all([profileQuery, changeRequestQuery]);
   if (profilesResult.error || requestsResult.error) {
-    return adminJson({ error: "Could not load developer applications and profile changes. Apply the latest Gamez database migration and retry." }, 503);
+    return adminJson({ error: "Could not load developer applications and profile changes. Apply the latest PlayThox database migration and retry." }, 503);
   }
 
   const changeRequests = requestsResult.data ?? [];
@@ -183,7 +183,7 @@ export async function PATCH(request: Request) {
       p_reviewer_notes: reviewerNotes || null,
       p_reviewer_id: reviewer.user.id,
     });
-    if (reviewError) return adminJson({ error: "Could not save the developer profile decision. Apply the latest Gamez database migration and retry." }, 503);
+    if (reviewError) return adminJson({ error: "Could not save the developer profile decision. Apply the latest PlayThox database migration and retry." }, 503);
     if (!reviewedChange || typeof reviewedChange !== "object") {
       return adminJson({ error: "This profile change was reviewed by someone else. Refresh the applicant list." }, 409);
     }
@@ -191,7 +191,7 @@ export async function PATCH(request: Request) {
     scheduleDeveloperNotice({
       to: changeRequest.contact_email,
       eventKey: `developer-profile-change:${id}:${decision}`,
-      subject: decision === "approved" ? "Your Gamez developer profile changes were approved" : "Your Gamez developer profile changes need updates",
+      subject: decision === "approved" ? "Your PlayThox developer profile changes were approved" : "Your PlayThox developer profile changes need updates",
       heading: decision === "approved" ? "Your developer profile changes were approved" : "Your developer profile changes were not approved yet",
       message: decision === "approved"
         ? "Your updated developer profile is now active. You can continue managing your games from the developer dashboard."
@@ -243,16 +243,16 @@ export async function PATCH(request: Request) {
     .select(profileFields)
     .maybeSingle();
 
-  if (updateError) return adminJson({ error: "Could not save the developer decision. Apply the latest Gamez database migration and retry." }, 503);
+  if (updateError) return adminJson({ error: "Could not save the developer decision. Apply the latest PlayThox database migration and retry." }, 503);
   if (!updated) return adminJson({ error: "This application changed while it was being reviewed. Refresh the applicant list." }, 409);
 
   const notificationSubject = decision === "approved"
-    ? "Your Gamez developer account is approved"
+    ? "Your PlayThox developer account is approved"
     : decision === "rejected"
-      ? "Your Gamez developer application needs updates"
+      ? "Your PlayThox developer application needs updates"
       : decision === "pending"
-        ? "Your Gamez developer application was returned to pending review"
-        : "Your Gamez developer application is under review";
+        ? "Your PlayThox developer application was returned to pending review"
+        : "Your PlayThox developer application is under review";
   const notificationHeading = decision === "approved"
     ? "Your developer account is approved"
     : decision === "rejected"
@@ -261,7 +261,7 @@ export async function PATCH(request: Request) {
         ? "Your developer application was returned to pending review"
         : "Your developer application is under review";
   const notificationMessage = decision === "approved"
-    ? "Your developer account is verified for Gamez submissions. Sign in to your developer dashboard to manage your profile and send games for review. Game approval and publication remain separate review steps."
+    ? "Your developer account is verified for PlayThox submissions. Sign in to your developer dashboard to manage your profile and send games for review. Game approval and publication remain separate review steps."
     : decision === "rejected"
       ? "Your developer application needs updates before developer tools can be used. Review the feedback, update your profile, and reapply from your developer account page."
       : decision === "pending"

@@ -34,7 +34,7 @@ export function HostedGamePreview({ title, url, onClose }: HostedGamePreviewProp
         referrerPolicy="no-referrer"
         allow="autoplay; gamepad"
       />
-      <p className="game-build-preview-footnote">The proposed URL is loaded without Gamez credentials in a restrictive sandbox. A host that blocks embedding or requires same-origin features may not render correctly here.</p>
+      <p className="game-build-preview-footnote">The proposed URL is loaded without PlayThox credentials in a restrictive sandbox. A host that blocks embedding or requires same-origin features may not render correctly here.</p>
     </section>
   );
 }
@@ -100,7 +100,7 @@ export function GameBuildPreview({ title, archiveUrl, files, onClose, credential
           allow="autoplay; gamepad"
         />
       )}
-      <p className="game-build-preview-footnote">Local scripts and styles linked from index.html, plus their local image and font references, are loaded from this build (for example, scripts/game.js and style.css). The game runs without Gamez account credentials or access to the parent page; behavior may differ from the final hosted environment.</p>
+      <p className="game-build-preview-footnote">Local scripts and styles linked from index.html, plus their local image and font references, are loaded from this build (for example, scripts/game.js and style.css). The game runs without PlayThox account credentials or access to the parent page; behavior may differ from the final hosted environment.</p>
     </section>
   );
 }

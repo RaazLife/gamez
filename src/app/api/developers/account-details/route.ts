@@ -45,7 +45,7 @@ export async function PATCH(request: Request) {
     .single();
 
   if (error || !data) {
-    return developerJson({ error: "Could not save your personal developer details. Apply the latest Gamez database migration and retry." }, 503);
+    return developerJson({ error: "Could not save your personal developer details. Apply the latest PlayThox database migration and retry." }, 503);
   }
 
   return developerJson({ accountProfile: shapeProfile(data) });

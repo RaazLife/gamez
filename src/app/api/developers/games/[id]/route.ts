@@ -94,7 +94,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     .select("id")
     .maybeSingle();
 
-  if (updateError) return developerJson({ error: "Could not save this developer update. Apply the latest Gamez migration and retry." }, 503);
+  if (updateError) return developerJson({ error: "Could not save this developer update. Apply the latest PlayThox migration and retry." }, 503);
   if (!updatedGame) return developerJson({ error: "This game is no longer available in your developer account." }, 409);
 
   if (oldPendingPath && oldPendingPath !== artworkPath && hasArtworkChange) {
@@ -121,7 +121,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     p_developer_user_id: developer.user.id,
     p_archived_by_user_id: developer.user.id,
   });
-  if (error) return developerJson({ error: "Could not remove this project from the public lobby. Apply the latest Gamez migration and retry." }, 503);
+  if (error) return developerJson({ error: "Could not remove this project from the public lobby. Apply the latest PlayThox migration and retry." }, 503);
   if (!data || typeof data !== "object" || typeof data.slug !== "string") {
     return developerJson({ error: "This published game is not available in your developer account." }, 404);
   }

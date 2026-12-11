@@ -55,7 +55,7 @@ async function sendWorkflowNotice(notice: WorkflowNotice, audience: "developer" 
 
   const detail = notice.detail?.trim() ?? "";
   const actionUrl = safeActionUrl(notice.actionPath);
-  const audienceLabel = audience === "admin" ? "GAMEZ · REVIEW TEAM" : "GAMEZ · DEVELOPER UPDATE";
+  const audienceLabel = audience === "admin" ? "PLAYTHOX · REVIEW TEAM" : "PLAYTHOX · DEVELOPER UPDATE";
   const text = [
     notice.heading,
     "",
@@ -63,9 +63,9 @@ async function sendWorkflowNotice(notice: WorkflowNotice, audience: "developer" 
     ...(detail ? ["", `Review details: ${detail}`] : []),
     ...(actionUrl && notice.actionLabel ? ["", `${notice.actionLabel}: ${actionUrl}`] : []),
     "",
-    "Gamez · Good games for your next break",
+    "PlayThox · Good games for your next break",
   ].join("\n");
-  const html = `<!doctype html><html><body style="margin:0;background:#f4f4ee;color:#20271f;font-family:Arial,sans-serif"><div style="max-width:600px;margin:32px auto;padding:0 16px"><div style="background:#fff;border:1px solid #e2e5dc;border-radius:16px;padding:32px"><p style="margin:0 0 18px;color:#52714d;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase">${escapeHtml(audienceLabel)}</p><h1 style="margin:0 0 16px;font-size:26px;line-height:1.2">${escapeHtml(notice.heading)}</h1><p style="margin:0 0 18px;font-size:16px;line-height:1.6">${escapeHtml(notice.message).replace(/\n/g, "<br>")}</p>${detail ? `<div style="margin:20px 0;padding:16px;border-left:3px solid #78936c;background:#f6f7f2"><strong>Review details</strong><p style="margin:8px 0 0;line-height:1.6;white-space:pre-wrap">${escapeHtml(detail)}</p></div>` : ""}${actionUrl && notice.actionLabel ? `<p style="margin:24px 0"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#365d3a;color:#fff;font-weight:700;text-decoration:none">${escapeHtml(notice.actionLabel)}</a></p>` : ""}<hr style="border:0;border-top:1px solid #e2e5dc;margin:24px 0 16px"><p style="margin:0;color:#687267;font-size:13px">Gamez · Good games for your next break</p></div></div></body></html>`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f4f4ee;color:#20271f;font-family:Arial,sans-serif"><div style="max-width:600px;margin:32px auto;padding:0 16px"><div style="background:#fff;border:1px solid #e2e5dc;border-radius:16px;padding:32px"><p style="margin:0 0 18px;color:#52714d;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase">${escapeHtml(audienceLabel)}</p><h1 style="margin:0 0 16px;font-size:26px;line-height:1.2">${escapeHtml(notice.heading)}</h1><p style="margin:0 0 18px;font-size:16px;line-height:1.6">${escapeHtml(notice.message).replace(/\n/g, "<br>")}</p>${detail ? `<div style="margin:20px 0;padding:16px;border-left:3px solid #78936c;background:#f6f7f2"><strong>Review details</strong><p style="margin:8px 0 0;line-height:1.6;white-space:pre-wrap">${escapeHtml(detail)}</p></div>` : ""}${actionUrl && notice.actionLabel ? `<p style="margin:24px 0"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#365d3a;color:#fff;font-weight:700;text-decoration:none">${escapeHtml(notice.actionLabel)}</a></p>` : ""}<hr style="border:0;border-top:1px solid #e2e5dc;margin:24px 0 16px"><p style="margin:0;color:#687267;font-size:13px">PlayThox · Good games for your next break</p></div></div></body></html>`;
   const idempotencyKey = `gamez-${createHash("sha256").update(notice.eventKey).digest("hex")}`;
 
   try {

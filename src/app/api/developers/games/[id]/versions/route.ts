@@ -76,14 +76,14 @@ export async function POST(request: Request, context: RouteContext) {
     siteOrigin = new URL(siteUrl).origin;
     requestOrigin = new URL(request.url).origin;
   } catch {
-    return developerJson({ error: "The Gamez site URL is not configured safely." }, 503);
+    return developerJson({ error: "The PlayThox site URL is not configured safely." }, 503);
   }
 
   if (sourceType === "hosted") {
     if (!sourceUrlInput) return developerJson({ error: "Enter the new public HTTPS game URL." }, 400);
     sourceUrl = safeGameLaunchUrl(sourceUrlInput, siteOrigin);
     if (!sourceUrl || isGamezOrigin(sourceUrl, [siteOrigin, requestOrigin])) {
-      return developerJson({ error: "Use a public HTTPS game URL on a separate host, not the Gamez site origin." }, 400);
+      return developerJson({ error: "Use a public HTTPS game URL on a separate host, not the PlayThox site origin." }, 400);
     }
   } else {
     if (!incomingZipPattern.test(buildObjectPath)) return developerJson({ error: "The uploaded ZIP could not be verified. Upload it again." }, 400);
@@ -157,7 +157,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (insertError?.code === "23505") {
       return developerJson({ error: "An unreleased version update is already open for this game." }, 409);
     }
-    return developerJson({ error: "Could not save this version update. Apply the latest Gamez migration and retry." }, 503);
+    return developerJson({ error: "Could not save this version update. Apply the latest PlayThox migration and retry." }, 503);
   }
 
   if (savedDraft) {

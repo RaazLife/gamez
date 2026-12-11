@@ -8,7 +8,7 @@ export const revalidate = 0;
 
 export const metadata: Metadata = {
   title: "Shared game preview",
-  description: "A sandboxed HTML5 game preview shared from the Gamez builder.",
+  description: "A sandboxed HTML5 game preview shared from the PlayThox builder.",
   robots: { index: false, follow: false, noarchive: true },
   referrer: "no-referrer",
 };

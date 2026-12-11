@@ -6,7 +6,7 @@ import { siteUrl } from "@/lib/games";
 export const metadata: Metadata = {
   title: "Free Online Games — Play in Your Browser",
   description:
-    "Explore free online arcade, puzzle, racing and casual games on Gamez. Pick a game, play on any screen, and skip the downloads.",
+    "Explore free online arcade, puzzle, racing and casual games on PlayThox. Pick a game, play on any screen, and skip the downloads.",
   alternates: { canonical: "/" },
 };
 
@@ -21,21 +21,21 @@ export default async function HomePage() {
         "@type": "WebSite",
         "@id": `${siteUrl}/#website`,
         url: siteUrl,
-        name: "Gamez",
+        name: "PlayThox",
         description: "A little arcade for the in-between: free browser games for quick breaks.",
         inLanguage: "en",
       },
       {
         "@type": "Organization",
         "@id": `${siteUrl}/#organization`,
-        name: "Gamez",
+        name: "PlayThox",
         url: siteUrl,
         logo: `${siteUrl}/brand-mark.svg`,
       },
       {
         "@type": "CollectionPage",
         "@id": `${siteUrl}/#arcade`,
-        name: "Free online games on Gamez",
+        name: "Free online games on PlayThox",
         url: siteUrl,
         isPartOf: { "@id": `${siteUrl}/#website` },
         mainEntity: {

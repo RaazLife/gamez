@@ -33,7 +33,7 @@ export function validateDeveloperProfile(
   verifiedEmail: string,
 ): DeveloperProfileValidation {
   if (!isValidAccountEmail(verifiedEmail)) {
-    return { ok: false, error: "Use a valid, confirmed email address on your Gamez account." };
+    return { ok: false, error: "Use a valid, confirmed email address on your PlayThox account." };
   }
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { ok: false, error: "Complete your developer profile before applying." };

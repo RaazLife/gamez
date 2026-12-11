@@ -42,7 +42,7 @@ export async function GET(request: Request) {
 
   if (developerProfilesResult.error) return adminJson({ error: "Could not load player developer-account states." }, 503);
   if (accountProfilesResult.error || authActivityResult.error) {
-    return adminJson({ error: "Could not load player profiles and sign-in activity. Apply the latest Gamez database migration and retry." }, 503);
+    return adminJson({ error: "Could not load player profiles and sign-in activity. Apply the latest PlayThox database migration and retry." }, 503);
   }
 
   const developerStatusByUser = new Map((developerProfilesResult.data ?? []).map((profile) => [profile.user_id, profile.status]));

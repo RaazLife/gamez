@@ -106,5 +106,5 @@ test("the editor and handbook expose file actions, build checks, image linking, 
   assert.match(component, /validateGameBuild\(files\)/);
   assert.match(component, /Check build/);
   assert.match(docs, /README\.md is optional/);
-  assert.match(docs, /Gamez does not run npm scripts/);
+  assert.match(docs, /PlayThox does not run npm scripts/);
 });

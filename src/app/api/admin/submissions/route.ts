@@ -196,7 +196,7 @@ export async function PATCH(request: Request) {
     eventKey: `game-submission:${data.id}:review:${status}:${reviewChangedAt}:${randomUUID()}`,
     subject: `Review status update for “${data.title}”`,
     heading: `Your game submission was ${statusDescription}`,
-    message: `The Gamez review team ${statusDescription} for “${data.title}”.${status === "approved" && !isPublishedRecord ? " Approval is not publication; public release still requires a separate written agreement, safe hosting review, and publishing approval." : ""}${isPublishedRecord ? " This changes the review status only; the game's existing publication or archive state remains unchanged." : ""}`,
+    message: `The PlayThox review team ${statusDescription} for “${data.title}”.${status === "approved" && !isPublishedRecord ? " Approval is not publication; public release still requires a separate written agreement, safe hosting review, and publishing approval." : ""}${isPublishedRecord ? " This changes the review status only; the game's existing publication or archive state remains unchanged." : ""}`,
     detail: data.reviewer_notes,
     actionLabel: "Open your developer dashboard",
     actionPath: "/developers/dashboard",

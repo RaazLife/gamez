@@ -33,11 +33,11 @@ export async function POST(request: Request) {
   }
   const role: SelfServiceRole = requestedRole;
   const authClient = await createAccountAuthClient(role);
-  if (!authClient) return json({ error: "Gamez account authentication is not configured yet." }, 503);
+  if (!authClient) return json({ error: "PlayThox account authentication is not configured yet." }, 503);
 
   try {
     const { data, error } = await authClient.auth.getUser();
-    if (error || !data.user) return json({ error: "Sign in to your Gamez account to continue." }, 401);
+    if (error || !data.user) return json({ error: "Sign in to your PlayThox account to continue." }, 401);
     if (!data.user.email || !data.user.email_confirmed_at) {
       return json({ error: "Confirm your account email before continuing." }, 403);
     }
@@ -49,6 +49,6 @@ export async function POST(request: Request) {
     if (!access.ok) return json({ error: access.error }, access.status);
     return json({ role: access.role });
   } catch {
-    return json({ error: "Gamez account verification is temporarily unavailable." }, 503);
+    return json({ error: "PlayThox account verification is temporarily unavailable." }, 503);
   }
 }
