@@ -1,4 +1,4 @@
-import type { Game } from "@/lib/games";
+import type { Game, GameReleaseInfo } from "@/lib/games";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 
 const revalidateSeconds = 300;
@@ -93,5 +93,39 @@ export async function getPublishedGames(): Promise<Game[]> {
       .filter((game): game is Game => game !== null);
   } catch {
     return [];
+  }
+}
+
+export async function getPublicGameReleaseInfo(slug: string): Promise<GameReleaseInfo | null> {
+  const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
+  const publicKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!projectUrl || !publicKey) return null;
+
+  try {
+    const response = await fetch(`${projectUrl}/rest/v1/rpc/get_public_game_release_info`, {
+      method: "POST",
+      headers: {
+        apikey: publicKey,
+        Authorization: `Bearer ${publicKey}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ p_game_slug: slug }),
+      next: { revalidate: revalidateSeconds, tags: [`published-game-release:${slug}`] },
+    });
+    if (!response.ok) return null;
+
+    const result: unknown = await response.json();
+    const payload = Array.isArray(result) ? result[0] : result;
+    if (!payload || typeof payload !== "object") return null;
+    const record = payload as Record<string, unknown>;
+    const versionNumber = record.versionNumber;
+    const releasedAt = record.releasedAt;
+    if (typeof versionNumber !== "number" || !Number.isInteger(versionNumber) || versionNumber < 1) return null;
+    return {
+      versionNumber,
+      releasedAt: typeof releasedAt === "string" && !Number.isNaN(Date.parse(releasedAt)) ? releasedAt : null,
+    };
+  } catch {
+    return null;
   }
 }

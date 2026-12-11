@@ -20,11 +20,20 @@ import { SiteHeader } from "@/components/site-header";
 
 type HomeHubProps = { catalogue: Game[] };
 
+type MobileCategoryDefinition = { key: "mind" | "rush" | "friends"; title: string; subtitle: string; emoji: string; match: RegExp };
+
+const mobileCategoryDefinitions: MobileCategoryDefinition[] = [
+  { key: "mind", title: "Train your brain", subtitle: "Puzzles, words and little wins", emoji: "🧠", match: /puzz|memory|word|logic|brain|match/i },
+  { key: "rush", title: "Adrenaline rush", subtitle: "Quick action and fast runs", emoji: "🏎️", match: /race|racing|action|sport|arcade|drift|run/i },
+  { key: "friends", title: "With friends", subtitle: "Games to share together", emoji: "🙌", match: /friend|party|multi.?player|social|co.?op|versus/i },
+];
+
 export function HomeHub({ catalogue }: HomeHubProps) {
   const router = useRouter();
   const featuredGame = catalogue[0] ?? null;
   const [search, setSearch] = useState("");
   const [activeGenre, setActiveGenre] = useState("All games");
+  const [activeMobileCategory, setActiveMobileCategory] = useState<MobileCategoryDefinition["key"] | null>(null);
   const [savedGames, setSavedGames] = useState<string[]>([]);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -63,15 +72,23 @@ export function HomeHub({ catalogue }: HomeHubProps) {
   }, []);
 
   const categories = useMemo(() => ["All games", ...Array.from(new Set(catalogue.map((game) => game.genre)))], [catalogue]);
+  const mobileCategories = useMemo(() => mobileCategoryDefinitions.map((category) => {
+    const games = catalogue.filter((game) => category.match.test(`${game.genre} ${game.title} ${game.kicker} ${game.description}`));
+    return { ...category, games };
+  }), [catalogue]);
 
   const filteredGames = useMemo(() => {
     const query = search.trim().toLowerCase();
+    const mobileCategory = mobileCategoryDefinitions.find((category) => category.key === activeMobileCategory);
     return catalogue.filter((game) => {
-      const matchesGenre = activeGenre === "All games" || game.genre === activeGenre;
-      const matchesSearch = !query || `${game.title} ${game.genre} ${game.kicker} ${game.description}`.toLowerCase().includes(query);
+      const searchable = `${game.title} ${game.genre} ${game.kicker} ${game.description}`;
+      const matchesGenre = mobileCategory
+        ? mobileCategory.match.test(searchable)
+        : activeGenre === "All games" || game.genre === activeGenre;
+      const matchesSearch = !query || searchable.toLowerCase().includes(query);
       return matchesGenre && matchesSearch;
     });
-  }, [activeGenre, catalogue, search]);
+  }, [activeGenre, activeMobileCategory, catalogue, search]);
 
   function toggleSaved(slug: string) {
     setSavedGames((current) => {
@@ -83,6 +100,13 @@ export function HomeHub({ catalogue }: HomeHubProps) {
       }
       return updated;
     });
+  }
+
+  function chooseMobileCategory(category: MobileCategoryDefinition["key"]) {
+    setSearch("");
+    setActiveGenre("All games");
+    setActiveMobileCategory((current) => current === category ? null : category);
+    document.getElementById("explore")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function surpriseMe() {
@@ -100,8 +124,45 @@ export function HomeHub({ catalogue }: HomeHubProps) {
         playHref={featuredGame ? `/games/${featuredGame.slug}` : "/#explore"}
         playLabel={featuredGame ? "Play now" : "Browse games"}
       />
-      <main>
-        <div className="page-shell">
+      <main className="home-page">
+        <div className="page-shell home-page-shell">
+          <section className="mobile-home-categories" aria-label="Choose a game category">
+            <div className="mobile-home-section-heading"><span>FIND YOUR NEXT GAME</span><span>SWIPE TO EXPLORE</span></div>
+            <div className="mobile-category-rail">
+              {mobileCategories.map((category) => (
+                <button
+                  key={category.key}
+                  className="mobile-category-card"
+                  type="button"
+                  data-tone={category.key}
+                  disabled={!category.games.length}
+                  onClick={() => chooseMobileCategory(category.key)}
+                  aria-pressed={activeMobileCategory === category.key}
+                  aria-label={`${category.title}, ${category.games.length ? `${category.games.length} games` : "more games coming soon"}`}
+                >
+                  <span className="mobile-category-emoji" aria-hidden="true">{category.emoji}</span>
+                  <span className="mobile-category-copy"><strong>{category.title}</strong><small>{category.subtitle}</small></span>
+                  <span className="mobile-category-count">{category.games.length ? `${category.games.length} ${category.games.length === 1 ? "GAME" : "GAMES"}` : "COMING SOON"}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {featuredGame ? (
+            <section className="mobile-featured-strip" aria-label={`Featured game: ${featuredGame.title}`}>
+              <Link className="mobile-featured-link" href={`/games/${featuredGame.slug}`} style={{ backgroundImage: `linear-gradient(90deg, rgba(14,17,24,.96) 0%, rgba(14,17,24,.74) 48%, rgba(14,17,24,.1) 100%), url("${featuredGame.cover}")` }}>
+                <span className="mobile-featured-kicker">FEATURED GAME</span>
+                <strong>{featuredGame.title}</strong>
+                <span className="mobile-featured-action">Play now <ArrowRight size={15} aria-hidden="true" /></span>
+              </Link>
+            </section>
+          ) : (
+            <section className="mobile-featured-empty" aria-label="Gamez is growing">
+              <Gamepad2 size={21} aria-hidden="true" />
+              <span><strong>The lobby is growing.</strong><small>Reviewed partner games will appear here.</small></span>
+            </section>
+          )}
+
           <section className="hero-panel" aria-labelledby="hero-title">
             <div className="hero-copy">
               <p className="eyebrow"><span className="eyebrow-dot" /> {featuredGame ? "A LITTLE ARCADE FOR THE IN-BETWEEN" : "A PARTNER ARCADE, BUILT WITH CARE"}</p>
@@ -164,7 +225,7 @@ export function HomeHub({ catalogue }: HomeHubProps) {
             <div className="section-heading">
               <div>
                 <p className="section-kicker">THE LOBBY <span>·</span> {catalogue.length ? `${catalogue.length} PUBLISHED ${catalogue.length === 1 ? "GAME" : "GAMES"}` : "NO PUBLISHED GAMES YET"}</p>
-                <h2 id="lobby-title">Find your kind of fun<span className="heading-period">.</span></h2>
+                <h2 id="lobby-title"><span className="desktop-lobby-title">Find your kind of fun</span><span className="mobile-lobby-title">Top games to play</span><span className="heading-period">.</span></h2>
               </div>
               <button className="surprise-button" type="button" onClick={surpriseMe} disabled={!catalogue.length}>
                 <Sparkles size={15} aria-hidden="true" /> Surprise me <ArrowUpRight size={14} aria-hidden="true" />
@@ -180,7 +241,7 @@ export function HomeHub({ catalogue }: HomeHubProps) {
                     role="tab"
                     aria-selected={activeGenre === genre}
                     className={`genre-chip${activeGenre === genre ? " genre-chip-active" : ""}`}
-                    onClick={() => setActiveGenre(genre)}
+                    onClick={() => { setActiveGenre(genre); setActiveMobileCategory(null); }}
                   >
                     {genre === "All games" && <Gamepad2 size={15} aria-hidden="true" />}
                     {genre}
@@ -212,7 +273,7 @@ export function HomeHub({ catalogue }: HomeHubProps) {
                     : "Approval alone does not publish a game. Listings appear after the rights agreement is signed and the build is safely hosted."}
                 </p>
                 {catalogue.length ? (
-                  <button type="button" className="button button-dark" onClick={() => { setSearch(""); setActiveGenre("All games"); }}>Clear filters</button>
+                  <button type="button" className="button button-dark" onClick={() => { setSearch(""); setActiveGenre("All games"); setActiveMobileCategory(null); }}>Clear filters</button>
                 ) : (
                   <Link className="button button-dark" href="/developers">For game developers <ArrowRight size={15} aria-hidden="true" /></Link>
                 )}
