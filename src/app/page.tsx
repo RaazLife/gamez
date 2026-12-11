@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { HomeHub } from "@/components/home-hub";
-import { getPublishedGames } from "@/lib/catalog";
+import { getPublicGameDiscoveryStats, getPublishedGames } from "@/lib/catalog";
 import { siteUrl } from "@/lib/games";
 
 export const metadata: Metadata = {
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const catalogue = await getPublishedGames();
+  const [catalogue, discoveryStats] = await Promise.all([getPublishedGames(), getPublicGameDiscoveryStats()]);
   const homeStructuredData = {
     "@context": "https://schema.org",
     "@graph": [
@@ -66,7 +66,7 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(homeStructuredData).replace(/</g, "\\u003c") }}
       />
-      <HomeHub catalogue={catalogue} />
+      <HomeHub catalogue={catalogue} discoveryStats={discoveryStats} />
     </>
   );
 }

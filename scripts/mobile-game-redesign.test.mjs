@@ -12,18 +12,20 @@ const partnerFrame = read("src/components/partner-game-frame.tsx");
 const releaseMigration = read("supabase/migrations/20261211030937_add_public_game_release_info_rpc.sql");
 
 test("mobile site navigation keeps player login and developer games separate", () => {
-  assert.match(header, /pathname === "\/" \|\| pathname\.startsWith\("\/games\/"\)/);
+  assert.match(header, /pathname === "\/" \|\| pathname\.startsWith\("\/games\/"\) \|\| pathname === "\/account"/);
   assert.match(header, /href="\/developers\/dashboard"/);
   assert.match(header, /onClick=\{\(\) => openAuthDialog\("signin"\)\}/);
   assert.match(header, /<span>My games<\/span>/);
-  assert.match(header, /<span>Login<\/span>/);
+  assert.match(header, /pathname === "\/account" \? "Player account" : "Login"/);
 });
 
 test("mobile home has actionable genre rails and a real featured published game", () => {
   assert.match(home, /mobileCategoryDefinitions/);
   assert.match(home, /mobileCategory\.match\.test\(searchable\)/);
   assert.match(home, /className="mobile-home-categories"/);
-  assert.match(home, /className="mobile-featured-strip"/);
+  assert.match(home, /mobile-collection-card/);
+  assert.match(home, /className="featured-games-section"/);
+  assert.match(home, /featuredGames\.map\(\(game, index\)/);
   assert.match(home, /href=\{`\/games\/\$\{featuredGame\.slug\}`\}/);
   assert.match(home, /onSearchChange=\{setSearch\}/);
 });

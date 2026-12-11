@@ -9,6 +9,25 @@ export type GameSource = {
 
 export type GameReleaseInfo = { versionNumber: number; releasedAt: string | null };
 
+export type GameDiscoveryStats = {
+  slug: string;
+  title: string;
+  genre: string;
+  coverUrl: string | null;
+  versionNumber: number;
+  publishedAt: string | null;
+  releasedAt: string | null;
+  playCount: number;
+  playerCount: number;
+  activePlayers30d: number;
+  ratingCount: number;
+  averageRating: number;
+  likes: number;
+  trendingScore: number;
+  isNewlyLaunched: boolean;
+  isRecentlyUpdated: boolean;
+};
+
 export type Game = {
   slug: string;
   title: string;

@@ -9,18 +9,31 @@ import {
   ArrowUpRight,
   Check,
   Clock3,
+  Flame,
   Gamepad2,
   Heart,
   Search,
   Sparkles,
+  Star,
+  TrendingUp,
+  Users,
 } from "lucide-react";
-import type { Game } from "@/lib/games";
+import type { Game, GameDiscoveryStats } from "@/lib/games";
 import { GameCard } from "@/components/game-card";
 import { SiteHeader } from "@/components/site-header";
 
-type HomeHubProps = { catalogue: Game[] };
+type HomeHubProps = { catalogue: Game[]; discoveryStats: GameDiscoveryStats[] };
+type CollectionFilter = "all" | "trending" | "new";
 
 type MobileCategoryDefinition = { key: "mind" | "rush" | "friends"; title: string; subtitle: string; emoji: string; match: RegExp };
+
+function formatCount(value: number) {
+  return new Intl.NumberFormat("en-IN", { notation: value >= 1_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
+}
+
+function getDateValue(value: string | null | undefined) {
+  return value ? Date.parse(value) || 0 : 0;
+}
 
 const mobileCategoryDefinitions: MobileCategoryDefinition[] = [
   { key: "mind", title: "Train your brain", subtitle: "Puzzles, words and little wins", emoji: "🧠", match: /puzz|memory|word|logic|brain|match/i },
@@ -28,11 +41,11 @@ const mobileCategoryDefinitions: MobileCategoryDefinition[] = [
   { key: "friends", title: "With friends", subtitle: "Games to share together", emoji: "🙌", match: /friend|party|multi.?player|social|co.?op|versus/i },
 ];
 
-export function HomeHub({ catalogue }: HomeHubProps) {
+export function HomeHub({ catalogue, discoveryStats }: HomeHubProps) {
   const router = useRouter();
-  const featuredGame = catalogue[0] ?? null;
   const [search, setSearch] = useState("");
   const [activeGenre, setActiveGenre] = useState("All games");
+  const [activeCollection, setActiveCollection] = useState<CollectionFilter>("all");
   const [activeMobileCategory, setActiveMobileCategory] = useState<MobileCategoryDefinition["key"] | null>(null);
   const [savedGames, setSavedGames] = useState<string[]>([]);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -76,11 +89,35 @@ export function HomeHub({ catalogue }: HomeHubProps) {
     const games = catalogue.filter((game) => category.match.test(`${game.genre} ${game.title} ${game.kicker} ${game.description}`));
     return { ...category, games };
   }), [catalogue]);
+  const discoveryBySlug = useMemo(() => new Map(discoveryStats.map((item) => [item.slug, item])), [discoveryStats]);
+  const rankedGames = useMemo(() => catalogue
+    .map((game, index) => ({ game, index, stats: discoveryBySlug.get(game.slug) }))
+    .sort((left, right) => (right.stats?.trendingScore ?? 0) - (left.stats?.trendingScore ?? 0)
+      || (right.stats?.playCount ?? 0) - (left.stats?.playCount ?? 0)
+      || (right.stats?.playerCount ?? 0) - (left.stats?.playerCount ?? 0)
+      || getDateValue(right.stats?.releasedAt ?? right.stats?.publishedAt) - getDateValue(left.stats?.releasedAt ?? left.stats?.publishedAt)
+      || left.index - right.index)
+    .map(({ game }) => game), [catalogue, discoveryBySlug]);
+  const featuredGames = useMemo(() => rankedGames.slice(0, 3), [rankedGames]);
+  const featuredGame = featuredGames[0] ?? catalogue[0] ?? null;
+  const trendingGames = useMemo(() => rankedGames.filter((game) => {
+    const stats = discoveryBySlug.get(game.slug);
+    return Boolean(stats && (stats.trendingScore > 0 || stats.activePlayers30d > 0 || stats.playCount > 0));
+  }), [discoveryBySlug, rankedGames]);
+  const newlyLaunchedGames = useMemo(() => [...catalogue]
+    .filter((game) => discoveryBySlug.get(game.slug)?.isNewlyLaunched)
+    .sort((left, right) => getDateValue(discoveryBySlug.get(right.slug)?.publishedAt) - getDateValue(discoveryBySlug.get(left.slug)?.publishedAt)),
+  [catalogue, discoveryBySlug]);
 
   const filteredGames = useMemo(() => {
     const query = search.trim().toLowerCase();
     const mobileCategory = mobileCategoryDefinitions.find((category) => category.key === activeMobileCategory);
-    return catalogue.filter((game) => {
+    const collectionGames = activeCollection === "trending"
+      ? trendingGames
+      : activeCollection === "new"
+        ? newlyLaunchedGames
+        : catalogue;
+    return collectionGames.filter((game) => {
       const searchable = `${game.title} ${game.genre} ${game.kicker} ${game.description}`;
       const matchesGenre = mobileCategory
         ? mobileCategory.match.test(searchable)
@@ -88,7 +125,7 @@ export function HomeHub({ catalogue }: HomeHubProps) {
       const matchesSearch = !query || searchable.toLowerCase().includes(query);
       return matchesGenre && matchesSearch;
     });
-  }, [activeGenre, activeMobileCategory, catalogue, search]);
+  }, [activeCollection, activeGenre, activeMobileCategory, catalogue, newlyLaunchedGames, search, trendingGames]);
 
   function toggleSaved(slug: string) {
     setSavedGames((current) => {
@@ -105,7 +142,16 @@ export function HomeHub({ catalogue }: HomeHubProps) {
   function chooseMobileCategory(category: MobileCategoryDefinition["key"]) {
     setSearch("");
     setActiveGenre("All games");
+    setActiveCollection("all");
     setActiveMobileCategory((current) => current === category ? null : category);
+    document.getElementById("explore")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function chooseCollection(collection: Exclude<CollectionFilter, "all">) {
+    setSearch("");
+    setActiveGenre("All games");
+    setActiveMobileCategory(null);
+    setActiveCollection((current) => current === collection ? "all" : collection);
     document.getElementById("explore")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -145,23 +191,32 @@ export function HomeHub({ catalogue }: HomeHubProps) {
                   <span className="mobile-category-count">{category.games.length ? `${category.games.length} ${category.games.length === 1 ? "GAME" : "GAMES"}` : "COMING SOON"}</span>
                 </button>
               ))}
+              <button
+                className={`mobile-category-card mobile-collection-card${activeCollection === "trending" ? " mobile-collection-card-active" : ""}`}
+                type="button"
+                data-tone="trending"
+                onClick={() => chooseCollection("trending")}
+                aria-pressed={activeCollection === "trending"}
+                aria-label={`Trending, ${trendingGames.length} ${trendingGames.length === 1 ? "game" : "games"}`}
+              >
+                <span className="mobile-collection-icon" aria-hidden="true"><TrendingUp size={17} /></span>
+                <span className="mobile-category-copy"><strong>Trending</strong><small>Games players are into</small></span>
+                <span className="mobile-category-count">{trendingGames.length} {trendingGames.length === 1 ? "GAME" : "GAMES"}</span>
+              </button>
+              <button
+                className={`mobile-category-card mobile-collection-card${activeCollection === "new" ? " mobile-collection-card-active" : ""}`}
+                type="button"
+                data-tone="new"
+                onClick={() => chooseCollection("new")}
+                aria-pressed={activeCollection === "new"}
+                aria-label={`Newly launched, ${newlyLaunchedGames.length} ${newlyLaunchedGames.length === 1 ? "game" : "games"}`}
+              >
+                <span className="mobile-collection-icon" aria-hidden="true"><Sparkles size={17} /></span>
+                <span className="mobile-category-copy"><strong>Newly launched</strong><small>Fresh from the arcade</small></span>
+                <span className="mobile-category-count">{newlyLaunchedGames.length} {newlyLaunchedGames.length === 1 ? "GAME" : "GAMES"}</span>
+              </button>
             </div>
           </section>
-
-          {featuredGame ? (
-            <section className="mobile-featured-strip" aria-label={`Featured game: ${featuredGame.title}`}>
-              <Link className="mobile-featured-link" href={`/games/${featuredGame.slug}`} style={{ backgroundImage: `linear-gradient(90deg, rgba(14,17,24,.96) 0%, rgba(14,17,24,.74) 48%, rgba(14,17,24,.1) 100%), url("${featuredGame.cover}")` }}>
-                <span className="mobile-featured-kicker">FEATURED GAME</span>
-                <strong>{featuredGame.title}</strong>
-                <span className="mobile-featured-action">Play now <ArrowRight size={15} aria-hidden="true" /></span>
-              </Link>
-            </section>
-          ) : (
-            <section className="mobile-featured-empty" aria-label="Gamez is growing">
-              <Gamepad2 size={21} aria-hidden="true" />
-              <span><strong>The lobby is growing.</strong><small>Reviewed partner games will appear here.</small></span>
-            </section>
-          )}
 
           <section className="hero-panel" aria-labelledby="hero-title">
             <div className="hero-copy">
@@ -221,6 +276,52 @@ export function HomeHub({ catalogue }: HomeHubProps) {
             </div>
           </section>
 
+          {featuredGames.length ? (
+            <section className="featured-games-section" aria-labelledby="featured-games-title">
+              <div className="featured-games-heading">
+                <div>
+                  <span className="featured-games-kicker"><Flame size={14} aria-hidden="true" /> PLAYER PICKS · MOST PLAYED &amp; LOVED</span>
+                  <h2 id="featured-games-title">What players are into.</h2>
+                  <p>Featured picks rank by recent activity, recorded plays, and player feedback.</p>
+                </div>
+                <Link className="featured-games-link" href="#explore">Browse the full arcade <ArrowRight size={15} aria-hidden="true" /></Link>
+              </div>
+              <div className="featured-games-grid">
+                {featuredGames.map((game, index) => {
+                  const stats = discoveryBySlug.get(game.slug);
+                  const statusLabel = stats?.isNewlyLaunched ? "NEW RELEASE" : stats?.activePlayers30d ? "TRENDING" : "PLAYER PICK";
+                  return (
+                    <Link
+                      key={game.slug}
+                      className="featured-game-card"
+                      href={`/games/${game.slug}`}
+                      style={{ backgroundImage: `linear-gradient(180deg, rgba(13,19,17,.1) 0%, rgba(13,19,17,.26) 35%, rgba(13,19,17,.93) 100%), url("${game.cover}")` }}
+                      aria-label={`Featured player pick ${index + 1}: ${game.title}`}
+                    >
+                      <span className="featured-game-topline"><span>{index === 0 ? "TOP PLAYER PICK" : `FEATURED 0${index + 1}`}</span><span>{statusLabel}</span></span>
+                      <span className="featured-game-copy">
+                        <span className="featured-game-meta">{game.genre.toUpperCase()} <i>·</i> {game.playTime.toUpperCase()}</span>
+                        <strong>{game.title}</strong>
+                        <span className="featured-game-metrics">
+                          <span><Flame size={13} aria-hidden="true" /> {formatCount(stats?.playCount ?? 0)} plays</span>
+                          <span><Users size={13} aria-hidden="true" /> {formatCount(stats?.activePlayers30d ?? 0)} active</span>
+                          {stats?.ratingCount ? <span><Star size={12} fill="currentColor" aria-hidden="true" /> {stats.averageRating.toFixed(1)}</span> : null}
+                        </span>
+                      </span>
+                      <span className="featured-game-open" aria-hidden="true"><ArrowUpRight size={16} /></span>
+                    </Link>
+                  );
+                })}
+              </div>
+              <p className="featured-games-footnote">Play counts are aggregate signed-in starts; guest play stays private and is not included.</p>
+            </section>
+          ) : (
+            <section className="mobile-featured-empty" aria-label="Gamez is growing">
+              <Gamepad2 size={21} aria-hidden="true" />
+              <span><strong>The lobby is growing.</strong><small>Reviewed partner games will appear here.</small></span>
+            </section>
+          )}
+
           <section className="lobby-section" id="explore" aria-labelledby="lobby-title">
             <div className="section-heading">
               <div>
@@ -233,20 +334,31 @@ export function HomeHub({ catalogue }: HomeHubProps) {
             </div>
 
             <div className="discover-row" id="categories">
-              <div className="genre-list" role="tablist" aria-label="Filter games by category">
-                {categories.map((genre) => (
-                  <button
-                    key={genre}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeGenre === genre}
-                    className={`genre-chip${activeGenre === genre ? " genre-chip-active" : ""}`}
-                    onClick={() => { setActiveGenre(genre); setActiveMobileCategory(null); }}
-                  >
-                    {genre === "All games" && <Gamepad2 size={15} aria-hidden="true" />}
-                    {genre}
-                  </button>
-                ))}
+              <div className="collection-filter-list" role="group" aria-label="Curated game collections">
+                <button type="button" className={`collection-filter${activeCollection === "trending" ? " collection-filter-active" : ""}`} aria-pressed={activeCollection === "trending"} onClick={() => { setActiveCollection("trending"); setActiveGenre("All games"); setActiveMobileCategory(null); }}>
+                  <TrendingUp size={14} aria-hidden="true" /> Trending
+                </button>
+                <button type="button" className={`collection-filter${activeCollection === "new" ? " collection-filter-active" : ""}`} aria-pressed={activeCollection === "new"} onClick={() => { setActiveCollection("new"); setActiveGenre("All games"); setActiveMobileCategory(null); }}>
+                  <Sparkles size={14} aria-hidden="true" /> Newly launched
+                </button>
+              </div>
+              <div className="genre-list" role="tablist" aria-label="Filter games by genre">
+                {categories.map((genre) => {
+                  const selected = activeCollection === "all" && activeGenre === genre;
+                  return (
+                    <button
+                      key={genre}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      className={`genre-chip${selected ? " genre-chip-active" : ""}`}
+                      onClick={() => { setActiveGenre(genre); setActiveCollection("all"); setActiveMobileCategory(null); }}
+                    >
+                      {genre === "All games" && <Gamepad2 size={15} aria-hidden="true" />}
+                      {genre}
+                    </button>
+                  );
+                })}
               </div>
               <span className="result-count">{filteredGames.length} {filteredGames.length === 1 ? "game" : "games"}</span>
             </div>
@@ -259,21 +371,26 @@ export function HomeHub({ catalogue }: HomeHubProps) {
                     game={game}
                     saved={savedGames.includes(game.slug)}
                     onToggleSaved={toggleSaved}
-                    featured={index === 0 && activeGenre === "All games" && !search}
+                    discovery={discoveryBySlug.get(game.slug)}
+                    featured={index === 0 && activeCollection === "all" && activeGenre === "All games" && !activeMobileCategory && !search}
                   />
                 ))}
               </div>
             ) : (
               <div className="empty-state">
                 <span className="empty-state-icon"><Search size={21} aria-hidden="true" /></span>
-                <h3>{catalogue.length ? "No games match this search." : "No games are published yet."}</h3>
+                <h3>{!catalogue.length ? "No games are published yet." : activeCollection === "new" ? "No games launched in the last 30 days." : activeCollection === "trending" && !trendingGames.length ? "The charts are warming up." : "No games match this search."}</h3>
                 <p>
-                  {catalogue.length
-                    ? "Try another search or switch the category."
-                    : "Approval alone does not publish a game. Listings appear after the rights agreement is signed and the build is safely hosted."}
+                  {!catalogue.length
+                    ? "Approval alone does not publish a game. Listings appear after the rights agreement is signed and the build is safely hosted."
+                    : activeCollection === "new"
+                      ? "Check back after the next approved partner release, or browse the full catalogue."
+                      : activeCollection === "trending" && !trendingGames.length
+                        ? "Trending rankings appear as signed-in players start games and share feedback."
+                        : "Try another search or switch the category."}
                 </p>
                 {catalogue.length ? (
-                  <button type="button" className="button button-dark" onClick={() => { setSearch(""); setActiveGenre("All games"); setActiveMobileCategory(null); }}>Clear filters</button>
+                  <button type="button" className="button button-dark" onClick={() => { setSearch(""); setActiveGenre("All games"); setActiveCollection("all"); setActiveMobileCategory(null); }}>Clear filters</button>
                 ) : (
                   <Link className="button button-dark" href="/developers">For game developers <ArrowRight size={15} aria-hidden="true" /></Link>
                 )}

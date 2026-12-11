@@ -1141,3 +1141,159 @@
   .game-public-feedback li p { font-size: 9px; }
   .game-public-feedback time { font-size: 7px; }
 }
+
+/* Player hub: a personal, touch-friendly dashboard for account and cloud progress. */
+.player-account-page .page-shell { width: min(100% - 48px, 1120px); }
+.player-account-page .breadcrumb { min-height: 54px; }
+.player-account-hero { min-height: 286px; margin: 6px 0 22px; padding: clamp(27px, 4.5vw, 48px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, .54fr); align-items: center; gap: 18px; }
+.player-account-hero::after { right: 10%; bottom: -140px; }
+.player-account-hero-copy { position: relative; z-index: 2; }
+.player-account-hero .developer-eyebrow { font-size: 8px; }
+.player-account-hero h1 { margin: 14px 0 10px; font-size: clamp(38px, 5.5vw, 62px); letter-spacing: -3.3px; }
+.player-account-hero-copy > p { position: relative; z-index: 1; max-width: 530px; margin: 0; color: #687366; font-size: 12px; line-height: 1.7; }
+.player-account-hero-points { position: relative; z-index: 1; margin-top: 18px; display: flex; flex-wrap: wrap; gap: 7px 14px; color: #596856; font-size: 8px; font-weight: 700; }
+.player-account-hero-points > span { display: inline-flex; align-items: center; gap: 5px; }
+.player-account-hero-points svg { color: #799650; }
+.player-account-hero-art { position: relative; width: 100%; min-height: 198px; display: grid; place-items: center; }
+.player-account-hero-orbit { position: absolute; width: 150px; height: 150px; border: 1px solid rgba(105,132,78,.23); border-radius: 50%; }
+.player-account-hero-orbit-one { box-shadow: 0 0 0 16px rgba(105,132,78,.045); }
+.player-account-hero-orbit-two { width: 208px; height: 208px; border-color: rgba(105,132,78,.14); }
+.player-account-hero-joystick { position: relative; z-index: 1; width: 92px; height: 92px; display: grid; place-items: center; color: #d9efad; background: linear-gradient(145deg, #475c43, #293b32); border: 1px solid rgba(255,255,255,.28); border-radius: 26px; box-shadow: 0 12px 28px rgba(44,64,45,.2), inset 0 1px 0 rgba(255,255,255,.2); transform: rotate(-8deg); }
+.player-account-hero-joystick::before, .player-account-hero-joystick::after { position: absolute; width: 7px; height: 7px; content: ""; background: #d5ed9a; border-radius: 50%; box-shadow: 0 0 0 4px rgba(213,237,154,.11); }
+.player-account-hero-joystick::before { top: 20px; right: 21px; }
+.player-account-hero-joystick::after { bottom: 19px; left: 21px; width: 5px; height: 5px; }
+.player-account-hero-spark { position: absolute; z-index: 1; color: #7f9b58; font-size: 20px; }
+.player-account-hero-spark-one { top: 16px; left: 17%; }
+.player-account-hero-spark-two { right: 13%; bottom: 22px; color: #d28c64; font-size: 25px; }
+.player-account-hero-tag { position: absolute; right: 6%; bottom: 11px; z-index: 2; padding: 8px 10px; color: #f5f4e9; background: #394b3b; border: 1px solid rgba(255,255,255,.2); border-radius: 7px; font-size: 6px; font-weight: 850; letter-spacing: 1px; box-shadow: 0 7px 15px rgba(43,60,42,.14); }
+.player-account-hero-tag i { padding: 0 3px; color: #d5ed9a; font-style: normal; }
+
+.player-self-account { position: relative; padding: clamp(17px, 3.4vw, 30px); overflow: hidden; background: linear-gradient(145deg, #fffefa 0%, #fffefa 66%, #f8faf2 100%); box-shadow: 0 15px 40px rgba(37,49,40,.06); }
+.player-self-account-heading { position: relative; padding-bottom: 17px; align-items: center; border-bottom: 1px solid #edf0e8; }
+.player-self-account-welcome { min-width: 0; display: flex; align-items: center; gap: 14px; }
+.player-self-account-avatar { width: 52px; height: 52px; flex: 0 0 auto; display: grid; place-items: center; color: #31412e; background: linear-gradient(145deg, #d8f48e, #a9cf60); border: 1px solid rgba(80,112,54,.18); border-radius: 17px; box-shadow: 0 7px 16px rgba(112,145,70,.14); font-size: 22px; font-weight: 850; letter-spacing: -.8px; }
+.player-self-account-eyebrow { display: flex; align-items: center; gap: 6px; color: #829078; font-size: 7px; font-weight: 850; letter-spacing: .9px; }
+.player-self-account-online { width: 6px; height: 6px; display: inline-block; flex: 0 0 auto; background: #8daf58; border-radius: 50%; box-shadow: 0 0 0 3px rgba(141,175,88,.12); }
+.player-self-account-heading h2 { margin: 5px 0 3px; font-size: clamp(21px, 2.6vw, 28px); letter-spacing: -1px; }
+.player-self-account-heading p { max-width: 520px; font-size: 9px; }
+.player-self-account-actions { flex: 0 0 auto; }
+.player-self-account-actions .button { min-height: 35px; border: 1px solid #e5e9df; border-radius: 8px; font-size: 8px; }
+.player-self-account-actions .button:first-child { background: #f1f4eb; }
+.player-self-account-actions .button:last-child { color: #7f645c; background: transparent; border-color: #ece5df; }
+.player-self-account-actions .button:last-child:hover { color: #9b4b40; background: #fbf0ed; }
+.player-self-account-message { margin-top: 13px; }
+.player-self-profile { margin-top: 16px; padding: 16px; background: linear-gradient(135deg, #f4f6ef, #fafbf7); }
+.player-self-profile-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+.player-self-profile-grid > div { min-height: 60px; padding: 9px; border-radius: 9px; }
+.player-self-profile-grid strong { font-size: 8px; }
+.account-personal-form { align-items: end; }
+.account-personal-form > .form-field > input { min-height: 39px; }
+.account-personal-form > .button { min-height: 39px; padding: 0 12px; border-radius: 8px; }
+.account-auth-activity { padding: 15px; }
+.player-self-stats { margin-top: 14px; gap: 10px; }
+.player-self-stats article { position: relative; min-height: 111px; padding: 13px; overflow: hidden; background: linear-gradient(145deg, #f2f5eb, #eaf0df); border-color: #e1e9d6; border-radius: 11px; }
+.player-self-stats article::after { position: absolute; right: -20px; bottom: -30px; width: 78px; height: 78px; content: ""; border: 1px solid rgba(108,137,73,.12); border-radius: 50%; box-shadow: 0 0 0 11px rgba(108,137,73,.035); }
+.player-self-stats article > span { position: relative; z-index: 1; font-size: 7px; letter-spacing: .8px; }
+.player-self-stats article > strong { position: relative; z-index: 1; font-size: 27px; }
+.player-self-stats article > small { position: relative; z-index: 1; font-size: 7px; }
+.player-self-lists { margin-top: 14px; gap: 10px; }
+.player-self-list-card { padding: 13px; background: #fafbf7; border-radius: 12px; }
+.player-self-list-card .account-section-heading .account-panel-icon { width: 34px; height: 34px; }
+.player-self-list-card .account-section-heading h3 { font-size: 13px; }
+.player-self-game-list > li { padding: 9px 0; gap: 8px; }
+.player-self-game-list > li > .player-self-game-main { min-width: 0; flex: 1; display: flex; align-items: center; gap: 8px; }
+.player-self-game-art { width: 39px; height: 39px; flex: 0 0 auto; display: grid; place-items: center; color: #d6ebaa; background-color: #4a5b48; background-position: center; background-size: cover; border-radius: 9px; }
+.player-self-game-art:not([style]) { background-image: linear-gradient(135deg, #5c704e, #344a3d); }
+.player-self-game-copy { min-width: 0; display: grid; gap: 4px; }
+.player-self-game-copy strong { font-size: 9px; }
+.player-self-game-copy > span { overflow: hidden; color: #899184; font-size: 7px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.player-self-game-list > li > a { min-height: 29px; padding: 0 7px; background: #eef3e5; border: 1px solid #e5ebdc; border-radius: 7px; font-size: 7px; }
+.player-self-save-actions > a { min-height: 29px; padding: 0 7px; background: #eef3e5; border: 1px solid #e5ebdc; border-radius: 7px; font-size: 7px; }
+.player-self-save-actions > button { width: 29px; height: 29px; }
+.player-self-account-note { margin-top: 14px; padding-top: 11px; }
+.player-self-account-note p { font-size: 7px; }
+
+@media (max-width: 980px) {
+  .player-self-profile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .player-account-hero { grid-template-columns: minmax(0, 1fr) 230px; }
+}
+@media (max-width: 700px) {
+  .player-account-page .page-shell { width: min(100% - 36px, 680px); }
+  .player-account-hero { grid-template-columns: minmax(0, 1fr) 170px; min-height: 238px; padding: 25px; }
+  .player-account-hero h1 { font-size: clamp(37px, 7vw, 51px); letter-spacing: -2.8px; }
+  .player-account-hero-points { gap: 6px 10px; }
+  .player-account-hero-art { min-height: 160px; }
+  .player-account-hero-orbit-one { width: 124px; height: 124px; }
+  .player-account-hero-orbit-two { width: 172px; height: 172px; }
+  .player-account-hero-joystick { width: 75px; height: 75px; border-radius: 21px; }
+  .player-account-hero-joystick svg { width: 32px; }
+  .player-self-account-heading { align-items: flex-start; }
+  .player-self-account-actions { flex-wrap: nowrap; }
+  .player-self-account-actions .button { min-height: 32px; padding: 0 7px; }
+  .player-self-account-welcome { gap: 11px; }
+  .player-self-account-avatar { width: 46px; height: 46px; border-radius: 14px; font-size: 19px; }
+  .player-self-profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .player-account-page .page-shell { width: calc(100% - 30px); padding-bottom: 32px; }
+  .player-account-page .breadcrumb { min-height: 43px; }
+  .player-account-page .player-account-hero { min-height: 0; margin: 5px 0 15px; padding: 21px 17px 16px; display: block; border-radius: 17px; }
+  .player-account-hero .developer-eyebrow { font-size: 6px; letter-spacing: .8px; }
+  .player-account-hero h1 { margin: 11px 0 8px; font-size: clamp(35px, 10vw, 45px); letter-spacing: -2.5px; }
+  .player-account-hero-copy > p { max-width: 400px; font-size: 10px; line-height: 1.55; }
+  .player-account-hero-points { margin-top: 12px; gap: 6px 10px; font-size: 7px; }
+  .player-account-hero-art { position: absolute; right: -4px; bottom: -24px; width: 90px; min-height: 105px; opacity: .24; pointer-events: none; }
+  .player-account-hero-orbit-one { width: 72px; height: 72px; }
+  .player-account-hero-orbit-two { width: 104px; height: 104px; }
+  .player-account-hero-joystick { width: 48px; height: 48px; border-radius: 14px; }
+  .player-account-hero-joystick svg { width: 23px; }
+  .player-account-hero-joystick::before { top: 9px; right: 9px; width: 5px; height: 5px; }
+  .player-account-hero-joystick::after { bottom: 9px; left: 9px; width: 4px; height: 4px; }
+  .player-account-hero-spark-one { top: 7px; left: 2%; font-size: 14px; }
+  .player-account-hero-spark-two, .player-account-hero-tag { display: none; }
+  .player-self-account { padding: 15px 12px; border-radius: 14px; }
+  .player-self-account-heading { padding-bottom: 12px; flex-direction: column; gap: 12px; }
+  .player-self-account-welcome { width: 100%; align-items: flex-start; gap: 9px; }
+  .player-self-account-avatar { width: 39px; height: 39px; border-radius: 12px; font-size: 17px; }
+  .player-self-account-eyebrow { margin-top: 2px; font-size: 5px; letter-spacing: .45px; }
+  .player-self-account-online { width: 5px; height: 5px; }
+  .player-self-account-heading h2 { margin: 5px 0 3px; font-size: 20px; letter-spacing: -.7px; }
+  .player-self-account-heading p { font-size: 8px; line-height: 1.5; }
+  .player-self-account-actions { width: 100%; gap: 6px; }
+  .player-self-account-actions .button { min-height: 34px; flex: 1; justify-content: center; font-size: 8px; }
+  .player-self-profile { margin-top: 12px; padding: 12px 10px; }
+  .player-self-profile-grid { margin-top: 9px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .player-self-profile-grid > div { min-height: 54px; padding: 8px; gap: 4px; }
+  .player-self-profile-grid span { font-size: 7px; }
+  .player-self-profile-grid strong { font-size: 7px; }
+  .account-personal-form { gap: 8px; }
+  .account-personal-form .button { min-height: 36px; }
+  .account-auth-activity { margin-top: 11px; padding: 11px; }
+  .account-auth-activity-grid { gap: 7px; }
+  .account-auth-event { padding: 8px; }
+  .player-self-stats { margin-top: 10px; gap: 6px; }
+  .player-self-stats article { min-height: 93px; padding: 9px 7px; gap: 4px; border-radius: 9px; }
+  .player-self-stats article > span { gap: 4px; font-size: 5px; letter-spacing: .45px; }
+  .player-self-stats article > span svg { width: 11px; }
+  .player-self-stats article > strong { font-size: 22px; }
+  .player-self-stats article > small { font-size: 6px; line-height: 1.4; }
+  .player-self-lists { margin-top: 10px; gap: 8px; }
+  .player-self-list-card { padding: 10px; }
+  .player-self-list-card .account-section-heading { gap: 7px; }
+  .player-self-list-card .account-section-heading .account-panel-icon { width: 30px; height: 30px; }
+  .player-self-list-card .account-section-heading h3 { font-size: 12px; }
+  .player-self-list-card .account-section-heading .article-index { font-size: 6px; }
+  .player-self-game-list > li { align-items: center; gap: 5px; }
+  .player-self-game-art { width: 33px; height: 33px; border-radius: 8px; }
+  .player-self-game-art svg { width: 13px; }
+  .player-self-game-copy strong { font-size: 8px; }
+  .player-self-game-copy > span { font-size: 6px; }
+  .player-self-game-list > li > a { min-height: 26px; padding: 0 5px; font-size: 6px; }
+  .player-self-game-list > li > a svg { width: 11px; }
+  .player-self-save-actions { gap: 4px; }
+  .player-self-save-actions > a { min-height: 26px; padding: 0 5px; font-size: 6px; }
+  .player-self-save-actions > a svg { width: 11px; }
+  .player-self-save-actions > button { width: 26px; height: 26px; }
+  .player-self-account-note { margin-top: 11px; gap: 6px; }
+  .player-self-account-note p { font-size: 6px; line-height: 1.5; }
+}

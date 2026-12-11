@@ -3,10 +3,50 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
-import { ArrowLeft, ArrowUpRight, ChevronDown, Gamepad2, Home, LogOut, Search, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, ChevronDown, Flame, Gamepad2, Home, LogOut, Search, Sparkles, TrendingUp, UserRound, X } from "lucide-react";
 import { useAccountAuth } from "@/components/player-auth";
+import type { GameDiscoveryStats } from "@/lib/games";
+
+type GameNotification = GameDiscoveryStats & { id: string; kind: "launch" | "update" | "trending" };
+type NotificationsResponse = { announcements?: GameNotification[] };
+
+function formatNotificationDate(value: string | null) {
+  if (!value) return "Recently";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Recently" : new Intl.DateTimeFormat("en-IN", { month: "short", day: "numeric" }).format(date);
+}
+
+function formatCount(value: number) {
+  return new Intl.NumberFormat("en-IN", { notation: value >= 1_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
+}
+
+function isGameNotification(value: unknown): value is GameNotification {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  const validDate = (candidate: unknown) => candidate === null || (typeof candidate === "string" && !Number.isNaN(Date.parse(candidate)));
+  const validCount = (candidate: unknown) => typeof candidate === "number" && Number.isSafeInteger(candidate) && candidate >= 0;
+  return typeof record.id === "string"
+    && typeof record.slug === "string"
+    && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(record.slug)
+    && typeof record.title === "string"
+    && (record.coverUrl === null || (typeof record.coverUrl === "string" && record.coverUrl.startsWith("https://")))
+    && (record.kind === "launch" || record.kind === "update" || record.kind === "trending")
+    && validCount(record.versionNumber)
+    && validDate(record.publishedAt)
+    && validDate(record.releasedAt)
+    && validCount(record.playCount)
+    && validCount(record.playerCount)
+    && validCount(record.activePlayers30d)
+    && validCount(record.ratingCount)
+    && typeof record.averageRating === "number"
+    && Number.isFinite(record.averageRating)
+    && validCount(record.likes)
+    && validCount(record.trendingScore)
+    && typeof record.isNewlyLaunched === "boolean"
+    && typeof record.isRecentlyUpdated === "boolean";
+}
 
 type SiteHeaderProps = {
   currentSearch?: string;
@@ -24,11 +64,63 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
   const [localSearch, setLocalSearch] = useState("");
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationsLoaded, setNotificationsLoaded] = useState(false);
+  const [announcements, setAnnouncements] = useState<GameNotification[]>([]);
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
+  const [readStorageReady, setReadStorageReady] = useState(false);
   const localSearchRef = useRef<HTMLInputElement | null>(null);
+  const notificationsRef = useRef<HTMLDivElement | null>(null);
   const accountLabel = role === "developer" ? "Developer" : "Player";
   const accountHref = role === "developer" ? "/developers/account" : "/account";
-  const showMobileNav = pathname === "/" || pathname.startsWith("/games/");
+  const showMobileNav = pathname === "/" || pathname.startsWith("/games/") || pathname === "/account";
   const value = currentSearch ?? localSearch;
+  const unreadCount = readStorageReady
+    ? announcements.filter((item) => item.kind !== "trending" && !readNotificationIds.includes(item.id)).length
+    : 0;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/games/notifications", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load arcade notifications.");
+        return response.json() as Promise<NotificationsResponse>;
+      })
+      .then((body) => setAnnouncements(Array.isArray(body.announcements) ? body.announcements.filter(isGameNotification) : []))
+      .catch(() => { if (!controller.signal.aborted) setAnnouncements([]); })
+      .finally(() => { if (!controller.signal.aborted) setNotificationsLoaded(true); });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      try {
+        const saved = window.localStorage.getItem("gamez:read-notifications");
+        const parsed: unknown = saved ? JSON.parse(saved) : [];
+        if (Array.isArray(parsed)) setReadNotificationIds(parsed.filter((id): id is string => typeof id === "string").slice(-100));
+      } catch {
+        // Notifications remain available if local storage is unavailable.
+      }
+      setReadStorageReady(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    if (!notificationsOpen) return;
+    function closeOnOutside(event: PointerEvent) {
+      if (!notificationsRef.current?.contains(event.target as Node)) setNotificationsOpen(false);
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setNotificationsOpen(false);
+    }
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [notificationsOpen]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,6 +140,21 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
     setMobileSearchOpen(next);
     if (next) window.requestAnimationFrame(() => (inputRef?.current ?? localSearchRef.current)?.focus());
     else (inputRef?.current ?? localSearchRef.current)?.blur();
+  }
+
+  function markNotificationsRead(ids: string[]) {
+    const updated = Array.from(new Set([...readNotificationIds, ...ids])).slice(-100);
+    setReadNotificationIds(updated);
+    try {
+      window.localStorage.setItem("gamez:read-notifications", JSON.stringify(updated));
+    } catch {
+      // Keep the bell usable if local storage is blocked.
+    }
+  }
+
+  function handleNotificationClick(notification: GameNotification) {
+    if (notification.kind !== "trending") markNotificationsRead([notification.id]);
+    setNotificationsOpen(false);
   }
 
   async function handleSignOut() {
@@ -101,6 +208,57 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
                 <X size={16} aria-hidden="true" />
               </button>
             </form>
+            <div className="header-notification-wrap" ref={notificationsRef}>
+              <button
+                className={`header-notification-trigger${notificationsOpen ? " header-notification-trigger-open" : ""}`}
+                type="button"
+                onClick={() => setNotificationsOpen((open) => !open)}
+                aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                aria-haspopup="dialog"
+                aria-expanded={notificationsOpen}
+                aria-controls="header-notification-panel"
+              >
+                <Bell size={18} aria-hidden="true" />
+                {unreadCount > 0 && <span className="header-notification-count">{unreadCount > 9 ? "9+" : unreadCount}</span>}
+              </button>
+              <div className="header-notification-panel" id="header-notification-panel" role="dialog" aria-label="Arcade updates" hidden={!notificationsOpen}>
+                <div className="header-notification-heading">
+                  <div><span>GAMEZ ARCADE</span><strong>What&apos;s new</strong></div>
+                  {unreadCount > 0 && <button type="button" onClick={() => markNotificationsRead(announcements.filter((item) => item.kind !== "trending").map((item) => item.id))}>Mark read</button>}
+                </div>
+                {!notificationsLoaded ? (
+                  <p className="header-notification-empty" role="status">Checking for new releases…</p>
+                ) : announcements.length ? (
+                  <div className="header-notification-list">
+                    {announcements.map((announcement) => {
+                      const isUnread = announcement.kind !== "trending" && !readNotificationIds.includes(announcement.id);
+                      const kindLabel = announcement.kind === "launch" ? "NEW GAME" : announcement.kind === "update" ? "UPDATE" : "TRENDING";
+                      const description = announcement.kind === "launch"
+                        ? `Just launched · v${announcement.versionNumber}`
+                        : announcement.kind === "update"
+                          ? `New release · v${announcement.versionNumber}`
+                          : `${formatCount(announcement.activePlayers30d)} active · ${formatCount(announcement.playCount)} plays`;
+                      return (
+                        <Link key={announcement.id} className={`header-notification-item${isUnread ? " header-notification-item-unread" : ""}`} href={`/games/${announcement.slug}`} onClick={() => handleNotificationClick(announcement)}>
+                          <span className="header-notification-art" style={announcement.coverUrl ? { backgroundImage: `url("${announcement.coverUrl}")` } : undefined} aria-hidden="true">
+                            {!announcement.coverUrl && (announcement.kind === "trending" ? <Flame size={17} /> : announcement.kind === "launch" ? <Sparkles size={17} /> : <TrendingUp size={17} />)}
+                          </span>
+                          <span className="header-notification-copy">
+                            <span className="header-notification-copy-top"><strong>{announcement.title}</strong><small>{kindLabel}</small></span>
+                            <span className="header-notification-description">{description}</span>
+                            <span className="header-notification-date">{formatNotificationDate(announcement.releasedAt ?? announcement.publishedAt)}</span>
+                          </span>
+                          {isUnread && <span className="header-notification-unread-dot" aria-label="Unread" />}
+                        </Link>
+                      );
+                    })}
+                    <Link className="header-notification-all" href="/#explore" onClick={() => setNotificationsOpen(false)}>Browse all games <ArrowRight size={14} aria-hidden="true" /></Link>
+                  </div>
+                ) : (
+                  <div className="header-notification-empty"><span className="header-notification-empty-icon"><Gamepad2 size={17} aria-hidden="true" /></span><span><strong>You&apos;re all caught up.</strong><small>New launches and player favorites will show here.</small></span></div>
+                )}
+              </div>
+            </div>
             <button className="mobile-header-search" type="button" onClick={toggleMobileSearch} aria-label={mobileSearchOpen ? "Close search" : "Search games"} aria-expanded={mobileSearchOpen}>
               {mobileSearchOpen ? <X size={19} aria-hidden="true" /> : <Search size={19} aria-hidden="true" />}
             </button>
@@ -143,12 +301,12 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
             <Gamepad2 size={20} aria-hidden="true" /><span>My games</span>
           </Link>
           {user ? (
-            <Link className="mobile-tab" href={accountHref} onClick={() => setMobileSearchOpen(false)}>
+            <Link className={`mobile-tab${pathname === "/account" ? " mobile-tab-active" : ""}`} href={accountHref} aria-current={pathname === "/account" ? "page" : undefined} onClick={() => setMobileSearchOpen(false)}>
               <UserRound size={20} aria-hidden="true" /><span>Account</span>
             </Link>
           ) : (
-            <button className="mobile-tab" type="button" onClick={() => openAuthDialog("signin")} disabled={!client}>
-              <UserRound size={20} aria-hidden="true" /><span>Login</span>
+            <button className={`mobile-tab${pathname === "/account" ? " mobile-tab-active" : ""}`} type="button" onClick={() => openAuthDialog("signin")} disabled={!client}>
+              <UserRound size={20} aria-hidden="true" /><span>{pathname === "/account" ? "Player account" : "Login"}</span>
             </button>
           )}
         </nav>
