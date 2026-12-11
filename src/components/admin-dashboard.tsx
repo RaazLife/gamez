@@ -7,7 +7,7 @@ import { GameBuildPreview } from "@/components/game-build-preview";
 import { useCallback, useEffect, useState } from "react";
 
 type SubmissionStatus = "pending" | "reviewing" | "approved" | "rejected" | "takedown";
-type ReviewableStatus = "reviewing" | "approved" | "rejected";
+type ReviewableStatus = "pending" | "reviewing" | "approved" | "rejected";
 type Publication = { id: string; slug: string; title: string; is_published: boolean; license_status: string; current_version_number: number };
 type AdminGame = {
   id: string;
@@ -69,6 +69,7 @@ type Submission = {
   created_at: string;
   target_published_game_id: string | null;
   released_at: string | null;
+  rollback_target_version_number: number | null;
   published_game: Publication | null;
 };
 
@@ -294,9 +295,11 @@ export function AdminDashboard() {
   }
 
   async function updateSubmission(submission: Submission, status: ReviewableStatus) {
-    if (busySubmissionId) return;
-    if (status === "approved" && !window.confirm(`Mark “${submission.title}” approved for review? This does not publish it.`)) return;
-    if (status === "rejected" && !window.confirm(`Reject “${submission.title}”?`)) return;
+    if (busySubmissionId || submission.status === status) return;
+    const publishedNote = submission.published_game?.is_published
+      ? " The public listing will remain live; use the separate archive action if it should be taken out of the lobby."
+      : status === "approved" ? " Approval does not publish the game; publishing remains a separate step." : "";
+    if (!window.confirm(`Change “${submission.title}” to ${statusLabels[status].toLowerCase()}?${publishedNote}`)) return;
 
     setBusySubmissionId(submission.id);
     setActionError("");
@@ -698,7 +701,7 @@ export function AdminDashboard() {
         <div className="admin-submission-list">
           {submissions.map((submission) => {
             const isBusy = busySubmissionId === submission.id;
-            const canReview = submission.status === "pending" || submission.status === "reviewing";
+            const isPublic = Boolean(submission.published_game?.is_published);
             return (
               <article className="admin-submission-card" key={submission.id}>
                 <div className="admin-submission-topline">
@@ -710,7 +713,7 @@ export function AdminDashboard() {
                     <h3>{submission.title}</h3>
                     <p className="admin-submission-byline">By {submission.developer_name} · {submission.genre}</p>
                   </div>
-                  <span className="admin-submission-type">{submission.target_published_game_id ? `VERSION UPDATE · ${submission.published_game ? `/${submission.published_game.slug}` : "existing listing"}` : submission.build_method === "code_editor" ? "BROWSER CODE EDITOR" : submission.build_method === "zip_upload" ? "ZIP IMPORT" : "HOSTED URL"}</span>
+                  <span className="admin-submission-type">{submission.target_published_game_id ? submission.rollback_target_version_number ? `ROLLBACK REQUEST · V${submission.rollback_target_version_number} · ${submission.published_game ? `/${submission.published_game.slug}` : "existing listing"}` : `VERSION UPDATE · ${submission.published_game ? `/${submission.published_game.slug}` : "existing listing"}` : submission.build_method === "code_editor" ? "BROWSER CODE EDITOR" : submission.build_method === "zip_upload" ? "ZIP IMPORT" : "HOSTED URL"}</span>
                 </div>
 
                 <p className="admin-submission-kicker">{submission.kicker}</p>
@@ -751,34 +754,44 @@ export function AdminDashboard() {
                 )}
 
                 <label className="admin-review-notes">
-                  <span>Internal reviewer notes <small>Optional · max 2,000 characters</small></span>
+                  <span>Review notes <small>Shared with the developer by email · optional · max 2,000 characters</small></span>
                   <textarea
                     rows={3}
                     maxLength={2000}
                     value={reviewNotes[submission.id] ?? ""}
                     onChange={(event) => { const note = event.currentTarget.value; setReviewNotes((current) => ({ ...current, [submission.id]: note })); }}
-                    disabled={!canReview || isBusy}
-                    placeholder="Record checks, rights questions, or feedback for the developer…"
+                    disabled={isBusy}
+                    placeholder="Record feedback or review context to share with the developer…"
                   />
                 </label>
 
-                {canReview ? (
-                  <div className="admin-review-actions">
-                    <button className="button button-quiet" type="button" onClick={() => void updateSubmission(submission, "reviewing")} disabled={Boolean(busySubmissionId)}>
-                      {isBusy ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <Clock3 size={15} aria-hidden="true" />} Mark reviewing
-                    </button>
-                    <div>
+                <div className="admin-review-actions">
+                  <div className="admin-review-state-actions">
+                    {submission.status !== "pending" && (
+                      <button className="button button-quiet" type="button" onClick={() => void updateSubmission(submission, "pending")} disabled={Boolean(busySubmissionId)}>
+                        {isBusy ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <RotateCcw size={15} aria-hidden="true" />} Return to pending
+                      </button>
+                    )}
+                    {submission.status !== "reviewing" && (
+                      <button className="button button-quiet" type="button" onClick={() => void updateSubmission(submission, "reviewing")} disabled={Boolean(busySubmissionId)}>
+                        {isBusy ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <Clock3 size={15} aria-hidden="true" />} Mark reviewing
+                      </button>
+                    )}
+                  </div>
+                  <div>
+                    {submission.status !== "rejected" && (
                       <button className="button button-quiet admin-reject-button" type="button" onClick={() => void updateSubmission(submission, "rejected")} disabled={Boolean(busySubmissionId)}>
                         <X size={15} aria-hidden="true" /> Reject
                       </button>
+                    )}
+                    {submission.status !== "approved" && (
                       <button className="button button-primary" type="button" onClick={() => void updateSubmission(submission, "approved")} disabled={Boolean(busySubmissionId)}>
                         <Check size={15} aria-hidden="true" /> Approve
                       </button>
-                    </div>
+                    )}
                   </div>
-                ) : (
-                  <p className="admin-final-status">This submission has a final review status. Status and notes are read-only here.</p>
-                )}
+                </div>
+                <p className="admin-final-status">{isPublic ? "Review status can be changed after publication. This updates the review record only; the public listing remains live until separately archived." : "Review status can be returned to pending or under review at any time."} Every status change schedules a developer email notification; delivery requires the Resend sender to be configured.</p>
 
                 {submission.target_published_game_id && (
                   <section className="admin-publish-panel" aria-label={`Version release controls for ${submission.title}`}>
@@ -791,7 +804,7 @@ export function AdminDashboard() {
                     ) : (
                       <>
                         <div className="admin-publish-heading">
-                          <div><span className="admin-publish-kicker">VERSION {((submission.published_game.current_version_number ?? 1) + 1)} · SEPARATE RELEASE STEP</span><strong>Approval does not replace the live build.</strong></div>
+                          <div><span className="admin-publish-kicker">{submission.rollback_target_version_number ? `ROLLBACK FROM VERSION ${submission.rollback_target_version_number} · RELEASE AS VERSION ${((submission.published_game.current_version_number ?? 1) + 1)}` : `VERSION ${((submission.published_game.current_version_number ?? 1) + 1)} · SEPARATE RELEASE STEP`}</span><strong>{submission.rollback_target_version_number ? `Approval does not replace the live build; version ${submission.rollback_target_version_number} will be restored as a new release.` : "Approval does not replace the live build."}</strong></div>
                           <button className="button button-primary admin-publish-toggle" type="button" onClick={() => {
                             setActionError("");
                             setVersionPublishDrafts((current) => current[submission.id] ? current : { ...current, [submission.id]: createPublishDraft(submission) });
@@ -813,7 +826,7 @@ export function AdminDashboard() {
                               <div className="admin-publish-warning"><ShieldCheck size={16} aria-hidden="true" /><span>The current version stays live until this update is separately released. The uploaded ZIP is validated and deployed to the isolated static host; prior released builds remain stored.</span></div>
                               <div className="admin-publish-generated">
                                 <strong>Public page</strong><span>/games/{submission.published_game.slug} · current version {submission.published_game.current_version_number ?? 1}</span>
-                                <strong>Proposed build</strong><span>{submission.source_type === "uploaded" ? "Private ZIP · preview it above before release" : submission.source_url}</span>
+                                <strong>Proposed build</strong><span>{submission.rollback_target_version_number ? `Restored source from previously released version ${submission.rollback_target_version_number} · ${submission.source_type === "uploaded" ? "private ZIP; preview before release" : submission.source_url}` : submission.source_type === "uploaded" ? "Private ZIP · preview it above before release" : submission.source_url}</span>
                               </div>
                               <div className="admin-publish-two-column">
                                 <label className="admin-publish-field">Internal signed-agreement record ID<input value={draft.agreementReference} onChange={(event) => updateDraft({ agreementReference: event.currentTarget.value })} required minLength={3} maxLength={120} placeholder="e.g. contract record number" /><small>Use a private record ID or filename, not a public document link.</small></label>

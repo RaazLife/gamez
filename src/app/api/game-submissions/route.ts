@@ -4,7 +4,7 @@ import { siteUrl } from "@/lib/games";
 import { requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { isCompleteDeveloperProfile } from "@/lib/developer-profile";
 import { getSubmissionBucket, submissionsAreEnabled } from "@/lib/supabase-admin";
-import { scheduleDeveloperNotice } from "@/lib/email-notifications";
+import { scheduleAdminNotice, scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { requestHasSameOrigin, verifyTurnstileToken } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -218,6 +218,14 @@ export async function POST(request: Request) {
     message: `We received “${title}” and will review its build, listing details, and rights information. Approval is not publication; a separate written agreement and publishing review are still required.`,
     actionLabel: "View your developer dashboard",
     actionPath: "/developers/dashboard",
+  });
+  scheduleAdminNotice({
+    eventKey: `game-submission:${submission.id}:admin-received`,
+    subject: `New game submission: “${title}”`,
+    heading: "A new game submission is waiting for review",
+    message: `${developerName} submitted “${title}” for review. Review the submitted build, listing details, and rights information before making a decision.`,
+    actionLabel: "Open the admin review queue",
+    actionPath: "/admin",
   });
 
   return NextResponse.json({ id: submission.id, status: "pending" }, { status: 201 });

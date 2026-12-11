@@ -58,7 +58,7 @@ export async function GET() {
       .limit(100),
     developer.database
       .from("game_submissions")
-      .select("id,title,status,created_at,target_published_game_id,released_at")
+      .select("id,title,status,created_at,target_published_game_id,released_at,rollback_target_version_number")
       .eq("developer_user_id", developer.user.id)
       .order("created_at", { ascending: false })
       .limit(100),

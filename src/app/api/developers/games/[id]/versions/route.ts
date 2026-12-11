@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isGamezOrigin, safeGameLaunchUrl } from "@/lib/game-source";
 import { developerJson, requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { siteUrl } from "@/lib/games";
-import { scheduleDeveloperNotice } from "@/lib/email-notifications";
+import { scheduleAdminNotice, scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { getSubmissionBucket } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
@@ -182,6 +182,14 @@ export async function POST(request: Request, context: RouteContext) {
     message: `We received the update to “${game.title}”. The current live version remains unchanged while the new build is reviewed; approval and release are separate steps.`,
     actionLabel: "View your developer dashboard",
     actionPath: "/developers/dashboard",
+  });
+  scheduleAdminNotice({
+    eventKey: `game-version-submission:${submission.id}:admin-received`,
+    subject: `Version update review requested: “${game.title}”`,
+    heading: "A published game update is waiting for review",
+    message: `${game.title} has a new version update from its developer. The current live build will remain active until the request is reviewed and separately released.`,
+    actionLabel: "Open the admin review queue",
+    actionPath: "/admin",
   });
 
   return NextResponse.json({ id: submission.id, status: "pending" }, {
