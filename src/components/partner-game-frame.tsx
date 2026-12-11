@@ -7,14 +7,14 @@ import { safeGameLaunchUrl } from "@/lib/game-source";
 import { addUploadedGameBaseHref, readUploadedGameHtml } from "@/lib/uploaded-game-html";
 import { usePlayerSession } from "@/components/player-session";
 
-type PartnerGameFrameProps = { game: Game; autoStart?: boolean };
+type PartnerGameFrameProps = { game: Game; autoStart?: boolean; onLoadingChange?: (loading: boolean) => void };
 
 function createBridgeToken() {
   const bytes = window.crypto.getRandomValues(new Uint8Array(24));
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
-export function PartnerGameFrame({ game, autoStart = false }: PartnerGameFrameProps) {
+export function PartnerGameFrame({ game, autoStart = false, onLoadingChange }: PartnerGameFrameProps) {
   const source = game.source;
   const { savedSession, sessionLoaded, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const [launchUrl, setLaunchUrl] = useState<string | null>(null);
@@ -51,6 +51,7 @@ export function PartnerGameFrame({ game, autoStart = false }: PartnerGameFramePr
   const startGame = useCallback(async (recordPlay = true) => {
     if (!source || !launchUrl) return;
 
+    onLoadingChange?.(true);
     if (recordPlay) recordGamePlay();
     launchAbortControllerRef.current?.abort();
     launchAbortControllerRef.current = null;
@@ -95,9 +96,12 @@ export function PartnerGameFrame({ game, autoStart = false }: PartnerGameFramePr
       objectUrlsRef.current.push(objectUrl);
       setFrameUrl(objectUrl);
     } catch {
-      if (!controller.signal.aborted) setLaunchError(true);
+      if (!controller.signal.aborted) {
+        setLaunchError(true);
+        onLoadingChange?.(false);
+      }
     }
-  }, [launchUrl, recordGamePlay, source]);
+  }, [launchUrl, onLoadingChange, recordGamePlay, source]);
 
   useEffect(() => {
     if (!autoStart || !launchUrl || started || autoStartHandledRef.current) return;
@@ -199,7 +203,10 @@ export function PartnerGameFrame({ game, autoStart = false }: PartnerGameFramePr
           ref={frameRef}
           key={frameUrl}
           src={frameUrl}
-          onLoad={() => setFrameLoaded(true)}
+          onLoad={() => {
+            setFrameLoaded(true);
+            onLoadingChange?.(false);
+          }}
           title={`${game.title} by ${source.developerName}`}
           loading="eager"
           referrerPolicy="no-referrer"
