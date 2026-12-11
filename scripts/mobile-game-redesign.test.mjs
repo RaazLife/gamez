@@ -9,7 +9,7 @@ const gamePage = read("src/app/games/[slug]/page.tsx");
 const mobileExperience = read("src/components/game-mobile-experience.tsx");
 const arcade = read("src/components/arcade-game.tsx");
 const partnerFrame = read("src/components/partner-game-frame.tsx");
-const releaseMigration = read("supabase/migrations/20261211030937_20261211150000_add_public_game_release_info_rpc.sql");
+const releaseMigration = read("supabase/migrations/20261211030937_add_public_game_release_info_rpc.sql");
 
 test("mobile site navigation keeps player login and developer games separate", () => {
   assert.match(header, /pathname === "\/" \|\| pathname\.startsWith\("\/games\/"\)/);
