@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { adminJson, requireAdmin } from "@/lib/admin-auth";
 import { getGameArtworkReviewBucket } from "@/lib/supabase-admin";
 import { scheduleDeveloperNotice } from "@/lib/email-notifications";
@@ -7,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const statuses = new Set(["pending", "reviewing", "approved", "rejected", "takedown"]);
-const editableStatuses = new Set(["reviewing", "approved", "rejected"]);
+const editableStatuses = new Set(["pending", "reviewing", "approved", "rejected"]);
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function GET(request: Request) {
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
 
   let query = reviewer.database
     .from("game_submissions")
-    .select("id,title,developer_name,developer_email,developer_url,genre,kicker,description,controls,cover_url,source_type,build_method,source_url,build_object_path,uploaded_file_name,status,reviewer_notes,reviewed_at,created_at,target_published_game_id,released_at")
+    .select("id,title,developer_name,developer_email,developer_url,genre,kicker,description,controls,cover_url,source_type,build_method,source_url,build_object_path,uploaded_file_name,status,reviewer_notes,reviewed_at,created_at,target_published_game_id,released_at,rollback_target_version_number")
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -167,37 +168,39 @@ export async function PATCH(request: Request) {
     return adminJson({ error: "Check the review status and notes, then try again." }, 400);
   }
 
+  const reviewChangedAt = new Date().toISOString();
   const { data, error } = await reviewer.database
     .from("game_submissions")
     .update({
       status,
       reviewer_notes: reviewerNotes || null,
-      reviewed_at: status === "reviewing" ? null : new Date().toISOString(),
+      reviewed_at: status === "pending" || status === "reviewing" ? null : reviewChangedAt,
     })
     .eq("id", id)
-    .in("status", ["pending", "reviewing"])
-    .select("id,title,status,reviewer_notes,reviewed_at,developer_email")
+    .select("id,title,status,reviewer_notes,reviewed_at,developer_email,target_published_game_id,released_at")
     .maybeSingle();
 
   if (error) return adminJson({ error: "Could not save the review update." }, 503);
-  if (!data) {
-    return adminJson({ error: "This submission is no longer pending review. Refresh the queue and try again." }, 409);
-  }
+  if (!data) return adminJson({ error: "This submission could not be found. Refresh the review queue and try again." }, 404);
 
-  if (data.status === "approved" || data.status === "rejected") {
-    scheduleDeveloperNotice({
-      to: data.developer_email,
-      eventKey: `game-submission:${data.id}:review:${data.status}:${data.reviewed_at ?? "reviewed"}`,
-      subject: data.status === "approved" ? `Your Gamez submission “${data.title}” was approved` : `Your Gamez submission “${data.title}” needs changes`,
-      heading: data.status === "approved" ? "Your game submission was approved" : "Your game submission needs changes",
-      message: data.status === "approved"
-        ? `The review team approved “${data.title}”. This is not publication: public release still requires a separate written agreement, safe hosting review, and publishing approval.`
-        : `The review team did not approve “${data.title}” yet. Review the feedback below and submit an updated build or listing when ready.`,
-      detail: data.reviewer_notes,
-      actionLabel: "Open your developer dashboard",
-      actionPath: "/developers/dashboard",
-    });
-  }
+  const statusDescription = status === "pending"
+    ? "returned to pending review"
+    : status === "reviewing"
+      ? "marked as under review"
+      : status === "approved"
+        ? "approved"
+        : "rejected";
+  const isPublishedRecord = Boolean(data.target_published_game_id || data.released_at);
+  scheduleDeveloperNotice({
+    to: data.developer_email,
+    eventKey: `game-submission:${data.id}:review:${status}:${reviewChangedAt}:${randomUUID()}`,
+    subject: `Review status update for “${data.title}”`,
+    heading: `Your game submission was ${statusDescription}`,
+    message: `The Gamez review team ${statusDescription} for “${data.title}”.${status === "approved" && !isPublishedRecord ? " Approval is not publication; public release still requires a separate written agreement, safe hosting review, and publishing approval." : ""}${isPublishedRecord ? " This changes the review status only; the game's existing publication or archive state remains unchanged." : ""}`,
+    detail: data.reviewer_notes,
+    actionLabel: "Open your developer dashboard",
+    actionPath: "/developers/dashboard",
+  });
 
   return adminJson({ submission: {
     id: data.id,

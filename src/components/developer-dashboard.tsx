@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { Archive, ArrowRight, BadgeCheck, Clock3, Code2, ImagePlus, LoaderCircle, LogOut, Megaphone, MessageSquareText, RefreshCw, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
+import { Archive, ArrowRight, BadgeCheck, Clock3, Code2, ImagePlus, LoaderCircle, LogOut, Megaphone, MessageSquareText, RefreshCw, RotateCcw, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { DeveloperBuildEditor } from "@/components/developer-build-editor";
 import { useDeveloperAuth } from "@/components/player-auth";
 import { fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
@@ -43,7 +43,7 @@ type ArchivedDeveloperGame = {
   versionHistory: GameVersion[];
 };
 
-type DeveloperSubmission = { id: string; title: string; status: string; created_at: string; target_published_game_id?: string | null; released_at?: string | null; reviewer_notes?: string | null; reviewed_at?: string | null };
+type DeveloperSubmission = { id: string; title: string; status: string; created_at: string; target_published_game_id?: string | null; released_at?: string | null; rollback_target_version_number?: number | null; reviewer_notes?: string | null; reviewed_at?: string | null };
 type DeveloperProfileChangeRequest = {
   id: string;
   displayName: string;
@@ -92,6 +92,14 @@ function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Date unavailable";
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(date);
+}
+
+function hasOpenVersionRequest(gameId: string, submissions: DeveloperSubmission[]) {
+  return submissions.some((submission) =>
+    submission.target_published_game_id === gameId &&
+    !submission.released_at &&
+    ["pending", "reviewing", "approved"].includes(submission.status),
+  );
 }
 
 export function DeveloperDashboard() {
@@ -309,6 +317,60 @@ export function DeveloperDashboard() {
     }
   }
 
+  async function requestVersionRollback(game: DeveloperGame, version: GameVersion) {
+    if (!user || busyId || version.versionNumber === game.currentVersionNumber) return;
+    const confirmed = window.confirm(
+      `Confirm that you have the rights to restore this previously released build. Send version ${version.versionNumber} of “${game.title}” to admin review? The current live version will stay unchanged until the request is approved and separately released.`,
+    );
+    if (!confirmed) return;
+
+    setBusyId(`rollback:${game.id}`);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const response = await fetch(`/api/developers/games/${encodeURIComponent(game.id)}/versions/rollback`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ versionNumber: version.versionNumber, rightsConfirmed: true }),
+        cache: "no-store",
+      });
+      const body = await readBody(response);
+      if (!response.ok) throw new Error(body.error || "Could not submit the rollback for review.");
+      setStatusMessage(`Your request to restore version ${version.versionNumber} of “${game.title}” is in admin review. The current live version is unchanged until a separate release.`);
+      await loadDashboard(user.id);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not submit the rollback for review.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function reopenSubmission(submission: DeveloperSubmission) {
+    if (!user || busyId || (submission.status !== "approved" && submission.status !== "rejected")) return;
+    const confirmed = window.confirm(
+      `Return “${submission.title}” to pending admin review? Any existing publication or archive state remains unchanged.`,
+    );
+    if (!confirmed) return;
+
+    setBusyId(`submission:${submission.id}`);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const response = await fetch(`/api/developers/submissions/${encodeURIComponent(submission.id)}/reopen`, {
+        method: "POST",
+        cache: "no-store",
+      });
+      const body = await readBody(response);
+      if (!response.ok) throw new Error(body.error || "Could not return this submission to review.");
+      setStatusMessage(`“${submission.title}” was returned to pending review. The admin team and your account were emailed.`);
+      await loadDashboard(user.id);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not return this submission to review.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   async function archiveGame(game: DeveloperGame) {
     if (!user || busyId) return;
     const confirmed = window.confirm(
@@ -443,7 +505,7 @@ export function DeveloperDashboard() {
         <button className="button button-quiet" type="button" onClick={() => void claimOlderGames()} disabled={claimBusy}>{claimBusy ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <BadgeCheck size={15} aria-hidden="true" />} Claim older titles tied to this verified email</button>
       </div>
 
-      <div className="developer-dashboard-notice"><ShieldCheck size={16} aria-hidden="true" /><p>New games still go through the existing review, rights, and separate publishing steps. Artwork uploads stay private until a reviewer approves them.</p></div>
+      <div className="developer-dashboard-notice"><ShieldCheck size={16} aria-hidden="true" /><p>New games and rollback requests go through admin review; a previous build only becomes live after a separate approved release. Artwork uploads stay private until a reviewer approves them.</p></div>
       {profileChangeRequest?.status === "pending" && <div className="developer-dashboard-notice"><Clock3 size={16} aria-hidden="true" /><p>Your profile changes were sent for admin review on {profileChangeRequest.submittedAt ? formatDate(profileChangeRequest.submittedAt) : "recently"}. Your current approved details remain active until a reviewer decides.</p></div>}
       {profileChangeRequest?.status === "rejected" && profileChangeRequest.reviewerNotes && <div className="developer-profile-feedback"><strong>Admin feedback on your last profile change</strong><p>{profileChangeRequest.reviewerNotes} <Link href="/developers/account">Review your account details</Link></p></div>}
       {errorMessage && <p className="developer-dashboard-message developer-dashboard-error" role="alert">{errorMessage}</p>}
@@ -501,6 +563,17 @@ export function DeveloperDashboard() {
                     <li key={version.versionNumber}>
                       <div><strong>Version {version.versionNumber}{version.versionNumber === game.currentVersionNumber ? <span className="developer-version-current">LIVE</span> : null}</strong><span>{version.sourceType === "uploaded" ? "HTML5 ZIP build" : "Hosted URL"} · released {formatDate(version.releasedAt)}</span></div>
                       {version.launchUrl && <a href={version.launchUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open saved build</a>}
+                      {version.versionNumber < game.currentVersionNumber && (
+                        <button
+                          className="developer-version-rollback"
+                          type="button"
+                          onClick={() => void requestVersionRollback(game, version)}
+                          disabled={Boolean(busyId) || hasOpenVersionRequest(game.id, visibleSubmissions)}
+                        >
+                          {busyId === `rollback:${game.id}` ? <LoaderCircle className="admin-spinner" size={12} aria-hidden="true" /> : <RotateCcw size={12} aria-hidden="true" />}
+                          {hasOpenVersionRequest(game.id, visibleSubmissions) ? "Review already open" : "Request rollback review"}
+                        </button>
+                      )}
                     </li>
                   ))}</ol>
                 ) : <p>No release history is available yet.</p>}
@@ -560,14 +633,26 @@ export function DeveloperDashboard() {
       ) : (
         <ul className="developer-submission-list">
           {visibleSubmissions.map((submission) => {
-            const displayedStatus = submission.released_at ? "released" : submission.status;
+            const displayedStatus = submission.released_at && submission.status === "approved" ? "released" : submission.status;
+            const rollbackLabel = submission.rollback_target_version_number
+              ? ` · rollback to version ${submission.rollback_target_version_number}`
+              : submission.target_published_game_id ? " · version update" : "";
+            const canRequestReview = submission.status === "approved" || submission.status === "rejected";
             return (
               <li key={submission.id}>
                 <div>
-                  <strong>{submission.title}{submission.target_published_game_id ? " · version update" : ""}</strong>
+                  <strong>{submission.title}{rollbackLabel}</strong>
                   <span>Submitted {formatDate(submission.created_at)}{submission.released_at ? ` · released ${formatDate(submission.released_at)}` : ""}</span>
                 </div>
-                <span className={`developer-submission-status developer-submission-status-${displayedStatus}`}>{displayedStatus}</span>
+                <div className="developer-submission-actions">
+                  <span className={`developer-submission-status developer-submission-status-${displayedStatus}`}>{displayedStatus}</span>
+                  {canRequestReview && (
+                    <button className="developer-submission-reopen" type="button" onClick={() => void reopenSubmission(submission)} disabled={Boolean(busyId)}>
+                      {busyId === `submission:${submission.id}` ? <LoaderCircle className="admin-spinner" size={12} aria-hidden="true" /> : <RotateCcw size={12} aria-hidden="true" />}
+                      Request review again
+                    </button>
+                  )}
+                </div>
               </li>
             );
           })}

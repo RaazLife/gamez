@@ -74,7 +74,9 @@ test("developer lifecycle notices cover account decisions, review outcomes, and 
   }
   assert.match(adminDevelopersRoute, /decision === "approved" \? "Your developer account is approved"/);
   assert.match(adminDevelopersRoute, /detail: decision === "rejected" \? reviewerNotes/);
-  assert.match(adminSubmissionsRoute, /data\.status === "approved" \|\| data\.status === "rejected"/);
+  assert.match(adminSubmissionsRoute, /const editableStatuses = new Set\(\["pending", "reviewing", "approved", "rejected"\]\)/);
+  assert.match(adminSubmissionsRoute, /reviewed_at: status === "pending" \|\| status === "reviewing"/);
+  assert.match(adminSubmissionsRoute, /scheduleDeveloperNotice/);
   assert.match(publishRoute, /game-submission:\$\{submission\.id\}:published/);
   assert.match(releaseRoute, /game-version:\$\{submission\.id\}:published/);
   assert.match(emailHelper, /RESEND_API_KEY/);

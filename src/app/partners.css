@@ -287,6 +287,12 @@
 .developer-submission-status-reviewing { color: #516b86; background: #eaf1f8; }
 .developer-submission-status-approved, .developer-submission-status-released { color: #4a713b; background: #eaf3e3; }
 .developer-submission-status-rejected, .developer-submission-status-takedown { color: #9a5148; background: #f8ece9; }
+.developer-submission-actions { flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.developer-submission-reopen, .developer-version-rollback { min-height: 26px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; color: #5b704e; background: #f3f6ee; border: 1px solid #e2e9da; border-radius: 6px; font: inherit; font-size: 7px; font-weight: 750; cursor: pointer; }
+.developer-submission-reopen:hover, .developer-version-rollback:hover:not(:disabled) { background: #eaf1e1; }
+.developer-submission-reopen:disabled, .developer-version-rollback:disabled { opacity: .58; cursor: not-allowed; }
+.developer-submission-reopen svg, .developer-version-rollback svg { flex: 0 0 auto; }
+.developer-version-rollback { min-height: 25px; flex: 0 0 auto; white-space: nowrap; }
 .developer-dashboard-footnote { margin-top: 18px; padding-top: 13px; display: flex; align-items: flex-start; gap: 8px; color: #7c8679; border-top: 1px solid #eceee7; }
 .developer-dashboard-footnote svg { flex: 0 0 auto; color: #8b9b6b; }
 .developer-dashboard-footnote p { margin: 0; font-size: 8px; line-height: 1.55; }
@@ -1062,6 +1068,9 @@
   .player-self-save-actions > button { width: 27px; height: 27px; }
   .developer-account-error { align-items: flex-start; flex-direction: column; }
   .developer-account-error .button { width: 100%; justify-content: center; }
+  .developer-submission-list li { align-items: flex-start; }
+  .developer-submission-actions { align-items: flex-end; flex-direction: column; }
+  .developer-version-history ol li { align-items: flex-start; flex-wrap: wrap; }
   .developer-account-footer { flex-wrap: wrap; }
   .player-self-account-note { align-items: flex-start; }
 }
