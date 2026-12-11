@@ -2,23 +2,27 @@
 
 import { useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { Archive, Code2, Copy, ExternalLink, Eye, FileCode2, FileUp, FolderOpen, LoaderCircle, Plus, RotateCcw, Share2 } from "lucide-react";
+import { AlertCircle, Archive, CheckCircle2, Code2, Copy, ExternalLink, Eye, FileCode2, FileUp, FolderOpen, ImagePlus, Info, ListChecks, LoaderCircle, Pencil, Plus, RotateCcw, Share2, Trash2, X } from "lucide-react";
 import { useDeveloperAuth } from "@/components/player-auth";
 import { GameBuildPreview } from "@/components/game-build-preview";
 import { fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
 import { uploadSignedArchiveWithTimeout } from "@/lib/upload-signed-archive";
 import {
+  addGameImageAssets,
   createStarterGameFiles,
+  deleteGameBuildFile,
   isEditableGameText,
   isSafeGameBuildPath,
   MAX_BUILDER_FILES,
   MAX_BUILDER_FILE_BYTES,
   MAX_BUILDER_TOTAL_BYTES,
   MAX_EDITABLE_TEXT_BYTES,
+  renameGameBuildFile,
   toBuildEditorFiles,
   toBuildFiles,
+  validateGameBuild,
 } from "@/lib/game-builder";
-import type { BuildEditorFiles } from "@/lib/game-builder";
+import type { BuildEditorFiles, UploadedGameImage } from "@/lib/game-builder";
 import type { BuildFiles } from "@/lib/game-build-preview";
 
 const MAX_FOLDER_FILES = MAX_BUILDER_FILES;
@@ -45,6 +49,7 @@ export function Html5GameBuilder({
   const { client, user, openAuthDialog } = useDeveloperAuth();
   const zipInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [selectedPath, setSelectedPath] = useState("index.html");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewVersion, setPreviewVersion] = useState(0);
@@ -54,10 +59,19 @@ export function Html5GameBuilder({
   const [shareExpiresAt, setShareExpiresAt] = useState("");
   const [copied, setCopied] = useState(false);
   const [newFilePath, setNewFilePath] = useState("");
+  const [renamePath, setRenamePath] = useState("");
+  const [renameValue, setRenameValue] = useState("");
+  const [assetFolderPath, setAssetFolderPath] = useState("assets");
+  const [addedAssetPaths, setAddedAssetPaths] = useState<string[]>([]);
+  const [copiedAssetSnippet, setCopiedAssetSnippet] = useState(false);
+  const [checksOpen, setChecksOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
   const editorFiles = useMemo(() => files ? toBuildEditorFiles(files) : {}, [files]);
+  const buildChecks = useMemo(() => files ? validateGameBuild(files) : [], [files]);
+  const buildCheckErrors = buildChecks.filter((check) => check.severity === "error").length;
+  const buildCheckWarnings = buildChecks.filter((check) => check.severity === "warning").length;
   const orderedPaths = useMemo(() => Object.keys(editorFiles).sort((left, right) => left.localeCompare(right)), [editorFiles]);
   const activePath = Object.hasOwn(editorFiles, selectedPath) ? selectedPath : orderedPaths.includes("index.html") ? "index.html" : orderedPaths[0] ?? "";
   const selectedFile = activePath ? editorFiles[activePath] : undefined;
@@ -70,6 +84,10 @@ export function Html5GameBuilder({
     setShareUrl("");
     setShareExpiresAt("");
     setCopied(false);
+    setRenamePath("");
+    setRenameValue("");
+    setAddedAssetPaths([]);
+    setCopiedAssetSnippet(false);
     setErrorMessage("");
     setStatusMessage(message);
   }
@@ -130,6 +148,126 @@ export function Html5GameBuilder({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function importImageAssets(event: ChangeEvent<HTMLInputElement>) {
+    const selectedImages = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    if (selectedImages.length === 0) return;
+    if (!files) {
+      setErrorMessage("Import a game build or load the starter before adding image assets.");
+      return;
+    }
+
+    setBusy(true);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const images: UploadedGameImage[] = [];
+      for (const image of selectedImages) {
+        if (image.size > MAX_BUILDER_FILE_BYTES) {
+          throw new Error(`${image.name} exceeds the ${Math.floor(MAX_BUILDER_FILE_BYTES / (1024 * 1024))} MiB per-file limit.`);
+        }
+        images.push({ name: image.name, bytes: new Uint8Array(await image.arrayBuffer()) });
+      }
+      const result = addGameImageAssets(files, assetFolderPath, images);
+      onFilesChange(result.files);
+      setAddedAssetPaths(result.paths);
+      setCopiedAssetSnippet(false);
+      setSelectedPath(result.paths[0] ?? "index.html");
+      setPreviewOpen(false);
+      setShareUrl("");
+      setShareExpiresAt("");
+      setCopied(false);
+      setStatusMessage(`${result.paths.length} image asset${result.paths.length === 1 ? "" : "s"} added. Link with an <img src="${result.paths[0]}"> element or CSS url("${result.paths[0]}").`);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not add these image assets.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyImageSnippet(path: string) {
+    const snippet = `<img src="${path}" alt="Describe this image">`;
+    try {
+      await navigator.clipboard.writeText(snippet);
+      setCopiedAssetSnippet(true);
+      setStatusMessage("HTML image snippet copied. Replace its alt text with a short description.");
+      window.setTimeout(() => setCopiedAssetSnippet(false), 1800);
+    } catch {
+      window.prompt("Copy this HTML image snippet:", snippet);
+    }
+  }
+
+  function startRename(path: string) {
+    setRenamePath(path);
+    setRenameValue(path);
+    setErrorMessage("");
+  }
+
+  function commitRename(path: string) {
+    if (!files) return;
+    const nextPath = renameValue.trim();
+    try {
+      const nextFiles = renameGameBuildFile(files, path, nextPath);
+      onFilesChange(nextFiles);
+      setSelectedPath(nextPath);
+      setRenamePath("");
+      setRenameValue("");
+      setAddedAssetPaths((current) => current.map((assetPath) => assetPath === path ? nextPath : assetPath));
+      setPreviewOpen(false);
+      setShareUrl("");
+      setShareExpiresAt("");
+      setCopied(false);
+      setErrorMessage("");
+      setStatusMessage(`${path} renamed to ${nextPath}. Update any HTML or CSS references if needed.`);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not rename this file.");
+    }
+  }
+
+  function removeBuildFile(path: string) {
+    if (!files) return;
+    const indexWarning = path === "index.html" ? " The build will need a new root index.html before it can preview or submit." : "";
+    if (!window.confirm(`Delete ${path} from this build?${indexWarning}`)) return;
+    try {
+      const nextFiles = deleteGameBuildFile(files, path);
+      onFilesChange(nextFiles);
+      setSelectedPath(Object.hasOwn(nextFiles, selectedPath) ? selectedPath : Object.hasOwn(nextFiles, "index.html") ? "index.html" : Object.keys(nextFiles)[0] ?? "");
+      if (renamePath === path) {
+        setRenamePath("");
+        setRenameValue("");
+      }
+      setAddedAssetPaths((current) => current.filter((assetPath) => assetPath !== path));
+      setPreviewOpen(false);
+      setShareUrl("");
+      setShareExpiresAt("");
+      setCopied(false);
+      setErrorMessage("");
+      setStatusMessage(`${path} removed from this build.`);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not delete this file.");
+    }
+  }
+
+  function addReadmeStarter() {
+    if (!files) return;
+    const existingReadmePath = Object.keys(files).find((path) => path.toLowerCase() === "readme.md");
+    if (existingReadmePath && files[existingReadmePath].byteLength > 0) return;
+    const readmePath = existingReadmePath ?? "README.md";
+    if (!existingReadmePath && Object.keys(files).length >= MAX_BUILDER_FILES) {
+      setErrorMessage(`A build can contain no more than ${MAX_BUILDER_FILES} files.`);
+      return;
+    }
+    const template = `# ${title}\n\n## About this game\nDescribe the objective and what makes the game fun.\n\n## Controls\n- Keyboard:\n- Touch or mouse:\n\n## Build notes\nList any setup or build steps used before exporting the HTML5 files.\n\n## Credits and licenses\nList third-party art, audio, fonts, code, and their licenses or permissions.\n`;
+    const nextFiles = { ...files, [readmePath]: new TextEncoder().encode(template) };
+    onFilesChange(nextFiles);
+    setSelectedPath(readmePath);
+    setPreviewOpen(false);
+    setShareUrl("");
+    setShareExpiresAt("");
+    setErrorMessage("");
+    setStatusMessage("README.md starter added. Fill in the controls and any third-party asset credits.");
   }
 
   function addSourceFile() {
@@ -296,7 +434,7 @@ export function Html5GameBuilder({
         <div>
           <span className="article-index"><Code2 size={12} aria-hidden="true" /> HTML5 CODE STUDIO</span>
           <h4>Build or edit your browser game.</h4>
-          <p>Start from a tiny playable template, import a ZIP, or open a game folder. Text files are editable; binary assets stay attached to the build.</p>
+          <p>Start from a playable template, import a ZIP/folder, rename or remove files, upload photos, and check common build requirements. Binary assets stay in the packaged game.</p>
         </div>
         {busy && <LoaderCircle className="admin-spinner" size={18} aria-label="Loading game files" />}
       </div>
@@ -317,7 +455,22 @@ export function Html5GameBuilder({
             aria-label="Open HTML5 game folder"
           />
         </label>
+        <label className="html5-builder-file-action" aria-disabled={disabled || busy || !files}>
+          <ImagePlus size={14} aria-hidden="true" /> Upload images
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+            multiple
+            onChange={(event) => void importImageAssets(event)}
+            disabled={disabled || busy || !files}
+            aria-label="Upload JPG, PNG, or WebP game images"
+          />
+        </label>
         {allowStarter && <button className="html5-builder-file-action" type="button" onClick={loadStarter} disabled={disabled || busy}><RotateCcw size={14} aria-hidden="true" /> Load starter game</button>}
+        <button className="html5-builder-file-action" type="button" onClick={() => setChecksOpen((open) => !open)} disabled={disabled || busy || !files} aria-expanded={checksOpen}>
+          <ListChecks size={14} aria-hidden="true" /> {checksOpen ? "Hide build checks" : "Check build"}
+        </button>
         {files && <span className="html5-builder-file-count"><Archive size={13} aria-hidden="true" /> {orderedPaths.length} files</span>}
       </div>
 
@@ -329,13 +482,48 @@ export function Html5GameBuilder({
         </div>
       )}
 
+      {files && (
+        <div className="html5-builder-asset-folder">
+          <label htmlFor={`${previewId}-asset-folder`}>Save new images under</label>
+          <input id={`${previewId}-asset-folder`} type="text" maxLength={1024} value={assetFolderPath} onChange={(event) => setAssetFolderPath(event.currentTarget.value)} placeholder="assets/images" disabled={disabled || busy} />
+          <small>JPG, PNG, or WebP · files stay inside this build and can be linked from HTML or CSS.</small>
+        </div>
+      )}
+
       {files && orderedPaths.length > 0 ? (
         <div className="html5-builder-workspace">
           <nav className="html5-builder-tree" aria-label="Game source files">
             {orderedPaths.map((path) => (
-              <button className={activePath === path ? "html5-builder-file-active" : ""} type="button" key={path} onClick={() => setSelectedPath(path)} disabled={busy} title={path}>
-                <FileCode2 size={12} aria-hidden="true" /><span>{path}</span>
-              </button>
+              <div className="html5-builder-tree-row" key={path}>
+                {renamePath === path ? (
+                  <div className="html5-builder-tree-rename">
+                    <input
+                      autoFocus
+                      type="text"
+                      value={renameValue}
+                      onChange={(event) => setRenameValue(event.currentTarget.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") { event.preventDefault(); commitRename(path); }
+                        if (event.key === "Escape") { setRenamePath(""); setRenameValue(""); }
+                      }}
+                      aria-label={`New name for ${path}`}
+                      disabled={disabled || busy}
+                    />
+                    <button type="button" onClick={() => commitRename(path)} aria-label={`Save new name for ${path}`} title="Save name" disabled={disabled || busy}><CheckCircle2 size={13} aria-hidden="true" /></button>
+                    <button type="button" onClick={() => { setRenamePath(""); setRenameValue(""); }} aria-label="Cancel rename" title="Cancel" disabled={disabled || busy}><X size={13} aria-hidden="true" /></button>
+                  </div>
+                ) : (
+                  <>
+                    <button className={`html5-builder-file-select ${activePath === path ? "html5-builder-file-active" : ""}`} type="button" onClick={() => setSelectedPath(path)} disabled={disabled || busy} title={path} aria-current={activePath === path ? "page" : undefined}>
+                      <FileCode2 size={12} aria-hidden="true" /><span>{path}</span>
+                    </button>
+                    <div className="html5-builder-file-actions">
+                      <button type="button" onClick={() => startRename(path)} aria-label={`Rename ${path}`} title={`Rename ${path}`} disabled={disabled || busy}><Pencil size={12} aria-hidden="true" /></button>
+                      <button type="button" onClick={() => removeBuildFile(path)} aria-label={`Delete ${path}`} title={`Delete ${path}`} disabled={disabled || busy}><Trash2 size={12} aria-hidden="true" /></button>
+                    </div>
+                  </>
+                )}
+              </div>
             ))}
           </nav>
           <div className="html5-builder-editor">
@@ -352,6 +540,63 @@ export function Html5GameBuilder({
           <FileCode2 size={19} aria-hidden="true" />
           <strong>{busy ? "Opening your build…" : "No build loaded yet."}</strong>
           <span>{allowStarter ? "Load the starter game or import an HTML5 ZIP/folder to begin." : "Import an HTML5 ZIP or folder to edit and preview its code."}</span>
+        </div>
+      )}
+
+      {checksOpen && files && (
+        <section className="html5-builder-checks" aria-labelledby={`${previewId}-checks-title`}>
+          <div className="html5-builder-checks-heading">
+            <div>
+              <span className="article-index"><ListChecks size={12} aria-hidden="true" /> GAME BUILD CHECKLIST</span>
+              <h5 id={`${previewId}-checks-title`}>
+                {buildCheckErrors > 0
+                  ? `${buildCheckErrors} required check${buildCheckErrors === 1 ? "" : "s"} need attention`
+                  : buildCheckWarnings > 0
+                    ? "Build structure is ready; review these suggestions."
+                    : "No blocking structure issues found."}
+              </h5>
+            </div>
+            <button className="html5-builder-checks-close" type="button" onClick={() => setChecksOpen(false)} aria-label="Close build checks"><X size={14} aria-hidden="true" /></button>
+          </div>
+          <p className="html5-builder-checks-intro">Gamez needs a static HTML5 build with a root <code>index.html</code>. README and package files are guidance, not submission requirements. These checks do not execute your JavaScript; preview the game before sending it for review.</p>
+          <ul>
+            {buildChecks.map((check) => (
+              <li className={`html5-builder-check html5-builder-check-${check.severity}`} key={check.id}>
+                {check.severity === "error"
+                  ? <AlertCircle size={15} aria-hidden="true" />
+                  : check.severity === "warning"
+                    ? <AlertCircle size={15} aria-hidden="true" />
+                    : <Info size={15} aria-hidden="true" />}
+                <div>
+                  <strong>{check.severity === "error" ? "Required" : check.severity === "warning" ? "Suggestion" : "Optional"}</strong>
+                  <p>{check.message}</p>
+                  {check.path && <code>{check.path}</code>}
+                </div>
+                {(check.id === "readme-recommended" || check.id === "readme-empty") && (
+                  <button className="html5-builder-readme-action" type="button" onClick={addReadmeStarter} disabled={disabled || busy}>
+                    {check.id === "readme-empty" ? "Fill README starter" : "Add README starter"}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {addedAssetPaths.length > 0 && (
+        <div className="html5-builder-added-assets" role="status">
+          <strong>Image assets in this build</strong>
+          <ul>
+            {addedAssetPaths.map((path) => (
+              <li key={path}>
+                <code>{path}</code>
+                <button type="button" onClick={() => void copyImageSnippet(path)} disabled={disabled || busy}>
+                  <Copy size={12} aria-hidden="true" /> {copiedAssetSnippet ? "Snippet copied" : "Copy HTML snippet"}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p>Use these relative paths in <code>&lt;img src=&quot;…&quot;&gt;</code> or CSS <code>url(&quot;…&quot;)</code>. The image bytes are packaged with the game.</p>
         </div>
       )}
 
@@ -375,7 +620,7 @@ export function Html5GameBuilder({
           {shareExpiresAt && <small>Anyone with this link can view the draft until {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(shareExpiresAt))}.</small>}
         </div>
       )}
-      <p className="html5-builder-note">The sandbox has no Gamez account credentials and cannot access the parent page. Share links expire after 30 days. Only text files up to 2 MB can be edited; maximum ZIP size is 50 MB and extracted size is 120 MB.</p>
+      <p className="html5-builder-note">The sandbox has no Gamez account credentials and cannot access the parent page. Share links expire after 30 days. Text editing is limited to 2 MiB per file; new JPG, PNG, and WebP assets are checked by file signature. ZIP size is capped at 50 MiB and extracted files at 120 MiB total.</p>
 
       {previewOpen && files && (
         <div id={previewId} className="html5-builder-preview-anchor">
