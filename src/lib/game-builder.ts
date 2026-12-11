@@ -218,10 +218,10 @@ export function validateGameBuild(files: BuildFiles): GameBuildCheck[] {
     if (!resolved) return;
     if (resolved.invalid) {
       addCheck({ id: `invalid-reference:${sourcePath}:${reference}`, severity: "warning", message: `Could not resolve local ${context} reference ${reference}. Check its path spelling.`, path: sourcePath });
-    } else if (resolved.rootRelative) {
-      addCheck({ id: `root-relative-reference:${sourcePath}:${reference}`, severity: "warning", message: `Root-relative ${context} reference ${reference} may not work in the isolated preview; use a relative path.`, path: sourcePath });
     } else if (!Object.hasOwn(files, resolved.path)) {
       addCheck({ id: `missing-reference:${sourcePath}:${reference}`, severity: "warning", message: `Local ${context} reference ${reference} does not match a file in this build.`, path: sourcePath });
+    } else if (resolved.rootRelative) {
+      addCheck({ id: `root-relative-reference:${sourcePath}:${reference}`, severity: "warning", message: `This root-relative ${context} reference is resolved from the build root in preview; confirm the production game host uses the same root.`, path: sourcePath });
     }
   };
 

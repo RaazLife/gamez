@@ -74,10 +74,11 @@ test("image assets are identified from their bytes, added under a safe folder, a
 });
 
 test("build checks distinguish required HTML5 output from optional README and package files", () => {
-  const html = `<!doctype html><html lang="en"><head><title>Photo Game</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="styles/main.css"></head><body><img src="assets/photo.png"><script src="scripts/missing.js"></script></body></html>`;
+  const html = `<!doctype html><html lang="en"><head><title>Photo Game</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="styles/main.css"></head><body><img src="assets/photo.png"><script src="/scripts/game.js"></script><script src="scripts/missing.js"></script></body></html>`;
   const files = {
     "index.html": encode(html),
     "styles/main.css": encode(".hero { background-image: url(\"../assets/photo.png\"); } .broken { background: url(\"missing.png\"); }") ,
+    "scripts/game.js": encode("window.gameLoaded = true;"),
     "assets/photo.png": png,
   };
   const checks = validateGameBuild(files);
@@ -86,6 +87,7 @@ test("build checks distinguish required HTML5 output from optional README and pa
   assert.ok(checkIds.some((id) => id.startsWith("image-alt:index.html:")));
   assert.ok(checkIds.includes("missing-reference:index.html:scripts/missing.js"));
   assert.ok(checkIds.includes("missing-reference:styles/main.css:missing.png"));
+  assert.ok(checkIds.includes("root-relative-reference:index.html:/scripts/game.js"));
   assert.ok(checkIds.includes("readme-recommended"));
   assert.ok(checkIds.includes("package-optional"));
   assert.ok(checkIds.includes("static-check-limits"));
