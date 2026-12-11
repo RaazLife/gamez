@@ -6,15 +6,21 @@ import type { Game } from "@/lib/games";
 import { safeGameLaunchUrl } from "@/lib/game-source";
 import { addUploadedGameBaseHref, readUploadedGameHtml } from "@/lib/uploaded-game-html";
 import { usePlayerSession } from "@/components/player-session";
+import { isGameAdBreakPlacement, type GameAdBreakRequest, type GameAdBreakResult } from "@/lib/game-ad-break";
 
-type PartnerGameFrameProps = { game: Game; autoStart?: boolean; onLoadingChange?: (loading: boolean) => void };
+type PartnerGameFrameProps = {
+  game: Game;
+  autoStart?: boolean;
+  onLoadingChange?: (loading: boolean) => void;
+  onAdBreakRequest?: (request: GameAdBreakRequest) => void;
+};
 
 function createBridgeToken() {
   const bytes = window.crypto.getRandomValues(new Uint8Array(24));
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
-export function PartnerGameFrame({ game, autoStart = false, onLoadingChange }: PartnerGameFrameProps) {
+export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onAdBreakRequest }: PartnerGameFrameProps) {
   const source = game.source;
   const { savedSession, sessionLoaded, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const [launchUrl, setLaunchUrl] = useState<string | null>(null);
@@ -165,6 +171,36 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange }: P
       if (message.channel !== "gamez") return;
       if (sourceType === "uploaded" && (!bridgeTokenRef.current || message.bridgeToken !== bridgeTokenRef.current)) return;
 
+      if (message.type === "gamez:ads:request") {
+        if (message.version !== 1 || typeof message.requestId !== "string" || !/^[a-z0-9_-]{1,64}$/i.test(message.requestId) || !isGameAdBreakPlacement(message.placement)) return;
+        let responded = false;
+        const respond = (result: GameAdBreakResult) => {
+          if (responded || (result !== "shown" && result !== "unavailable")) return;
+          responded = true;
+          const target = frameRef.current?.contentWindow;
+          if (!target) return;
+          const response: Record<string, unknown> = {
+            channel: "gamez",
+            type: "gamez:ads:result",
+            version: 1,
+            requestId: message.requestId,
+            status: result,
+          };
+          if (sourceType === "uploaded" && bridgeTokenRef.current) response.bridgeToken = bridgeTokenRef.current;
+          target.postMessage(response, sourceType === "hosted" ? expectedOrigin : "*");
+        };
+        if (!onAdBreakRequest) {
+          respond("unavailable");
+          return;
+        }
+        try {
+          onAdBreakRequest({ requestId: message.requestId, placement: message.placement, respond });
+        } catch {
+          respond("unavailable");
+        }
+        return;
+      }
+
       if (message.type === "gamez:session:ready") {
         claimCurrentGame();
       } else if (message.type === "gamez:session:request") {
@@ -182,7 +218,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange }: P
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [bridgeTokenRef, claimCurrentGame, frameUrl, launchUrl, saveSession, sendSessionToFrame, source, started]);
+  }, [bridgeTokenRef, claimCurrentGame, frameUrl, launchUrl, onAdBreakRequest, saveSession, sendSessionToFrame, source, started]);
 
   if (!source || !launchUrl) {
     return (

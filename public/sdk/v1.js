@@ -6,6 +6,8 @@
   var DEFAULT_GAMEZ_ORIGIN = "https://gamez-psi.vercel.app";
   var MAX_STATE_BYTES = 48 * 1024;
   var MIN_SAVE_INTERVAL_MS = 1000;
+  var AD_BREAK_TIMEOUT_MS = 15000;
+  var AD_BREAK_PLACEMENTS = Object.freeze({ "level-end": true, pause: true, "user-requested": true });
   var SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
   function normalizeOrigin(value) {
@@ -84,6 +86,8 @@
     var restoreGeneration = 0;
     var readyGeneration = 0;
     var lastSaveAt = 0;
+    var nextAdBreakId = 0;
+    var pendingAdBreaks = new Map();
     var destroyed = false;
 
     function reportError(error) {
@@ -116,12 +120,53 @@
       return true;
     }
 
-    function handleRestore(event) {
+    function settleAdBreak(requestId, status) {
+      var pending = pendingAdBreaks.get(requestId);
+      if (!pending) return;
+      global.clearTimeout(pending.timeout);
+      pendingAdBreaks.delete(requestId);
+      pending.resolve({ status: status });
+    }
+
+    function requestAdBreak(options) {
+      var requestOptions = options === undefined ? {} : options;
+      if (!isPlainObject(requestOptions)) throw new TypeError("gamez.ads.requestBreak expects an options object.");
+      var placement = requestOptions.placement === undefined ? "level-end" : requestOptions.placement;
+      if (typeof placement !== "string" || !Object.prototype.hasOwnProperty.call(AD_BREAK_PLACEMENTS, placement)) {
+        throw new TypeError("placement must be level-end, pause, or user-requested.");
+      }
+      if (!embedded || destroyed || !hasReceivedRestore || !parentOrigin || pendingAdBreaks.size > 0) {
+        return Promise.resolve({ status: "unavailable" });
+      }
+
+      var requestId = "ad-" + Date.now().toString(36) + "-" + (++nextAdBreakId).toString(36);
+      return new Promise(function waitForAdBreak(resolve) {
+        var timeout = global.setTimeout(function onAdBreakTimeout() {
+          settleAdBreak(requestId, "unavailable");
+        }, AD_BREAK_TIMEOUT_MS);
+        pendingAdBreaks.set(requestId, { resolve: resolve, timeout: timeout });
+        if (!post("gamez:ads:request", { requestId: requestId, placement: placement })) {
+          settleAdBreak(requestId, "unavailable");
+        }
+      });
+    }
+
+    function handleMessage(event) {
       if (destroyed || !embedded || event.source !== global.parent || event.origin !== gamezOrigin) return;
       if (!isPlainObject(event.data)) return;
 
       var message = event.data;
-      if (message.channel !== CHANNEL || message.type !== "gamez:session:restore" || message.version !== VERSION) return;
+      if (message.channel !== CHANNEL || message.version !== VERSION) return;
+
+      if (message.type === "gamez:ads:result") {
+        if (bridgeToken !== null ? message.bridgeToken !== bridgeToken : message.bridgeToken !== undefined && message.bridgeToken !== null) return;
+        if (typeof message.requestId !== "string" || message.requestId.length > 64 || !/^[a-z0-9_-]+$/i.test(message.requestId)) return;
+        if (message.status !== "shown" && message.status !== "unavailable") return;
+        settleAdBreak(message.requestId, message.status);
+        return;
+      }
+
+      if (message.type !== "gamez:session:restore") return;
       if (message.gameSlug !== undefined && (typeof message.gameSlug !== "string" || !SLUG_PATTERN.test(message.gameSlug))) return;
       if (message.updatedAt !== undefined && message.updatedAt !== null && typeof message.updatedAt !== "string") return;
 
@@ -174,7 +219,7 @@
       }, reportError);
     }
 
-    if (embedded) global.addEventListener("message", handleRestore);
+    if (embedded) global.addEventListener("message", handleMessage);
 
     return {
       version: VERSION,
@@ -187,6 +232,7 @@
         if (readyGeneration !== restoreGeneration) return false;
         return post("gamez:session:request");
       },
+      ads: Object.freeze({ requestBreak: requestAdBreak }),
       save: function save(state, progress) {
         var safeState = cloneState(state);
         var details = progress === undefined ? {} : progress;
@@ -206,7 +252,10 @@
       destroy: function destroy() {
         if (destroyed) return;
         destroyed = true;
-        if (embedded) global.removeEventListener("message", handleRestore);
+        if (embedded) global.removeEventListener("message", handleMessage);
+        Array.from(pendingAdBreaks.keys()).forEach(function cancelAdBreak(requestId) {
+          settleAdBreak(requestId, "unavailable");
+        });
       },
     };
   }

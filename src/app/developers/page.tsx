@@ -52,9 +52,10 @@ export default function DevelopersPage() {
               <ul>
                 <li>Host or embed, distribute to players, and promote the approved title.</li>
                 <li>Display approved artwork, studio name, and attribution on the listing.</li>
-                <li>Place ads around the game, plus any agreed revenue share, reporting, and payment terms.</li>
+                <li>Promote other PlayThox games around the player; these house promotions do not generate developer revenue.</li>
+                <li>Any future paid-ad placements, reporting, revenue share, and payouts require a compatible provider, written terms, and separate activation.</li>
                 <li>Define term, territory, updates, takedowns, warranties, and who handles support.</li>
-                <li>The dashboard can record interest in PlayThox-managed ads; that does not activate ads or replace an approved provider and signed terms.</li>
+                <li>The dashboard can record interest in future paid placements; it does not activate a network or replace approved provider setup and signed terms.</li>
               </ul>
             </article>
             <article className="developer-guide-card">

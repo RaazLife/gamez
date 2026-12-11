@@ -17,7 +17,7 @@ The `player_game_sessions` table is protected by row-level security: an authenti
 - New submissions are associated with the authenticated user ID but remain private and pending. Reviewer approval, a signed agreement, and the separate publication action are still required.
 - Older submissions can be linked only after signing into a confirmed account whose email exactly matches the contact email recorded on those submissions. A claim never takes ownership away from another account.
 - A developer can request a new thumbnail only for a published game linked to their account. JPEG, PNG, and WebP files up to 5 MiB are uploaded to a private review bucket. The public thumbnail does not change until an allowlisted reviewer approves it. The current public artwork remains live while a change is pending.
-- Developers can register interest in future PlayThox-managed ad placements. This is only an expression of interest—not a live ad slot, ad agreement, or revenue-share approval. The Sticky Man Fights sample shows static intermission placeholders after level completion, defeat, and campaign completion; it has no provider code, ad requests, or tracking. AdSense integration remains deferred.
+- The developer dashboard reports per-game signed-in play starts, registered players, and 30-day active players. It also reports first-party PlayThox house-promotion impressions and clicks; the event records contain no player ID, IP address, or user-agent field and do not represent paid ads or revenue. Developers can register interest in future paid placements, but that signal does not activate a provider, slot, revenue share, or payout. The optional SDK ad-break API requests only PlayThox house promotions. A paid revenue split and payout path remains off until a compatible web provider is approved, title-specific terms are signed, and payment/compliance setup is approved.
 - Project deletion in the dashboard is a reversible archive: it unpublishes the listing and stops PlayThox launches while retaining its static build, submission/review history, artwork, account checkpoints, and guest-device checkpoints. Admins can restore it; archive never purges saves. There is no permanent-removal action in this flow.
 
 ## Game state and saved sessions
@@ -51,7 +51,15 @@ function saveCheckpoint() {
     { score: game.score, playedSeconds: game.playedSeconds }
   );
 }
+
+async function offerHouseBreakAtLevelEnd() {
+  game.pause();
+  await gamez?.ads?.requestBreak({ placement: "level-end" });
+  game.resume();
+}
 ```
+
+The ad-break request is optional and cooperative: pause only at a natural stopping point and resume after the promise settles. Supported placements are `level-end`, `pause`, and `user-requested`; the result is `{ status: "shown" | "unavailable" }`. Today it can show only a first-party PlayThox game promotion, auto-closes after 12 seconds, and does not create paid impressions or developer earnings.
 
 `onRestore` receives `state: null` when no checkpoint exists. It may return a promise; SDK v1 sends the ready acknowledgement after the restore completes. Call `save` at meaningful checkpoints, not every frame. A return value of `true` means the message was posted to the PlayThox parent, not that a cloud write was confirmed. The SDK checks the configured exact PlayThox origin and carries the uploaded build's per-frame token internally. It does not add `allow-same-origin`, expose credentials, or replace the direct protocol below. The public walkthrough is at `/developers/docs` and the script is served at `/sdk/v1.js`.
 

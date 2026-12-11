@@ -29,6 +29,13 @@ function saveCheckpoint() {
     { level: game.level, coins: game.coins, unlocked: game.unlocked },
     { score: game.score, playedSeconds: game.playedSeconds }
   );
+}
+
+// Optional: pause at a natural break, then ask PlayThox to show a house promotion.
+async function showBreakAtLevelEnd() {
+  game.pause();
+  const result = await gamez?.ads?.requestBreak({ placement: "level-end" });
+  if (!result || result.status === "unavailable" || result.status === "shown") game.resume();
 }`;
 
 export default function DeveloperDocsPage() {
@@ -48,7 +55,7 @@ export default function DeveloperDocsPage() {
           <section className="developer-hero developer-guide-hero">
             <span className="developer-eyebrow"><span /> INDEPENDENT DEVELOPER HANDBOOK</span>
             <h1>Build it. Bring it.<br /><em>Keep players going.</em></h1>
-            <p>Choose the creation path that fits your game, understand the private review and release steps, and use the optional PlayThox SDK to sync player checkpoints. PlayThox publishing is reviewed; ads are not active today.</p>
+            <p>Choose a creation path, understand review and release, and use the optional PlayThox SDK for checkpoints and safe house-promotion breaks. PlayThox house promos are active; paid ads and revenue sharing are not.</p>
             <div className="developer-hero-actions">
               <Link className="button button-primary" href="/submit-game">Start a submission <ArrowRight size={16} aria-hidden="true" /></Link>
               <a className="button button-quiet" href="/sdk/v1.js" target="_blank" rel="noopener noreferrer"><Code2 size={15} aria-hidden="true" /> View SDK v1</a>
@@ -124,7 +131,7 @@ export default function DeveloperDocsPage() {
             <div className="developer-doc-section-heading">
               <span className="article-index">03 / OPTIONAL PLAYER PROGRESS</span>
               <h2 id="save-sync-title">Use the PlayThox SDK for checkpoint saves.</h2>
-              <p>The SDK is a small browser script for the existing version 1 message bridge. It does not add a backend dependency to your game; its public <code>GamezSDK</code> JavaScript global remains unchanged for compatibility.</p>
+              <p>The SDK is a small browser script for the version 1 message bridge. It keeps the public <code>GamezSDK</code> global backward-compatible and adds an optional, user-safe request for a PlayThox house-promotion break; it does not add a backend dependency to your game.</p>
             </div>
             <div className="developer-doc-sdk-layout">
               <div className="developer-doc-copy">
@@ -141,6 +148,7 @@ export default function DeveloperDocsPage() {
                   <li>Top-level state must be a JSON object of at most 48 KiB.</li>
                   <li>Optional score and played-time metrics are normalized to non-negative whole numbers.</li>
                   <li>Save after level completion, important unlocks, or pause—not every frame. The parent rate-limits bridge messages to roughly one per second.</li>
+                  <li>At an optional natural break, pause your game and await <code>gamez.ads.requestBreak({"{ placement: 'level-end' }"})</code>. The request may show a PlayThox house promotion in the player, including fullscreen; continue/resume after the promise resolves.</li>
                   <li>A missing checkpoint arrives as <code>state: null</code>. Validate any restored values before applying them.</li>
                 </ul>
               </div>
@@ -163,6 +171,7 @@ export default function DeveloperDocsPage() {
               <article><code>gamez.save(state, metrics?)</code><p>Send a JSON object and optional <code>{"{ score, playedSeconds }"}</code>. Returns false before restore, outside an iframe, after destroy, or during the one-second throttle.</p></article>
               <article><code>gamez.requestRestore()</code><p>Ask the parent to resend the current checkpoint after the initial restore handshake.</p></article>
               <article><code>gamez.ready()</code><p>Use this when <code>autoReady: false</code>; it tells PlayThox that your game has applied the restored state.</p></article>
+              <article><code>gamez.ads.requestBreak({"{ placement }"})</code><p>Optional placements are <code>level-end</code>, <code>pause</code>, or <code>user-requested</code>. Pause first; await a result of <code>{"{ status: \"shown\" | \"unavailable\" }"}</code> before resuming. Only a PlayThox house promotion is available today.</p></article>
             </div>
             <p className="developer-doc-muted">The production script is <a href="/sdk/v1.js" target="_blank" rel="noopener noreferrer">/sdk/v1.js</a>. Pin that versioned URL in your game. Local PlayThox development can use an exact localhost origin; hosted games must set the production PlayThox origin.</p>
           </section>
@@ -170,15 +179,15 @@ export default function DeveloperDocsPage() {
           <section id="ads" className="developer-doc-section" aria-labelledby="ads-title">
             <div className="developer-doc-section-heading">
               <span className="article-index">04 / ADS & MONETIZATION</span>
-              <h2 id="ads-title">Ads through PlayThox are not live yet.</h2>
-              <p>There is no PlayThox ad SDK, provider script, active placement, or guaranteed revenue share today.</p>
+              <h2 id="ads-title">House promotions are live; paid ads are not.</h2>
+              <p>PlayThox can promote published games below the player, in the large-screen sidebar, and at optional SDK-requested breaks.</p>
             </div>
             <div className="developer-doc-ad-status">
               <span className="developer-doc-card-icon"><Megaphone size={18} aria-hidden="true" /></span>
               <div>
-                <strong>The dashboard toggle records interest only.</strong>
-                <p>It does not turn on ads or grant permission to add an ad network to your game. PlayThox must first select and approve a provider, configure consent and reporting, and agree written monetization terms with each rights holder.</p>
-                <p>If PlayThox-managed placements become available, they will be implemented outside the game frame unless a separate written agreement explicitly permits an in-game provider SDK. Do not add ad code, trackers, or third-party SDKs without reviewer approval.</p>
+                <strong>House promotions do not create developer revenue.</strong>
+                <p>They are first-party PlayThox game recommendations. The dashboard reports signed-in play starts, registered players, and 30-day active players, plus house-promotion impressions and clicks for your titles. These first-party metrics do not identify individual players and are not paid-ad impressions or earnings.</p>
+                <p>Paid revenue sharing and payouts are deliberately inactive. They require an approved compatible web provider, signed title-specific split terms, and an approved payout/compliance path; until then there are no estimated earnings, revenue balances, or payout details collected. Do not add ad code, trackers, or third-party SDKs to a submitted game without reviewer approval and a written agreement. Partner games may use the version 1 SDK request-break API for PlayThox promotions only.</p>
               </div>
             </div>
           </section>

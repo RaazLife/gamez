@@ -95,6 +95,9 @@ export async function GET(request: Request) {
     };
   });
 
+  const { data: housePromotionSummary, error: housePromotionSummaryError } = await reviewer.database.rpc("get_admin_house_promotion_summary");
+  if (housePromotionSummaryError) return adminJson({ error: "Could not load house-promotion reporting. Apply the latest promotion analytics migration, then retry." }, 503);
+
   const artworkRequests = await Promise.all((pendingArtwork ?? []).map(async (game) => {
     let previewUrl: string | null = null;
     if (typeof game.pending_cover_object_path === "string") {
@@ -138,6 +141,13 @@ export async function GET(request: Request) {
     })),
     artworkRequests,
     adInterests,
+    housePromotionSummary: housePromotionSummary ?? {
+      impressions: 0,
+      clicks: 0,
+      impressions30d: 0,
+      clicks30d: 0,
+      promotedGames: 0,
+    },
   });
 }
 

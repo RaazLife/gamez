@@ -16,22 +16,59 @@ import {
 } from "lucide-react";
 import type { Game } from "@/lib/games";
 import { BrandWatermark } from "@/components/brand-watermark";
+import { HouseAdBreak } from "@/components/house-promotion";
 import { PartnerGameFrame } from "@/components/partner-game-frame";
+import type { GameAdBreakRequest } from "@/lib/game-ad-break";
 import { PlayerAccountPanel, PlayerSessionProvider, usePlayerSession } from "@/components/player-session";
 
-type ArcadeGameProps = { game: Game; autoStart?: boolean };
+type ArcadeGameProps = { game: Game; autoStart?: boolean; promotedGame?: Game | null };
 
-type PlayableProps = { game: Game; autoStart?: boolean; onLoadingChange?: (loading: boolean) => void };
+type PlayableProps = {
+  game: Game;
+  autoStart?: boolean;
+  onLoadingChange?: (loading: boolean) => void;
+  onAdBreakRequest?: (request: GameAdBreakRequest) => void;
+};
 
-export function ArcadeGame({ game, autoStart = false }: ArcadeGameProps) {
+const HOUSE_PROMOTION_COOLDOWN_MS = 60_000;
+
+export function ArcadeGame({ game, autoStart = false, promotedGame = null }: ArcadeGameProps) {
   const frameRef = useRef<HTMLDivElement>(null);
+  const activeHouseBreakRef = useRef<GameAdBreakRequest | null>(null);
+  const lastHouseBreakAtRef = useRef(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [partnerFrameLoading, setPartnerFrameLoading] = useState(false);
   const [watermarkIntroActive, setWatermarkIntroActive] = useState(true);
+  const [activeHouseBreak, setActiveHouseBreak] = useState<GameAdBreakRequest | null>(null);
+
+  const handleAdBreakRequest = useCallback((request: GameAdBreakRequest) => {
+    const now = Date.now();
+    if (!promotedGame || activeHouseBreakRef.current || now - lastHouseBreakAtRef.current < HOUSE_PROMOTION_COOLDOWN_MS) {
+      request.respond("unavailable");
+      return;
+    }
+    lastHouseBreakAtRef.current = now;
+    activeHouseBreakRef.current = request;
+    setActiveHouseBreak(request);
+  }, [promotedGame]);
+
+  const closeHouseAdBreak = useCallback(() => {
+    const request = activeHouseBreakRef.current;
+    if (!request) return;
+    activeHouseBreakRef.current = null;
+    setActiveHouseBreak(null);
+    request.respond("shown");
+  }, []);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setWatermarkIntroActive(false), 1500);
     return () => window.clearTimeout(timeout);
+  }, []);
+
+  useEffect(() => () => {
+    const request = activeHouseBreakRef.current;
+    activeHouseBreakRef.current = null;
+    request?.respond("unavailable");
   }, []);
 
   useEffect(() => {
@@ -69,8 +106,9 @@ export function ArcadeGame({ game, autoStart = false }: ArcadeGameProps) {
           </div>
         </div>
         <div className={`arcade-playfield arcade-playfield-${game.mode ?? "external"}`}>
-          <Playable game={game} autoStart={autoStart} onLoadingChange={setPartnerFrameLoading} />
+          <Playable game={game} autoStart={autoStart} onLoadingChange={setPartnerFrameLoading} onAdBreakRequest={handleAdBreakRequest} />
           <BrandWatermark variant="frame" animated={watermarkIntroActive || partnerFrameLoading} />
+          {activeHouseBreak && promotedGame && <HouseAdBreak game={promotedGame} placement={activeHouseBreak.placement} onContinue={closeHouseAdBreak} />}
         </div>
         <div className="arcade-footbar">
           <span><Keyboard size={14} aria-hidden="true" /> {game.controls}</span>
@@ -82,8 +120,8 @@ export function ArcadeGame({ game, autoStart = false }: ArcadeGameProps) {
   );
 }
 
-function Playable({ game, autoStart = false, onLoadingChange }: PlayableProps) {
-  if (game.source) return <PartnerGameFrame game={game} autoStart={autoStart} onLoadingChange={onLoadingChange} />;
+function Playable({ game, autoStart = false, onLoadingChange, onAdBreakRequest }: PlayableProps) {
+  if (game.source) return <PartnerGameFrame game={game} autoStart={autoStart} onLoadingChange={onLoadingChange} onAdBreakRequest={onAdBreakRequest} />;
 
   switch (game.mode) {
     case "lane":
