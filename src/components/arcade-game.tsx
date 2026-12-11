@@ -21,11 +21,18 @@ import { PlayerAccountPanel, PlayerSessionProvider, usePlayerSession } from "@/c
 
 type ArcadeGameProps = { game: Game; autoStart?: boolean };
 
-type PlayableProps = { game: Game; autoStart?: boolean };
+type PlayableProps = { game: Game; autoStart?: boolean; onLoadingChange?: (loading: boolean) => void };
 
 export function ArcadeGame({ game, autoStart = false }: ArcadeGameProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [partnerFrameLoading, setPartnerFrameLoading] = useState(false);
+  const [watermarkIntroActive, setWatermarkIntroActive] = useState(true);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setWatermarkIntroActive(false), 1500);
+    return () => window.clearTimeout(timeout);
+  }, []);
 
   useEffect(() => {
     function onFullscreenChange() {
@@ -62,8 +69,8 @@ export function ArcadeGame({ game, autoStart = false }: ArcadeGameProps) {
           </div>
         </div>
         <div className={`arcade-playfield arcade-playfield-${game.mode ?? "external"}`}>
-          <Playable game={game} autoStart={autoStart} />
-          <BrandWatermark variant="frame" />
+          <Playable game={game} autoStart={autoStart} onLoadingChange={setPartnerFrameLoading} />
+          <BrandWatermark variant="frame" animated={watermarkIntroActive || partnerFrameLoading} />
         </div>
         <div className="arcade-footbar">
           <span><Keyboard size={14} aria-hidden="true" /> {game.controls}</span>
@@ -75,8 +82,8 @@ export function ArcadeGame({ game, autoStart = false }: ArcadeGameProps) {
   );
 }
 
-function Playable({ game, autoStart = false }: PlayableProps) {
-  if (game.source) return <PartnerGameFrame game={game} autoStart={autoStart} />;
+function Playable({ game, autoStart = false, onLoadingChange }: PlayableProps) {
+  if (game.source) return <PartnerGameFrame game={game} autoStart={autoStart} onLoadingChange={onLoadingChange} />;
 
   switch (game.mode) {
     case "lane":
