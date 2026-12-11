@@ -191,6 +191,17 @@ img { max-width: 100%; }
 .game-card-play { position: absolute; right: 11px; bottom: 11px; width: 34px; height: 34px; display: grid; place-items: center; color: #273129; background: var(--lime); border-radius: 10px; opacity: 0; transform: translateY(4px); transition: opacity .2s ease, transform .2s ease; }
 .game-card:hover .game-card-play, .game-card:focus-within .game-card-play { opacity: 1; transform: translateY(0); }
 .game-card-art-grain { position: absolute; inset: 0; z-index: 1; opacity: .08; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E"); mix-blend-mode: soft-light; }
+.brand-watermark { position: absolute; z-index: 6; max-width: calc(100% - 16px); padding: 3px 6px 3px 3px; display: inline-flex; align-items: center; gap: 4px; overflow: hidden; color: #fffdf4; background: rgba(15,25,20,.72); border: 1px solid rgba(255,255,255,.34); border-radius: 999px; box-shadow: 0 1px 5px rgba(0,0,0,.2); font-size: 8px; font-weight: 850; line-height: 1; letter-spacing: .2px; white-space: nowrap; pointer-events: none; user-select: none; backdrop-filter: blur(5px); }
+.brand-watermark > img { width: 14px; height: 14px; display: block; flex: 0 0 auto; }
+.brand-watermark > span { overflow: hidden; text-overflow: ellipsis; }
+.brand-watermark-frame { top: 10px; left: 10px; z-index: 20; padding: 5px 8px 5px 5px; gap: 6px; font-size: 9px; }
+.brand-watermark-frame > img { width: 20px; height: 20px; }
+.brand-watermark-thumbnail { bottom: 8px; left: 8px; }
+.brand-watermark-feature { top: 47px; left: 14px; }
+.brand-watermark-feature > img { width: 16px; height: 16px; }
+.brand-watermark-micro { bottom: 3px; left: 3px; gap: 0; padding: 2px; border-radius: 5px; }
+.brand-watermark-micro > img { width: 12px; height: 12px; }
+.brand-watermark-micro > span { display: none; }
 .game-card-info { min-height: 69px; padding: 11px 1px 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 9px; }
 .game-card-copy { min-width: 0; }
 .game-card-title-row { display: flex; align-items: center; gap: 6px; }
@@ -541,6 +552,14 @@ img { max-width: 100%; }
   .result-count { display: none; }
   .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 11px; }
   .game-card-art { aspect-ratio: 1.14 / 1; border-radius: 10px; }
+  .brand-watermark { max-width: calc(100% - 12px); padding: 2px 4px 2px 2px; gap: 3px; font-size: 6.5px; }
+  .brand-watermark-frame { top: 8px; left: 8px; padding: 3px 6px 3px 3px; gap: 4px; font-size: 7px; }
+  .brand-watermark-frame > img { width: 16px; height: 16px; }
+  .brand-watermark-thumbnail { bottom: 6px; left: 6px; }
+  .brand-watermark-thumbnail > img { width: 12px; height: 12px; }
+  .brand-watermark-feature { top: 42px; left: 10px; }
+  .brand-watermark-feature > img { width: 14px; height: 14px; }
+  .brand-watermark-micro > img { width: 10px; height: 10px; }
   .game-card-badge { top: 7px; left: 7px; padding: 5px 6px; max-width: calc(100% - 40px); font-size: 6px; letter-spacing: .5px; }
   .game-save { top: 7px; right: 7px; width: 27px; height: 27px; }
   .game-save svg { width: 14px; }
@@ -780,7 +799,7 @@ img { max-width: 100%; }
   .game-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .game-main-column { display: flex; flex-direction: column; gap: 13px; }
   .game-mobile-experience { display: contents; }
-  .mobile-game-hero { min-height: 365px; padding: 14px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; overflow: hidden; color: #fffdf1; background-color: #1c2926; background-position: center 34%; background-size: cover; border: 1px solid rgba(38,48,39,.18); border-radius: 18px; box-shadow: 0 9px 22px rgba(37,47,39,.1); }
+  .mobile-game-hero { position: relative; min-height: 365px; padding: 14px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; overflow: hidden; color: #fffdf1; background-color: #1c2926; background-position: center 34%; background-size: cover; border: 1px solid rgba(38,48,39,.18); border-radius: 18px; box-shadow: 0 9px 22px rgba(37,47,39,.1); }
   .mobile-game-art-copy { width: 100%; padding-top: 120px; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
   .mobile-game-type { display: inline-flex; align-items: center; gap: 5px; color: #d5e3bd; font-size: 7px; font-weight: 850; letter-spacing: .85px; text-transform: uppercase; }
   .mobile-game-type svg { color: var(--lime); }
@@ -958,7 +977,7 @@ img { max-width: 100%; }
 .header-notification-item { position: relative; min-width: 0; padding: 10px 3px; display: flex; align-items: center; gap: 9px; border-bottom: 1px solid #f0f1eb; text-decoration: none; }
 .header-notification-item:hover { background: #f8f9f4; }
 .header-notification-item-unread { background: #fbfcf7; }
-.header-notification-art { width: 43px; height: 43px; flex: 0 0 auto; display: grid; place-items: center; color: #d6ebaa; background-color: #425343; background-position: center; background-size: cover; border-radius: 9px; }
+.header-notification-art { position: relative; width: 43px; height: 43px; flex: 0 0 auto; display: grid; place-items: center; overflow: hidden; color: #d6ebaa; background-color: #425343; background-position: center; background-size: cover; border-radius: 9px; isolation: isolate; }
 .header-notification-copy { min-width: 0; flex: 1; display: grid; gap: 4px; }
 .header-notification-copy-top { min-width: 0; display: flex; align-items: center; gap: 6px; }
 .header-notification-copy-top strong { min-width: 0; overflow: hidden; color: #384438; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }

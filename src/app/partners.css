@@ -202,9 +202,12 @@
 .developer-managed-games { display: grid; gap: 11px; }
 .developer-managed-game { padding: 14px; background: #fff; border: 1px solid #e5e7df; border-radius: 12px; }
 .developer-managed-game-top { display: flex; align-items: center; gap: 13px; }
-.developer-managed-game-art { position: relative; width: 148px; height: 96px; flex: 0 0 auto; overflow: hidden; background: #f0f2eb; border-radius: 8px; }
+.developer-managed-game-art { position: relative; width: 148px; height: 96px; flex: 0 0 auto; overflow: hidden; background: #f0f2eb; border-radius: 8px; isolation: isolate; }
 .developer-managed-game-art > img { width: 100%; height: 100%; display: block; object-fit: cover; }
-.developer-managed-game-art > .developer-pending-art-preview { position: absolute; right: 5px; bottom: 5px; width: 64px; height: 42px; border: 2px solid #fffefa; border-radius: 5px; box-shadow: 0 2px 8px rgba(25,35,27,.25); }
+.developer-managed-game-art > .brand-watermark-thumbnail { bottom: 5px; left: 5px; }
+.developer-pending-art-wrap { position: absolute; right: 5px; bottom: 5px; z-index: 2; width: 64px; height: 42px; overflow: hidden; border: 2px solid #fffefa; border-radius: 5px; box-shadow: 0 2px 8px rgba(25,35,27,.25); }
+.developer-pending-art-preview { width: 100%; height: 100%; display: block; object-fit: cover; }
+.developer-pending-art-wrap > .brand-watermark { bottom: 1px; left: 1px; }
 .developer-managed-game-title { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .developer-managed-status { display: inline-flex; align-items: center; gap: 4px; color: #557342; font-size: 7px; font-weight: 850; letter-spacing: .55px; }
 .developer-managed-game-title h4 { margin: 1px 0; color: #2e392f; font-size: 16px; letter-spacing: -.45px; }
@@ -551,7 +554,7 @@
   .developer-dashboard-actions .button { width: 100%; justify-content: center; }
   .developer-managed-game { padding: 10px; }
   .developer-managed-game-art { width: 106px; height: 75px; }
-  .developer-managed-game-art > .developer-pending-art-preview { width: 50px; height: 34px; }
+  .developer-pending-art-wrap { width: 50px; height: 34px; }
   .developer-managed-game-title h4 { font-size: 13px; }
   .developer-artwork-controls { align-items: stretch; flex-direction: column; }
   .developer-artwork-rights { width: 100%; min-height: 48px; font-size: 10px; }
@@ -1202,7 +1205,7 @@
 .player-self-list-card .account-section-heading h3 { font-size: 13px; }
 .player-self-game-list > li { padding: 9px 0; gap: 8px; }
 .player-self-game-list > li > .player-self-game-main { min-width: 0; flex: 1; display: flex; align-items: center; gap: 8px; }
-.player-self-game-art { width: 39px; height: 39px; flex: 0 0 auto; display: grid; place-items: center; color: #d6ebaa; background-color: #4a5b48; background-position: center; background-size: cover; border-radius: 9px; }
+.player-self-game-art { position: relative; width: 39px; height: 39px; flex: 0 0 auto; display: grid; place-items: center; overflow: hidden; color: #d6ebaa; background-color: #4a5b48; background-position: center; background-size: cover; border-radius: 9px; isolation: isolate; }
 .player-self-game-art:not([style]) { background-image: linear-gradient(135deg, #5c704e, #344a3d); }
 .player-self-game-copy { min-width: 0; display: grid; gap: 4px; }
 .player-self-game-copy strong { font-size: 9px; }

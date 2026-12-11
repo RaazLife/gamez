@@ -15,6 +15,7 @@ import {
   Trophy,
 } from "lucide-react";
 import type { Game } from "@/lib/games";
+import { BrandWatermark } from "@/components/brand-watermark";
 import { PartnerGameFrame } from "@/components/partner-game-frame";
 import { PlayerAccountPanel, PlayerSessionProvider, usePlayerSession } from "@/components/player-session";
 
@@ -62,6 +63,7 @@ export function ArcadeGame({ game, autoStart = false }: ArcadeGameProps) {
         </div>
         <div className={`arcade-playfield arcade-playfield-${game.mode ?? "external"}`}>
           <Playable game={game} autoStart={autoStart} />
+          <BrandWatermark variant="frame" />
         </div>
         <div className="arcade-footbar">
           <span><Keyboard size={14} aria-hidden="true" /> {game.controls}</span>

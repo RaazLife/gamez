@@ -190,6 +190,7 @@ export function PartnerGameFrame({ game, autoStart = false }: PartnerGameFramePr
     );
   }
 
+  // Partner frames deliberately do not receive fullscreen permission; fullscreen uses the outer player overlay.
   return (
     <div className="partner-game-shell">
       {started ? frameUrl ? (
@@ -205,8 +206,7 @@ export function PartnerGameFrame({ game, autoStart = false }: PartnerGameFramePr
           sandbox={source.type === "hosted"
             ? "allow-scripts allow-same-origin allow-forms allow-pointer-lock"
             : "allow-scripts allow-forms allow-pointer-lock"}
-          allow="autoplay; fullscreen; gamepad"
-          allowFullScreen
+          allow="autoplay; gamepad"
         />
       ) : (
         <div className="partner-game-loading" role={launchError ? "alert" : "status"}>

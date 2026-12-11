@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ArrowUpRight, Flame, Heart, Sparkles, Star } from "lucide-react";
 import type { Game, GameDiscoveryStats } from "@/lib/games";
+import { BrandWatermark } from "@/components/brand-watermark";
 
 type GameCardProps = {
   game: Game;
@@ -37,6 +38,7 @@ export function GameCard({ game, saved = false, onToggleSaved, featured = false,
               className="cover-image"
             />
           )}
+          <BrandWatermark variant="thumbnail" />
           <span className="game-card-badge">{game.badge}</span>
           <span className="game-card-play" aria-hidden="true"><ArrowUpRight size={19} /></span>
           <span className="game-card-art-grain" aria-hidden="true" />

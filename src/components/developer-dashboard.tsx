@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Archive, ArrowRight, BadgeCheck, Clock3, Code2, ImagePlus, LoaderCircle, LogOut, Megaphone, MessageSquareText, RefreshCw, RotateCcw, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { DeveloperBuildEditor } from "@/components/developer-build-editor";
+import { BrandWatermark } from "@/components/brand-watermark";
 import { useDeveloperAuth } from "@/components/player-auth";
 import { fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
 
@@ -530,7 +531,13 @@ export function DeveloperDashboard() {
               <div className="developer-managed-game-top">
                 <div className="developer-managed-game-art">
                   <Image src={game.coverUrl || "/games/partner-placeholder.svg"} alt={`${game.title} current thumbnail`} width={148} height={96} unoptimized />
-                  {game.hasPendingArtwork && game.pendingArtworkPreviewUrl && <Image className="developer-pending-art-preview" src={game.pendingArtworkPreviewUrl} alt={`${game.title} proposed thumbnail awaiting review`} width={148} height={96} unoptimized />}
+                  <BrandWatermark variant="thumbnail" />
+                  {game.hasPendingArtwork && game.pendingArtworkPreviewUrl && (
+                    <span className="developer-pending-art-wrap">
+                      <Image className="developer-pending-art-preview" src={game.pendingArtworkPreviewUrl} alt={`${game.title} proposed thumbnail awaiting review`} width={148} height={96} unoptimized />
+                      <BrandWatermark variant="micro" />
+                    </span>
+                  )}
                 </div>
                 <div className="developer-managed-game-title"><span className="developer-managed-status"><BadgeCheck size={13} aria-hidden="true" /> LIVE LISTING</span><h4>{game.title}</h4><Link href={`/games/${game.slug}`} target="_blank" rel="noopener noreferrer">Open public game page <ArrowRight size={13} aria-hidden="true" /></Link></div>
               </div>
