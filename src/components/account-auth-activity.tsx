@@ -59,7 +59,7 @@ export function AccountAuthActivity({ activity }: { activity: AccountAuthActivit
         <ActivityCard title="Account created" event={activity?.signup ?? null} />
         <ActivityCard title="Most recent sign-in" event={activity?.lastLogin ?? null} />
       </div>
-      <p className="account-auth-activity-note"><MapPin size={13} aria-hidden="true" /><span>Location is approximate and depends on network metadata provided by the hosting platform. IP and browser details are visible to the account holder and authorized Gamez admins.</span><Monitor size={13} aria-hidden="true" /></p>
+      <p className="account-auth-activity-note"><MapPin size={13} aria-hidden="true" /><span>Location is approximate and depends on network metadata provided by the hosting platform. IP and browser details are visible to the account holder and authorized PlayThox admins.</span><Monitor size={13} aria-hidden="true" /></p>
     </section>
   );
 }

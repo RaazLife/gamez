@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     ];
 
   if (accountProfilesResult.error || developerProfilesResult.error || authActivityResult.error) {
-    return adminJson({ error: "Could not load developer profiles and sign-in activity. Apply the latest Gamez database migration and retry." }, 503);
+    return adminJson({ error: "Could not load developer profiles and sign-in activity. Apply the latest PlayThox database migration and retry." }, 503);
   }
 
   const accountProfileByUserId = new Map((accountProfilesResult.data ?? []).map((profile) => [profile.user_id, profile]));

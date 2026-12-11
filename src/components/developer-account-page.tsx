@@ -197,8 +197,8 @@ export function DeveloperAccountPage() {
       setChangeRequest(body.changeRequest ?? null);
       setDraft(body.changeRequest?.status === "pending" ? toChangeDraft(body.changeRequest) : toDraft(body.profile));
       setStatusMessage(body.status === "approved"
-        ? "Your proposed profile changes were sent to the Gamez admin team. Your current approved details remain active until review."
-        : "Your developer application has been sent to the Gamez admin team for review.");
+        ? "Your proposed profile changes were sent to the PlayThox admin team. Your current approved details remain active until review."
+        : "Your developer application has been sent to the PlayThox admin team for review.");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not save your developer profile.");
     } finally {

@@ -24,7 +24,7 @@ export async function DELETE(request: Request, context: RouteContext) {
     p_developer_user_id: null,
     p_archived_by_user_id: reviewer.user.id,
   });
-  if (error) return adminJson({ error: "Could not archive this project. Apply the latest Gamez migration and retry." }, 503);
+  if (error) return adminJson({ error: "Could not archive this project. Apply the latest PlayThox migration and retry." }, 503);
   if (!data || typeof data !== "object" || typeof data.slug !== "string") {
     return adminJson({ error: "This project is not currently published or is no longer available." }, 409);
   }

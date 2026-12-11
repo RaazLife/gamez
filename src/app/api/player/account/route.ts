@@ -44,7 +44,7 @@ export async function GET() {
   ]);
 
   if (sessionsResult.error || gameActivityResult.error || profileResult.error || authActivityResult.error) {
-    return json({ error: "Could not load your player account details. Apply the latest Gamez database migration and retry." }, 503);
+    return json({ error: "Could not load your player account details. Apply the latest PlayThox database migration and retry." }, 503);
   }
 
   const sessions = sessionsResult.data ?? [];

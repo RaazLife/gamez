@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Download, ShieldCheck } from "lucide-react";
 import { GameSubmissionForm } from "@/components/game-submission-form";
@@ -7,7 +8,7 @@ import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
   title: "Submit an HTML5 Game",
-  description: "Share an original browser game with the Gamez arcade. Partner submissions are reviewed before publication.",
+  description: "Share an original browser game with the PlayThox arcade. Partner submissions are reviewed before publication.",
   robots: { index: false, follow: false },
 };
 
@@ -34,7 +35,7 @@ export default function SubmitGamePage() {
           </nav>
 
           <section className="developer-hero">
-            <span className="developer-eyebrow"><span /> PARTNER WITH GAMEZ</span>
+            <span className="developer-eyebrow"><span /> PARTNER WITH PLAYTHOX</span>
             <h1>Bring your game<br /><em>to the lobby.</em></h1>
             <p>We&apos;re building a thoughtful home for independent HTML5 games. Build in the browser, import a ZIP or folder, or share a hosted game link. Every submission stays private until it passes review and the separate publishing steps.</p>
             <div className="developer-hero-points">
@@ -57,7 +58,7 @@ export default function SubmitGamePage() {
                   </a>
                   {" "}Or{" "}
                   <a href="/downloads/sticky-man-fights-gamez-sample.zip" download="sticky-man-fights-gamez-sample.zip">
-                    <Download size={13} aria-hidden="true" /> try the five-level sample with local and Gamez checkpoint saves
+                    <Download size={13} aria-hidden="true" /> try the five-level sample with local and PlayThox checkpoint saves
                   </a>
                   {" "}Both ZIPs include <code>index.html</code> at the archive root. See the <Link href="/developers/docs">developer integration handbook</Link> for browser builds, hosted URLs, progress sync, and the ads status.
                 </p>
@@ -83,13 +84,13 @@ export default function SubmitGamePage() {
 
           <div className="developer-submission-footnote">
             <ShieldCheck size={16} aria-hidden="true" />
-            <p>Submitting a game is not a license or a promise of publication. Gamez will not list, host publicly, or monetize a partner game without a separate written agreement.</p>
+            <p>Submitting a game is not a license or a promise of publication. PlayThox will not list, host publicly, or monetize a partner game without a separate written agreement.</p>
           </div>
         </div>
 
         <footer className="site-footer game-footer">
           <div className="footer-inner">
-            <Link className="brand footer-brand" href="/" aria-label="Gamez home">gamez<span className="brand-period">.</span></Link>
+            <BrandLogo className="footer-brand" />
             <p>Good games for the gaps in your day.</p>
             <Link className="footer-made footer-developer-link" href="/developers">FOR DEVELOPERS <span>✳</span></Link>
           </div>

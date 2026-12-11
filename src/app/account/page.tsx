@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import { ArrowLeft, Gamepad2, ShieldCheck, Sparkles } from "lucide-react";
 import { PlayerAccountPage } from "@/components/player-account-page";
@@ -6,7 +7,7 @@ import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
   title: "Player account",
-  description: "View your Gamez player information, game activity, and saved progress.",
+  description: "View your PlayThox player information, game activity, and saved progress.",
   alternates: { canonical: "/account" },
   robots: { index: false, follow: false },
 };
@@ -46,7 +47,7 @@ export default function PlayerAccountRoute() {
         </div>
         <footer className="site-footer game-footer">
           <div className="footer-inner">
-            <Link className="brand footer-brand" href="/" aria-label="Gamez home">gamez<span className="brand-period">.</span></Link>
+            <BrandLogo className="footer-brand" />
             <p>Good games for the gaps in your day.</p>
             <Link className="footer-made" href="/#explore">BACK TO THE LOBBY <span>✳</span></Link>
           </div>

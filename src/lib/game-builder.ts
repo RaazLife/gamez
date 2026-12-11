@@ -183,7 +183,7 @@ export function validateGameBuild(files: BuildFiles): GameBuildCheck[] {
   for (const path of paths) {
     const bytes = files[path];
     const lowerPath = path.toLowerCase();
-    if (!isSafeGameBuildPath(path)) addCheck({ id: `unsafe-path:${path}`, severity: "error", message: "This path is not allowed in a Gamez build.", path });
+    if (!isSafeGameBuildPath(path)) addCheck({ id: `unsafe-path:${path}`, severity: "error", message: "This path is not allowed in a PlayThox build.", path });
     if (seenPaths.has(lowerPath)) addCheck({ id: `duplicate-path:${lowerPath}`, severity: "error", message: "File paths must be unique even on case-insensitive devices.", path });
     seenPaths.add(lowerPath);
     if (bytes.byteLength > MAX_BUILDER_FILE_BYTES) {
@@ -280,7 +280,7 @@ export function validateGameBuild(files: BuildFiles): GameBuildCheck[] {
 
   const packagePath = paths.find((path) => path.toLowerCase() === "package.json");
   if (!packagePath) {
-    addCheck({ id: "package-optional", severity: "info", message: "package.json is not required. Gamez previews static HTML5 output and does not run npm install or build scripts." });
+    addCheck({ id: "package-optional", severity: "info", message: "package.json is not required. PlayThox previews static HTML5 output and does not run npm install or build scripts." });
   } else {
     if (files[packagePath].byteLength > MAX_EDITABLE_TEXT_BYTES) {
       addCheck({ id: "package-too-large", severity: "warning", message: "package.json is too large for a quick JSON validation check.", path: packagePath });
@@ -292,7 +292,7 @@ export function validateGameBuild(files: BuildFiles): GameBuildCheck[] {
         addCheck({ id: "package-invalid", severity: "warning", message: "package.json is not valid JSON.", path: packagePath });
       }
     }
-    addCheck({ id: "package-static-output", severity: "info", message: "Gamez does not run package scripts; build locally and include the generated index.html and its assets.", path: packagePath });
+    addCheck({ id: "package-static-output", severity: "info", message: "PlayThox does not run package scripts; build locally and include the generated index.html and its assets.", path: packagePath });
   }
 
   addCheck({ id: "static-check-limits", severity: "info", message: "Static checks inspect build paths and common HTML/CSS references; preview the game to test JavaScript and runtime behavior." });

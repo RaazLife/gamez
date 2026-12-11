@@ -230,7 +230,7 @@ export function PlayerAccountPage() {
           <div><span>Account type</span><strong>Player</strong></div>
           <div><span>Email address</span><strong>{account?.email ?? user.email ?? "Email unavailable"}</strong></div>
           <div><span>Email verification</span><strong>{account?.emailConfirmedAt ? "Confirmed" : "Not confirmed"}</strong></div>
-          <div><span>Joined Gamez</span><strong>{formatDate(account?.createdAt ?? user.created_at ?? null)}</strong></div>
+          <div><span>Joined PlayThox</span><strong>{formatDate(account?.createdAt ?? user.created_at ?? null)}</strong></div>
           <div><span>Last sign-in</span><strong>{formatDate(account?.lastSignInAt ?? user.last_sign_in_at ?? null)}</strong></div>
         </div>
         <form className="account-personal-form" onSubmit={(event) => void saveProfile(event)}>

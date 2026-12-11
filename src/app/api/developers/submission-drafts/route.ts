@@ -57,7 +57,7 @@ export async function GET(request: Request) {
 
   if (draftId) {
     const { data, error } = await baseQuery.eq("id", draftId).maybeSingle();
-    if (error) return developerJson({ error: "Could not load your saved drafts. Apply the latest Gamez database migration and retry." }, 503);
+    if (error) return developerJson({ error: "Could not load your saved drafts. Apply the latest PlayThox database migration and retry." }, 503);
     if (!data) return developerJson({ error: "This draft is not available in your developer account." }, 404);
     return developerJson({ draft: shapeDraft(data as Record<string, unknown>) });
   }
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
   let listQuery = baseQuery.eq("kind", kind).order("updated_at", { ascending: false }).limit(50);
   if (targetGameId) listQuery = listQuery.eq("target_published_game_id", targetGameId);
   const { data, error } = await listQuery;
-  if (error) return developerJson({ error: "Could not load your saved drafts. Apply the latest Gamez database migration and retry." }, 503);
+  if (error) return developerJson({ error: "Could not load your saved drafts. Apply the latest PlayThox database migration and retry." }, 503);
 
   return developerJson({ drafts: (data ?? []).map((draft) => shapeDraft(draft as Record<string, unknown>)) });
 }
@@ -162,11 +162,11 @@ export async function POST(request: Request) {
     try {
       knownOrigins = [new URL(siteUrl).origin, new URL(request.url).origin];
     } catch {
-      return developerJson({ error: "The Gamez site URL is not configured safely." }, 503);
+      return developerJson({ error: "The PlayThox site URL is not configured safely." }, 503);
     }
     sourceUrl = safeGameLaunchUrl(sourceUrlInput, knownOrigins[0]);
     if (!sourceUrl || isGamezOrigin(sourceUrl, knownOrigins)) {
-      return developerJson({ error: "Use a public HTTPS URL on a host separate from Gamez." }, 400);
+      return developerJson({ error: "Use a public HTTPS URL on a host separate from PlayThox." }, 400);
     }
   }
   if (sourceType === "hosted" && requestedPath) return developerJson({ error: "Hosted drafts cannot include an uploaded ZIP path." }, 400);
@@ -244,7 +244,7 @@ export async function POST(request: Request) {
       await developer.database.from("game_submission_upload_tickets").delete().eq("id", newUploadTicketId).eq("developer_user_id", developer.user.id);
     }
     if (result.error?.code === "23505") return developerJson({ error: "A version draft already exists for this game. Refresh the draft and retry." }, 409);
-    return developerJson({ error: "Could not save this draft. Apply the latest Gamez database migration and retry." }, 503);
+    return developerJson({ error: "Could not save this draft. Apply the latest PlayThox database migration and retry." }, 503);
   }
 
   if (oldPath && oldPath !== buildObjectPath) {

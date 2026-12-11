@@ -66,7 +66,7 @@ export async function GET() {
   ]);
 
   if (gamesResult.error || archivedGamesResult.error || submissionsResult.error || summariesResult.error) {
-    return developerJson({ error: "Could not load your developer dashboard. Apply the latest Gamez migration and retry." }, 503);
+    return developerJson({ error: "Could not load your developer dashboard. Apply the latest PlayThox migration and retry." }, 503);
   }
 
   const gameIds = [...(gamesResult.data ?? []), ...(archivedGamesResult.data ?? [])].map((game) => game.id);
@@ -77,7 +77,7 @@ export async function GET() {
       .in("game_id", gameIds)
       .order("version_number", { ascending: false })
     : { data: [] as RawVersion[], error: null };
-  if (versionsResult.error) return developerJson({ error: "Could not load version history. Apply the latest Gamez migration and retry." }, 503);
+  if (versionsResult.error) return developerJson({ error: "Could not load version history. Apply the latest PlayThox migration and retry." }, 503);
 
   const pendingArtworkBucket = getGameArtworkReviewBucket();
   const games = await Promise.all((gamesResult.data ?? []).map(async (game) => {

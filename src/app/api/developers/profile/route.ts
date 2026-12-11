@@ -75,10 +75,10 @@ export async function GET() {
   const profile = profileResult.data;
 
   if (profileResult.error || accountProfileResult.error || authActivityResult.error) {
-    return developerJson({ error: "Developer profiles and account activity are not ready. Apply the latest Gamez database migration and retry." }, 503);
+    return developerJson({ error: "Developer profiles and account activity are not ready. Apply the latest PlayThox database migration and retry." }, 503);
   }
   if (profile?.status === "approved" && (!profile.email_confirmed_at || !isCompleteDeveloperProfile(profile, developer.user.email))) {
-    return developerJson({ error: "Your approved developer profile no longer matches your verified account. Contact Gamez support before using developer tools." }, 403);
+    return developerJson({ error: "Your approved developer profile no longer matches your verified account. Contact PlayThox support before using developer tools." }, 403);
   }
 
   let changeRequest = null;
@@ -91,7 +91,7 @@ export async function GET() {
       .limit(1)
       .maybeSingle();
     if (result.error) {
-      return developerJson({ error: "Developer profile change requests are not ready. Apply the latest Gamez database migration and retry." }, 503);
+      return developerJson({ error: "Developer profile change requests are not ready. Apply the latest PlayThox database migration and retry." }, 503);
     }
     changeRequest = result.data;
   }
@@ -140,7 +140,7 @@ export async function PUT(request: Request) {
 
   if (existing?.status === "approved") {
     if (!existing.email_confirmed_at || !isCompleteDeveloperProfile(existing, developer.user.email)) {
-      return developerJson({ error: "Your approved developer profile no longer matches your verified account. Contact Gamez support before changing it." }, 403);
+      return developerJson({ error: "Your approved developer profile no longer matches your verified account. Contact PlayThox support before changing it." }, 403);
     }
 
     const unchanged =
@@ -181,13 +181,13 @@ export async function PUT(request: Request) {
       if (requestError?.code === "23505") {
         return developerJson({ error: "Your profile changes are already waiting for admin review." }, 409);
       }
-      return developerJson({ error: "Could not save your profile change request. Apply the latest Gamez database migration and retry." }, 503);
+      return developerJson({ error: "Could not save your profile change request. Apply the latest PlayThox database migration and retry." }, 503);
     }
 
     scheduleDeveloperNotice({
       to: developer.user.email,
       eventKey: `developer-profile-change:${changeRequest.id}:received`,
-      subject: "Your Gamez developer profile update is waiting for review",
+      subject: "Your PlayThox developer profile update is waiting for review",
       heading: "Your profile update is in review",
       message: "We received your proposed developer profile changes. Your current approved profile stays active until an administrator reviews the request.",
       actionLabel: "View your developer account",
@@ -237,9 +237,9 @@ export async function PUT(request: Request) {
 
   if (result.error) {
     if (result.error.code === "23505") {
-      return developerJson({ error: "This verified email is already linked to a developer application. Contact Gamez support." }, 409);
+      return developerJson({ error: "This verified email is already linked to a developer application. Contact PlayThox support." }, 409);
     }
-    return developerJson({ error: "Could not save your developer application. Apply the latest Gamez database migration and retry." }, 503);
+    return developerJson({ error: "Could not save your developer application. Apply the latest PlayThox database migration and retry." }, 503);
   }
   if (!result.data) {
     return developerJson({ error: "Your developer application changed while it was being saved. Refresh and try again." }, 409);
@@ -248,7 +248,7 @@ export async function PUT(request: Request) {
   scheduleDeveloperNotice({
     to: developer.user.email,
     eventKey: `developer-account:${developer.user.id}:application:${result.data.submitted_at ?? timestamp}`,
-    subject: "Your Gamez developer application is in review",
+    subject: "Your PlayThox developer application is in review",
     heading: "Your developer application is in review",
     message: "We received your verified developer profile. An administrator will review it and email you when the decision is ready. You can follow the status from your developer account page.",
     actionLabel: "View your developer account",

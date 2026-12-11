@@ -328,8 +328,8 @@ export function PlayerAccountPanel() {
         </div>
       </div>
 
-      {gameMode === null && supportsProgress && <div className="player-account-limited"><Cloud size={16} aria-hidden="true" /><span>Partner games save only when their developer implements the Gamez session bridge. Uploaded builds remain in an opaque-origin sandbox; the bridge shares game state only and never gives a game your account credentials.</span></div>}
-      {!supportsProgress && <div className="player-account-limited"><Cloud size={16} aria-hidden="true" /><span>This game does not provide a Gamez progress bridge. Guest play is still available, and the game may have its own save system.</span></div>}
+      {gameMode === null && supportsProgress && <div className="player-account-limited"><Cloud size={16} aria-hidden="true" /><span>Partner games save only when their developer implements the PlayThox session bridge. Uploaded builds remain in an opaque-origin sandbox; the bridge shares game state only and never gives a game your account credentials.</span></div>}
+      {!supportsProgress && <div className="player-account-limited"><Cloud size={16} aria-hidden="true" /><span>This game does not provide a PlayThox progress bridge. Guest play is still available, and the game may have its own save system.</span></div>}
       {user ? (
         <div className="player-account-signed-in">
           <div><span className="player-account-status"><span /> SIGNED IN</span><strong>{user.email ?? "Player account"}</strong><Link className="player-account-link" href="/account">Account details</Link></div>
@@ -355,7 +355,7 @@ export function PlayerAccountPanel() {
               <span>{savedSession
                 ? `Last saved ${updatedLabel} · score ${savedSession.score} · ${saveLocation === "account" ? "account" : "this device"}`
                 : gameMode === null
-                  ? "This developer game must send checkpoints through the Gamez save bridge before progress appears here."
+                  ? "This developer game must send checkpoints through the PlayThox save bridge before progress appears here."
                   : "Your current game will save here as you play."}</span>
             </div>
           </div>
@@ -369,7 +369,7 @@ export function PlayerAccountPanel() {
       )}
 
       {statusMessage && <p className={`player-account-message player-account-message-${statusMessage.tone}`} role={statusMessage.tone === "error" ? "alert" : "status"}>{statusMessage.text}</p>}
-      <p className="player-account-footnote">Guest saves stay in this browser. Signed-in saves use your Gamez account and can be deleted here.</p>
+      <p className="player-account-footnote">Guest saves stay in this browser. Signed-in saves use your PlayThox account and can be deleted here.</p>
     </section>
   );
 }

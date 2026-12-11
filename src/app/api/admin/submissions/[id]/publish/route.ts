@@ -73,7 +73,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     siteOrigin = new URL(siteUrl).origin;
     requestOrigin = new URL(request.url).origin;
   } catch {
-    return adminJson({ error: "The Gamez site URL is not configured safely." }, 503);
+    return adminJson({ error: "The PlayThox site URL is not configured safely." }, 503);
   }
 
   const { data: submission, error: submissionError } = await reviewer.database
@@ -116,7 +116,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (submission.source_type === "hosted") {
     launchUrl = safeGameLaunchUrl(launchInput, siteOrigin) ?? "";
     if (!launchUrl || isGamezOrigin(launchUrl, [siteOrigin, requestOrigin])) {
-      return adminJson({ error: "Use a valid public HTTPS game URL on a separate host, not the Gamez site origin." }, 400);
+      return adminJson({ error: "Use a valid public HTTPS game URL on a separate host, not the PlayThox site origin." }, 400);
     }
   } else {
     if (submission.source_type !== "uploaded") {
@@ -154,7 +154,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const safeLaunchUrl = safeGameLaunchUrl(deployed.launchUrl, siteOrigin);
       if (!safeLaunchUrl || isGamezOrigin(safeLaunchUrl, [siteOrigin, requestOrigin])) {
         await removeStaticGameObjects(reviewer.database, deployed.bucket, deployed.objectPaths);
-        return adminJson({ error: "The configured static game host is not a safe HTTPS origin separate from Gamez." }, 503);
+        return adminJson({ error: "The configured static game host is not a safe HTTPS origin separate from PlayThox." }, 503);
       }
       launchUrl = safeLaunchUrl;
       uploadedBuild = { bucket: deployed.bucket, objectPaths: deployed.objectPaths };
@@ -200,9 +200,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   scheduleDeveloperNotice({
     to: submission.developer_email,
     eventKey: `game-submission:${submission.id}:published`,
-    subject: `“${submission.title}” is now published on Gamez`,
+    subject: `“${submission.title}” is now published on PlayThox`,
     heading: "Your game is now published",
-    message: `“${submission.title}” has been published on Gamez under the agreed release. Your public listing is live; you can manage the project and submit future version updates from your developer dashboard.`,
+    message: `“${submission.title}” has been published on PlayThox under the agreed release. Your public listing is live; you can manage the project and submit future version updates from your developer dashboard.`,
     actionLabel: "Open your developer dashboard",
     actionPath: "/developers/dashboard",
   });

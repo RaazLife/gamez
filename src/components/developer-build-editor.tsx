@@ -178,12 +178,12 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
       const configuredOrigin = new URL(siteUrl).origin;
       const safeUrl = safeGameLaunchUrl(hostedUrl, configuredOrigin);
       if (!safeUrl || isGamezOrigin(safeUrl, [configuredOrigin, window.location.origin])) {
-        throw new Error("Use a public HTTPS game URL on a separate host, not the Gamez site origin.");
+        throw new Error("Use a public HTTPS game URL on a separate host, not the PlayThox site origin.");
       }
       return safeUrl;
     } catch (error) {
       if (error instanceof Error && error.message.startsWith("Use a public HTTPS")) throw error;
-      throw new Error("The Gamez site URL is not configured safely.");
+      throw new Error("The PlayThox site URL is not configured safely.");
     }
   }
 
@@ -365,7 +365,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
           <h5>{submissionType === "hosted" ? "Preview a hosted update before you submit." : "Import and edit a build before review."}</h5>
           <p>{submissionType === "hosted"
             ? "Enter the new public HTTPS game URL. The current listing remains unchanged while the update is reviewed."
-            : <>The latest released Gamez ZIP is loaded automatically when available. Edit its HTML, CSS, and JavaScript or import a different ZIP/folder; the live listing stays untouched during review.</>}</p>
+            : <>The latest released PlayThox ZIP is loaded automatically when available. Edit its HTML, CSS, and JavaScript or import a different ZIP/folder; the live listing stays untouched during review.</>}</p>
         </div>
         <button className="button button-quiet" type="button" onClick={onCancel} disabled={busy || draftBusy}>Close</button>
       </div>
@@ -393,7 +393,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
         <label className="developer-build-hosted-field">
           <span>New public HTTPS game URL</span>
           <input type="url" value={hostedUrl} onChange={(event) => { setHostedUrl(event.currentTarget.value); setHostedPreviewUrl(""); setRightsConfirmed(false); }} disabled={busy || draftBusy || initializing} maxLength={2048} placeholder="https://your-host.example/game/" />
-          <small>Use a separate public host, not the Gamez site origin. Your current version stays live until review and a separate release approval.</small>
+          <small>Use a separate public host, not the PlayThox site origin. Your current version stays live until review and a separate release approval.</small>
         </label>
       )}
 
@@ -402,7 +402,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
       {canSubmit && (
         <label className="developer-version-rights">
           <input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.currentTarget.checked)} disabled={busy || draftBusy || initializing} />
-          <span>I own or have permission to submit this version, including its code and assets, for Gamez review.</span>
+          <span>I own or have permission to submit this version, including its code and assets, for PlayThox review.</span>
         </label>
       )}
       <div className="developer-build-editor-actions">
@@ -420,7 +420,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
       </div>
       <p className="developer-build-editor-note">{submissionType === "uploaded"
         ? "Your uploaded ZIP is editable in the browser builder, and each approved release remains in version history. Preview links are private to anyone you share them with and expire after 30 days."
-        : "The hosted preview runs in a sandbox without Gamez account credentials. Some hosts block framing; review the URL and the final hosted build before submitting."}</p>
+        : "The hosted preview runs in a sandbox without PlayThox account credentials. Some hosts block framing; review the URL and the final hosted build before submitting."}</p>
 
       {submissionType === "hosted" && hostedPreviewUrl && (
         <HostedGamePreview title={`${game.title} draft`} url={hostedPreviewUrl} onClose={() => setHostedPreviewUrl("")} />

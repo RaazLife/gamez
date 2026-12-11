@@ -70,12 +70,12 @@ export function GameEngagement({ slug, title }: { slug: string; title: string })
   async function saveEngagement() {
     if (!authReady || saving) return;
     if (!user) {
-      setStatusMessage("Sign in with a confirmed Gamez account to save a rating or feedback. Playing stays free.");
+      setStatusMessage("Sign in with a confirmed PlayThox account to save a rating or feedback. Playing stays free.");
       openAuthDialog("signin");
       return;
     }
     if (!user.email_confirmed_at) {
-      setStatusMessage("Confirm your Gamez account email before posting player feedback.");
+      setStatusMessage("Confirm your PlayThox account email before posting player feedback.");
       return;
     }
     if (draft.feedback && draft.feedback.trim().length < 3) {
@@ -114,7 +114,7 @@ export function GameEngagement({ slug, title }: { slug: string; title: string })
     const url = `${window.location.origin}/games/${encodeURIComponent(slug)}`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: `Play ${title} on Gamez`, text: `Try ${title}, a free browser game on Gamez.`, url });
+        await navigator.share({ title: `Play ${title} on PlayThox`, text: `Try ${title}, a free browser game on PlayThox.`, url });
         setShareMessage("Game shared.");
         return;
       }
@@ -177,7 +177,7 @@ export function GameEngagement({ slug, title }: { slug: string; title: string })
       {statusMessage && <p className="game-engagement-status" role="status">{statusMessage}</p>}
       {shareMessage && <p className="game-engagement-status" role="status">{shareMessage}</p>}
       <div className="game-engagement-actions">
-        <span>{user ? "One account can leave one editable response per game." : "A confirmed Gamez account is needed to save feedback."}</span>
+        <span>{user ? "One account can leave one editable response per game." : "A confirmed PlayThox account is needed to save feedback."}</span>
         <button className="button button-primary" type="button" onClick={() => void saveEngagement()} disabled={!authReady || saving || loading}>
           {saving ? <LoaderCircle className="game-engagement-spinner" size={14} aria-hidden="true" /> : <MessageSquareText size={14} aria-hidden="true" />}
           {saving ? "Saving…" : hasSavedEngagement ? "Update feedback" : "Save feedback"}

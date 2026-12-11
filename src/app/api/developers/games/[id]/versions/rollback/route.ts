@@ -102,7 +102,7 @@ export async function POST(request: Request, context: RouteContext) {
     siteOrigin = new URL(siteUrl).origin;
     requestOrigin = new URL(request.url).origin;
   } catch {
-    return developerJson({ error: "The Gamez site URL is not configured safely." }, 503);
+    return developerJson({ error: "The PlayThox site URL is not configured safely." }, 503);
   }
 
   let sourceUrl: string | null = null;
@@ -182,7 +182,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (insertError?.code === "23505") {
       return developerJson({ error: "A version update or rollback was submitted at the same time. Refresh the dashboard and try again." }, 409);
     }
-    return developerJson({ error: "Could not submit the rollback for review. Apply the latest Gamez migration and retry." }, 503);
+    return developerJson({ error: "Could not submit the rollback for review. Apply the latest PlayThox migration and retry." }, 503);
   }
 
   const eventId = randomUUID();

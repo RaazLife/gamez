@@ -38,7 +38,7 @@ export function PartnerGameFrame({ game, autoStart = false }: PartnerGameFramePr
 
   useEffect(() => {
     if (!source) return;
-    // External games must never run on Gamez's own origin.
+    // External games must never run on PlayThox's own origin.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Resolve the browser origin after hydration before enabling an external frame.
     setLaunchUrl(safeGameLaunchUrl(source.url, window.location.origin));
   }, [source]);
@@ -228,8 +228,8 @@ export function PartnerGameFrame({ game, autoStart = false }: PartnerGameFramePr
             <span className="partner-game-byline">A GAME BY {source.developerName.toUpperCase()}</span>
             <strong>{game.title}</strong>
             <span>{source.type === "uploaded"
-              ? "Gamez loads this uploaded build from a separate static host and renders it in an isolated sandbox."
-              : "Gamez will load this game from its developer in a sandboxed player."}</span>
+              ? "PlayThox loads this uploaded build from a separate static host and renders it in an isolated sandbox."
+              : "PlayThox will load this game from its developer in a sandboxed player."}</span>
           </span>
           <button className="partner-game-start" type="button" onClick={() => { void startGame(); }}>
             Play game <ArrowUpRight size={16} aria-hidden="true" />

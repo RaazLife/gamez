@@ -340,7 +340,7 @@ export function AdminDashboard() {
 
   async function publishSubmission(submission: Submission, draft: PublishDraft) {
     if (busySubmissionId || submission.status !== "approved" || submission.published_game?.is_published) return;
-    if (!window.confirm(`Publish “${submission.title}” publicly now? It will be listed on Gamez immediately.`)) return;
+    if (!window.confirm(`Publish “${submission.title}” publicly now? It will be listed on PlayThox immediately.`)) return;
 
     setBusySubmissionId(submission.id);
     setActionError("");
@@ -374,7 +374,7 @@ export function AdminDashboard() {
     if (busySubmissionId) return;
     const message = restore
       ? `Restore “${game.title}” at /games/${game.slug}? The latest signed version and retained player checkpoints will be available again.`
-      : `Archive “${game.title}” and remove it from the public Gamez lobby? Gamez will stop launching it, but the published build, artwork, submission and review history, and all player checkpoints are retained. You can restore the listing and saves later.`;
+      : `Archive “${game.title}” and remove it from the public PlayThox lobby? PlayThox will stop launching it, but the published build, artwork, submission and review history, and all player checkpoints are retained. You can restore the listing and saves later.`;
     if (!window.confirm(message)) return;
 
     const busyId = `project:${game.id}`;
@@ -490,7 +490,7 @@ export function AdminDashboard() {
         <div className="admin-auth-heading">
           <span className="article-index">AUTHORIZED REVIEWERS</span>
           <h2 id="admin-login-title">Sign in to review</h2>
-          <p>Use an existing Supabase Auth account whose email is on the Gamez reviewer allowlist.</p>
+          <p>Use an existing Supabase Auth account whose email is on the PlayThox reviewer allowlist.</p>
         </div>
         <form className="admin-login-form" onSubmit={handleLogin}>
           <label className="form-field">
@@ -521,7 +521,7 @@ export function AdminDashboard() {
             {loginBusy ? <><LoaderCircle className="admin-spinner" size={16} aria-hidden="true" /> Signing in…</> : <>Sign in <LogIn size={16} aria-hidden="true" /></>}
           </button>
         </form>
-        <p className="admin-auth-footnote">No admin sign-up is provided here. Create and confirm an account through the standard Gamez registration flow using an email already on the server-side reviewer allowlist.</p>
+        <p className="admin-auth-footnote">No admin sign-up is provided here. Create and confirm an account through the standard PlayThox registration flow using an email already on the server-side reviewer allowlist.</p>
       </section>
     );
   }
@@ -559,11 +559,11 @@ export function AdminDashboard() {
   }
 
   return (
-    <section className="admin-queue" aria-label="Gamez admin dashboard">
+    <section className="admin-queue" aria-label="PlayThox admin dashboard">
       <div className="admin-queue-header">
         <div>
           <span className="article-index">PRIVATE ADMIN CONSOLE</span>
-          <h2>Review and manage Gamez accounts</h2>
+          <h2>Review and manage PlayThox accounts</h2>
           <p>Use the sections below for game submissions, developer approvals, and private player and developer account directories.</p>
         </div>
         <div className="admin-queue-actions">
@@ -605,7 +605,7 @@ export function AdminDashboard() {
         <div className="admin-submissions-panel">
       {games.length > 0 && (
         <section className="admin-project-queue" aria-labelledby="admin-project-title">
-          <div className="admin-project-heading"><div><span className="article-index">PUBLICATION CONTROL</span><h3 id="admin-project-title">Published and archived projects</h3><p>Archive removes the public page and stops Gamez launches while retaining builds, artwork, submission history, and player checkpoints for restoration.</p></div><span>{games.length} projects</span></div>
+          <div className="admin-project-heading"><div><span className="article-index">PUBLICATION CONTROL</span><h3 id="admin-project-title">Published and archived projects</h3><p>Archive removes the public page and stops PlayThox launches while retaining builds, artwork, submission history, and player checkpoints for restoration.</p></div><span>{games.length} projects</span></div>
           <div className="admin-project-list">
             {games.map((game) => {
               const isBusy = busySubmissionId === `project:${game.id}`;
@@ -667,7 +667,7 @@ export function AdminDashboard() {
 
       {adInterests.length > 0 && (
         <section className="admin-ad-interest" aria-labelledby="admin-ad-interest-title">
-          <div className="admin-ad-interest-heading"><Megaphone size={17} aria-hidden="true" /><div><span className="article-index">NOT AN AD ACTIVATION</span><h3 id="admin-ad-interest-title">Developer monetization interest</h3><p>These developers asked about future Gamez-managed placements. No ad provider or slots are active.</p></div></div>
+          <div className="admin-ad-interest-heading"><Megaphone size={17} aria-hidden="true" /><div><span className="article-index">NOT AN AD ACTIVATION</span><h3 id="admin-ad-interest-title">Developer monetization interest</h3><p>These developers asked about future PlayThox-managed placements. No ad provider or slots are active.</p></div></div>
           <ul>
             {adInterests.map((interest) => (
               <li key={interest.id}>
@@ -836,7 +836,7 @@ export function AdminDashboard() {
                                 <label className="admin-publish-field">Agreement signed on<input type="date" value={draft.agreementSignedAt} onChange={(event) => updateDraft({ agreementSignedAt: event.currentTarget.value })} required max={new Date().toISOString().slice(0, 10)} /></label>
                               </div>
                               <label className="admin-publish-field">Hosting and safety review notes <small>Required · max 1,000 characters</small><textarea value={draft.hostingNotes} onChange={(event) => updateDraft({ hostingNotes: event.currentTarget.value })} required minLength={20} maxLength={1000} rows={3} placeholder="Record the preview and build checks completed for this release…" /></label>
-                              <label className="admin-publish-confirmation"><input type="checkbox" checked={draft.agreementConfirmed} onChange={(event) => updateDraft({ agreementConfirmed: event.currentTarget.checked })} required /><span>I verified the signed written agreement still covers this game version, its assets, hosting, and Gamez&apos;s public listing.</span></label>
+                              <label className="admin-publish-confirmation"><input type="checkbox" checked={draft.agreementConfirmed} onChange={(event) => updateDraft({ agreementConfirmed: event.currentTarget.checked })} required /><span>I verified the signed written agreement still covers this game version, its assets, hosting, and PlayThox&apos;s public listing.</span></label>
                               <label className="admin-publish-confirmation"><input type="checkbox" checked={draft.hostingConfirmed} onChange={(event) => updateDraft({ hostingConfirmed: event.currentTarget.checked })} required /><span>I reviewed the proposed build and independently verified its HTTPS host and sandbox safety.</span></label>
                               <div className="admin-publish-actions"><span>The current listing changes only after all release checks pass.</span><button className="button button-primary" type="submit" disabled={!canSubmit}>{busySubmissionId === submission.id ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />} Release version update</button></div>
                             </form>
@@ -887,7 +887,7 @@ export function AdminDashboard() {
                               <div className="admin-publish-warning">
                                 <ShieldCheck size={16} aria-hidden="true" />
                                 <span>{submission.source_type === "uploaded"
-                                  ? "The uploaded ZIP stays private. On publish, Gamez validates it and deploys its static files to the separate HTTPS game host; no external launch URL is needed."
+                                  ? "The uploaded ZIP stays private. On publish, PlayThox validates it and deploys its static files to the separate HTTPS game host; no external launch URL is needed."
                                   : "Publishing is immediate. The hosted game will load from its independently hosted HTTPS URL in a sandboxed player."}</span>
                               </div>
                               <label className="admin-publish-field">
@@ -899,13 +899,13 @@ export function AdminDashboard() {
                                 <div className="admin-publish-field admin-generated-host">
                                   Uploaded game hosting
                                   <div><ShieldCheck size={14} aria-hidden="true" /> Static ZIP deployment · separate HTTPS origin</div>
-                                  <small>Gamez will use the uploaded archive&apos;s root <code>index.html</code> and safely serve the extracted build. The public player remains sandboxed; the original ZIP stays private.</small>
+                                  <small>PlayThox will use the uploaded archive&apos;s root <code>index.html</code> and safely serve the extracted build. The public player remains sandboxed; the original ZIP stays private.</small>
                                 </div>
                               ) : (
                                 <label className="admin-publish-field">
                                   Independently hosted game URL
                                   <input type="url" value={draft.launchUrl} onChange={(event) => updateDraft({ launchUrl: event.currentTarget.value })} required maxLength={2048} placeholder="https://your-approved-host.example/game/" />
-                                  <small>Must use HTTPS and a separate host; Gamez rejects its own origin and unsafe URLs.</small>
+                                  <small>Must use HTTPS and a separate host; PlayThox rejects its own origin and unsafe URLs.</small>
                                 </label>
                               )}
                               <div className="admin-publish-two-column">
@@ -925,13 +925,13 @@ export function AdminDashboard() {
                               </label>
                               <label className="admin-publish-confirmation">
                                 <input type="checkbox" checked={draft.agreementConfirmed} onChange={(event) => updateDraft({ agreementConfirmed: event.currentTarget.checked })} required />
-                                <span>I verified a separate written agreement is signed by the rights holder and covers this game, its assets, hosting, and Gamez&apos;s public listing.</span>
+                                <span>I verified a separate written agreement is signed by the rights holder and covers this game, its assets, hosting, and PlayThox&apos;s public listing.</span>
                               </label>
                               <label className="admin-publish-confirmation">
                                 <input type="checkbox" checked={draft.hostingConfirmed} onChange={(event) => updateDraft({ hostingConfirmed: event.currentTarget.checked })} required />
                                 <span>{submission.source_type === "uploaded"
                                   ? "I inspected the uploaded ZIP, verified this release will use the separate HTTPS static game host, and confirmed the sandboxed player restrictions."
-                                  : "I verified the game is safely hosted over HTTPS on an approved origin separate from Gamez, and reviewed its final sandboxed player build."}</span>
+                                  : "I verified the game is safely hosted over HTTPS on an approved origin separate from PlayThox, and reviewed its final sandboxed player build."}</span>
                               </label>
                               <div className="admin-publish-actions">
                                 <span>Review, agreement, and hosting checks are recorded with this release.</span>

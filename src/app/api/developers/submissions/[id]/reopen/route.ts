@@ -52,7 +52,7 @@ export async function POST(request: Request, context: RouteContext) {
   scheduleDeveloperNotice({
     to: developer.user.email,
     eventKey: `game-submission:${submission.id}:developer-reopen:${eventId}`,
-    subject: `“${submission.title}” was returned to Gamez review`,
+    subject: `“${submission.title}” was returned to PlayThox review`,
     heading: "Your submission is back in the review queue",
     message: `You asked for “${submission.title}” to be reviewed again.${publicStateMessage}`,
     detail: submission.reviewer_notes,

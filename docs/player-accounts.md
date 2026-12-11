@@ -1,6 +1,6 @@
 # Player accounts, saved progress, and developer accounts
 
-Players can always start games as guests. Guest checkpoints stay in the current browser; signing in with a Gamez account syncs supported sessions through Supabase. The same verified Gamez account can open `/developers/dashboard` to manage its own approved titles. Account email/password authentication is handled by Supabase Auth; Gamez never receives or stores the password itself.
+Players can always start games as guests. Guest checkpoints stay in the current browser; signing in with a PlayThox account syncs supported sessions through Supabase. The same verified PlayThox account can open `/developers/dashboard` to manage its own approved titles. Account email/password authentication is handled by Supabase Auth; PlayThox never receives or stores the password itself.
 
 ## Supabase setup
 
@@ -13,22 +13,22 @@ The `player_game_sessions` table is protected by row-level security: an authenti
 
 ## Developer account and ownership
 
-- The developer dashboard uses the same Gamez account as player saves. A confirmed email is required for developer APIs and new submissions.
+- The developer dashboard uses the same PlayThox account as player saves. A confirmed email is required for developer APIs and new submissions.
 - New submissions are associated with the authenticated user ID but remain private and pending. Reviewer approval, a signed agreement, and the separate publication action are still required.
 - Older submissions can be linked only after signing into a confirmed account whose email exactly matches the contact email recorded on those submissions. A claim never takes ownership away from another account.
 - A developer can request a new thumbnail only for a published game linked to their account. JPEG, PNG, and WebP files up to 5 MiB are uploaded to a private review bucket. The public thumbnail does not change until an allowlisted reviewer approves it. The current public artwork remains live while a change is pending.
-- Developers can register interest in future Gamez-managed ad placements. This is only an expression of interest—not a live ad slot, ad agreement, or revenue-share approval. The Sticky Man Fights sample shows static intermission placeholders after level completion, defeat, and campaign completion; it has no provider code, ad requests, or tracking. AdSense integration remains deferred.
-- Project deletion in the dashboard is a reversible archive: it unpublishes the listing and stops Gamez launches while retaining its static build, submission/review history, artwork, account checkpoints, and guest-device checkpoints. Admins can restore it; archive never purges saves. There is no permanent-removal action in this flow.
+- Developers can register interest in future PlayThox-managed ad placements. This is only an expression of interest—not a live ad slot, ad agreement, or revenue-share approval. The Sticky Man Fights sample shows static intermission placeholders after level completion, defeat, and campaign completion; it has no provider code, ad requests, or tracking. AdSense integration remains deferred.
+- Project deletion in the dashboard is a reversible archive: it unpublishes the listing and stops PlayThox launches while retaining its static build, submission/review history, artwork, account checkpoints, and guest-device checkpoints. Admins can restore it; archive never purges saves. There is no permanent-removal action in this flow.
 
 ## Game state and saved sessions
 
-First-party game modes checkpoint their state automatically. Hosted partner games and uploaded ZIP builds can save through the Gamez message bridge below; the developer must implement it. Put game-specific data such as levels, coins, unlocked items, or campaign progress in the JSON `state` object. Optional non-negative score and played-time totals are stored separately. Save at meaningful checkpoints, not every animation frame.
+First-party game modes checkpoint their state automatically. Hosted partner games and uploaded ZIP builds can save through the PlayThox message bridge below; the developer must implement it. Put game-specific data such as levels, coins, unlocked items, or campaign progress in the JSON `state` object. Optional non-negative score and played-time totals are stored separately. Save at meaningful checkpoints, not every animation frame.
 
-Gamez scopes each save to the published game's slug. A frame cannot select another game's record. Game state is untrusted game data: do not include personal data, credentials, payment data, or secrets. Gamez never sends a player email, user ID, password, or Supabase token to a game frame. A player can resume or clear a save from the account panel.
+PlayThox scopes each save to the published game's slug. A frame cannot select another game's record. Game state is untrusted game data: do not include personal data, credentials, payment data, or secrets. PlayThox never sends a player email, user ID, password, or Supabase token to a game frame. A player can resume or clear a save from the account panel.
 
 ### Recommended browser SDK
 
-For a new game, load the versioned Gamez SDK from your game HTML:
+For a new game, load the versioned PlayThox SDK from your game HTML:
 
 ```html
 <script src="https://gamez-psi.vercel.app/sdk/v1.js"></script>
@@ -53,11 +53,11 @@ function saveCheckpoint() {
 }
 ```
 
-`onRestore` receives `state: null` when no checkpoint exists. It may return a promise; SDK v1 sends the ready acknowledgement after the restore completes. Call `save` at meaningful checkpoints, not every frame. A return value of `true` means the message was posted to the Gamez parent, not that a cloud write was confirmed. The SDK checks the configured exact Gamez origin and carries the uploaded build's per-frame token internally. It does not add `allow-same-origin`, expose credentials, or replace the direct protocol below. The public walkthrough is at `/developers/docs` and the script is served at `/sdk/v1.js`.
+`onRestore` receives `state: null` when no checkpoint exists. It may return a promise; SDK v1 sends the ready acknowledgement after the restore completes. Call `save` at meaningful checkpoints, not every frame. A return value of `true` means the message was posted to the PlayThox parent, not that a cloud write was confirmed. The SDK checks the configured exact PlayThox origin and carries the uploaded build's per-frame token internally. It does not add `allow-same-origin`, expose credentials, or replace the direct protocol below. The public walkthrough is at `/developers/docs` and the script is served at `/sdk/v1.js`.
 
 ### Hosted-game message protocol, version 1
 
-For hosted games, the parent accepts messages only from that game's configured frame window and exact HTTPS origin. The iframe receives a `gamez:session:restore` message after it loads and again when a player explicitly resumes a checkpoint. Use the production Gamez origin (and explicitly allow a separate test origin when testing); never use `"*"` as the hosted game's reply target.
+For hosted games, the parent accepts messages only from that game's configured frame window and exact HTTPS origin. The iframe receives a `gamez:session:restore` message after it loads and again when a player explicitly resumes a checkpoint. Use the production PlayThox origin (and explicitly allow a separate test origin when testing); never use `"*"` as the hosted game's reply target.
 
 ```js
 const allowedGamezOrigin = "https://gamez-psi.vercel.app";
@@ -100,9 +100,9 @@ saveGamezSession({ level: 4, coins: 125, unlockedItems: ["blue-key"] }, 980, 420
 
 ### Uploaded ZIP bridge
 
-Uploaded builds retain the stricter sandbox: no `allow-same-origin`, top-navigation, or popup privileges are added. That gives the child an opaque origin, serialized as `"null"`; there is no safe exact `targetOrigin` string for a parent-to-child message. Gamez therefore sends restore messages with `"*"` **only to the exact uploaded iframe window**, and includes a random token that is unique to that player frame. The parent accepts a save only when all of these match: the exact iframe `WindowProxy`, `event.origin === "null"`, a prior restore was sent, and the frame repeats its token. The bridge is limited to the current game's progress and is rate-limited.
+Uploaded builds retain the stricter sandbox: no `allow-same-origin`, top-navigation, or popup privileges are added. That gives the child an opaque origin, serialized as `"null"`; there is no safe exact `targetOrigin` string for a parent-to-child message. PlayThox therefore sends restore messages with `"*"` **only to the exact uploaded iframe window**, and includes a random token that is unique to that player frame. The parent accepts a save only when all of these match: the exact iframe `WindowProxy`, `event.origin === "null"`, a prior restore was sent, and the frame repeats its token. The bridge is limited to the current game's progress and is rate-limited.
 
-The child still sees the real Gamez origin on messages it receives from the parent. Check that origin against the production Gamez origin before accepting the restore. Echo the token with each uploaded-game bridge message, but do not store it or send it to another origin.
+The child still sees the real PlayThox origin on messages it receives from the parent. Check that origin against the production PlayThox origin before accepting the restore. Echo the token with each uploaded-game bridge message, but do not store it or send it to another origin.
 
 ```js
 const allowedGamezOrigin = "https://gamez-psi.vercel.app";
@@ -135,4 +135,4 @@ function saveUploadedGamezSession(state, score, playedSeconds) {
 }
 ```
 
-The iframe does not need same-origin access to the Gamez page. Keep the existing sandbox restrictions; do not add `allow-same-origin` to make the save bridge work. Uploaded builds that do not implement this protocol remain playable but will not save Gamez progress.
+The iframe does not need same-origin access to the PlayThox page. Keep the existing sandbox restrictions; do not add `allow-same-origin` to make the save bridge work. Uploaded builds that do not implement this protocol remain playable but will not save PlayThox progress.

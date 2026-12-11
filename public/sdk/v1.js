@@ -10,7 +10,7 @@
 
   function normalizeOrigin(value) {
     if (typeof value !== "string" || !value.trim()) {
-      throw new TypeError("Provide the exact Gamez site origin in gamezOrigin.");
+      throw new TypeError("Provide the exact PlayThox site origin in gamezOrigin.");
     }
 
     var url;
@@ -42,7 +42,7 @@
   }
 
   function cloneState(value) {
-    if (!isPlainObject(value)) throw new TypeError("A Gamez checkpoint must be a JSON object.");
+    if (!isPlainObject(value)) throw new TypeError("A PlayThox checkpoint must be a JSON object.");
     var serialized;
     try {
       serialized = JSON.stringify(value);
@@ -50,10 +50,10 @@
       throw new TypeError("This checkpoint cannot be represented as JSON.");
     }
     if (typeof serialized !== "string") throw new TypeError("This checkpoint cannot be represented as JSON.");
-    if (utf8Length(serialized) > MAX_STATE_BYTES) throw new RangeError("A Gamez checkpoint must be no larger than 48 KiB.");
+    if (utf8Length(serialized) > MAX_STATE_BYTES) throw new RangeError("A PlayThox checkpoint must be no larger than 48 KiB.");
 
     var parsed = JSON.parse(serialized);
-    if (!isPlainObject(parsed)) throw new TypeError("A Gamez checkpoint must be a JSON object.");
+    if (!isPlainObject(parsed)) throw new TypeError("A PlayThox checkpoint must be a JSON object.");
     return parsed;
   }
 

@@ -558,7 +558,7 @@ export function Html5GameBuilder({
             </div>
             <button className="html5-builder-checks-close" type="button" onClick={() => setChecksOpen(false)} aria-label="Close build checks"><X size={14} aria-hidden="true" /></button>
           </div>
-          <p className="html5-builder-checks-intro">Gamez needs a static HTML5 build with a root <code>index.html</code>. README and package files are guidance, not submission requirements. These checks do not execute your JavaScript; preview the game before sending it for review.</p>
+          <p className="html5-builder-checks-intro">PlayThox needs a static HTML5 build with a root <code>index.html</code>. README and package files are guidance, not submission requirements. These checks do not execute your JavaScript; preview the game before sending it for review.</p>
           <ul>
             {buildChecks.map((check) => (
               <li className={`html5-builder-check html5-builder-check-${check.severity}`} key={check.id}>
@@ -620,7 +620,7 @@ export function Html5GameBuilder({
           {shareExpiresAt && <small>Anyone with this link can view the draft until {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(shareExpiresAt))}.</small>}
         </div>
       )}
-      <p className="html5-builder-note">The sandbox has no Gamez account credentials and cannot access the parent page. Share links expire after 30 days. Text editing is limited to 2 MiB per file; new JPG, PNG, and WebP assets are checked by file signature. ZIP size is capped at 50 MiB and extracted files at 120 MiB total.</p>
+      <p className="html5-builder-note">The sandbox has no PlayThox account credentials and cannot access the parent page. Share links expire after 30 days. Text editing is limited to 2 MiB per file; new JPG, PNG, and WebP assets are checked by file signature. ZIP size is capped at 50 MiB and extracted files at 120 MiB total.</p>
 
       {previewOpen && files && (
         <div id={previewId} className="html5-builder-preview-anchor">

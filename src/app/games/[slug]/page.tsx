@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Clock3, Gamepad2, Keyboard, MousePointer2 } from "lucide-react";
@@ -23,18 +23,18 @@ export async function generateMetadata({ params }: GamePageProps): Promise<Metad
 
   return {
     title: `Play ${game.title} Free Online`,
-    description: `${game.description} Play ${game.title} free in your browser on Gamez. No downloads needed.`,
+    description: `${game.description} Play ${game.title} free in your browser on PlayThox. No downloads needed.`,
     alternates: { canonical: `/games/${game.slug}` },
     openGraph: {
       type: "website",
-      title: `${game.title} — Play free online on Gamez`,
+      title: `${game.title} — Play free online on PlayThox`,
       description: game.description,
       url: `/games/${game.slug}`,
       images: [{ url: new URL(game.cover, siteUrl).toString(), width: 900, height: 600, alt: `${game.title} game artwork` }],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${game.title} — Play free online on Gamez`,
+      title: `${game.title} — Play free online on PlayThox`,
       description: game.description,
       images: [new URL(game.cover, siteUrl).toString()],
     },
@@ -86,7 +86,7 @@ export default async function GamePage({ params }: GamePageProps) {
     playMode: "SinglePlayer",
     isAccessibleForFree: true,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-    publisher: { "@type": "Organization", name: "Gamez", url: siteUrl },
+    publisher: { "@type": "Organization", name: "PlayThox", url: siteUrl },
   };
   const breadcrumbData = {
     "@context": "https://schema.org",
@@ -188,7 +188,7 @@ export default async function GamePage({ params }: GamePageProps) {
             <div className="faq-list">
               <details>
                 <summary>Can I play {game.title} for free?<span>+</span></summary>
-                <p>Yes. This Gamez demo is free to play right in your browser. There is nothing to download and no account required.</p>
+                <p>Yes. This PlayThox demo is free to play right in your browser. There is nothing to download and no account required.</p>
               </details>
               <details>
                 <summary>Does it work on my phone?<span>+</span></summary>
@@ -216,10 +216,7 @@ export default async function GamePage({ params }: GamePageProps) {
 
         <footer className="site-footer game-footer">
           <div className="footer-inner">
-            <Link className="brand footer-brand" href="/">
-              <Image src="/brand-mark.svg" alt="" width={30} height={30} />
-              <span>gamez<span className="brand-period">.</span></span>
-            </Link>
+            <BrandLogo className="footer-brand" />
             <p>Good games for the gaps in your day.</p>
             <Link className="footer-made footer-developer-link" href="/developers">FOR DEVELOPERS <span>✳</span></Link>
           </div>

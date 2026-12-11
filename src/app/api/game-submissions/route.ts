@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     return jsonError("Please complete the required game details.", 400);
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(developerEmail) || developerEmail !== developer.user.email.trim().toLowerCase()) {
-    return jsonError("Use the same verified email as your approved Gamez developer account.", 400);
+    return jsonError("Use the same verified email as your approved PlayThox developer account.", 400);
   }
   if (!rightsConfirmed) {
     return jsonError("Please confirm that you have the right to submit this game.", 400);
@@ -120,7 +120,7 @@ export async function POST(request: Request) {
 
   if (sourceType === "hosted") {
     sourceUrl = safeGameLaunchUrl(sourceUrlInput, parentOrigin);
-    if (!sourceUrl) return jsonError("Use a public HTTPS game URL on a different origin from Gamez.", 400);
+    if (!sourceUrl) return jsonError("Use a public HTTPS game URL on a different origin from PlayThox.", 400);
     if (!(await verifyTurnstileToken(turnstileToken))) {
       return jsonError("Please complete the verification challenge and try again.", 400);
     }
@@ -213,7 +213,7 @@ export async function POST(request: Request) {
   scheduleDeveloperNotice({
     to: developerEmail,
     eventKey: `game-submission:${submission.id}:received`,
-    subject: "Your Gamez submission is in review",
+    subject: "Your PlayThox submission is in review",
     heading: "Your game is in the review queue",
     message: `We received “${title}” and will review its build, listing details, and rights information. Approval is not publication; a separate written agreement and publishing review are still required.`,
     actionLabel: "View your developer dashboard",

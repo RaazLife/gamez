@@ -77,7 +77,7 @@ export async function requireApprovedDeveloperAccount(): Promise<DeveloperContex
     return { ok: false, status: 403, error: message };
   }
   if (!profile.email_confirmed_at || !isCompleteDeveloperProfile(profile, developer.user.email)) {
-    return { ok: false, status: 403, error: "Your approved developer profile no longer matches your verified account. Contact Gamez support before submitting games." };
+    return { ok: false, status: 403, error: "Your approved developer profile no longer matches your verified account. Contact PlayThox support before submitting games." };
   }
 
   return developer;

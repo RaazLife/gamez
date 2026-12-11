@@ -171,7 +171,7 @@ export function DeveloperDashboard() {
         throw new Error("Developer approval status is unavailable. Please retry.");
       }
       if (body.status === "approved" && !body.profile) {
-        throw new Error("The approved developer profile is incomplete. Contact Gamez support.");
+        throw new Error("The approved developer profile is incomplete. Contact PlayThox support.");
       }
       const status = body.status as DeveloperProfileStatus;
       setProfileLoadedUserId(userId);
@@ -242,7 +242,7 @@ export function DeveloperDashboard() {
     event.currentTarget.value = "";
     if (!file) return;
     if (!client || !user) {
-      setErrorMessage("Gamez accounts are not configured in this browser.");
+      setErrorMessage("PlayThox accounts are not configured in this browser.");
       return;
     }
     if (!rightsConfirmed[game.id]) {
@@ -308,7 +308,7 @@ export function DeveloperDashboard() {
       if (!response.ok) throw new Error(body.error || "Could not save your monetization interest.");
       setStatusMessage(game.developerAdsInterest
         ? `Removed monetization interest for “${game.title}”.`
-        : `Recorded your interest in Gamez-managed ad placements for “${game.title}”.`);
+        : `Recorded your interest in PlayThox-managed ad placements for “${game.title}”.`);
       await loadDashboard(user.id);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not save your monetization interest.");
@@ -374,7 +374,7 @@ export function DeveloperDashboard() {
   async function archiveGame(game: DeveloperGame) {
     if (!user || busyId) return;
     const confirmed = window.confirm(
-      `Archive “${game.title}” and remove it from the public Gamez lobby? Gamez will stop launching it, but the build, artwork, submission and review history, and all player checkpoints are retained. An admin can restore the listing and its saves later.`,
+      `Archive “${game.title}” and remove it from the public PlayThox lobby? PlayThox will stop launching it, but the build, artwork, submission and review history, and all player checkpoints are retained. An admin can restore the listing and its saves later.`,
     );
     if (!confirmed) return;
 
@@ -479,7 +479,7 @@ export function DeveloperDashboard() {
             {isRejected && developerProfile?.reviewerNotes && <div className="developer-profile-feedback"><strong>Admin feedback</strong><p>{developerProfile.reviewerNotes}</p></div>}
             <div className="developer-profile-review-state">
               <span className="developer-profile-review-icon"><ShieldCheck size={18} aria-hidden="true" /></span>
-              <div><strong>{isRejected ? "Your profile can be updated and resubmitted." : "A complete profile is required."}</strong><p>Update your own details and bio from the developer account page. Changes are reviewed by the Gamez admin team.</p></div>
+              <div><strong>{isRejected ? "Your profile can be updated and resubmitted." : "A complete profile is required."}</strong><p>Update your own details and bio from the developer account page. Changes are reviewed by the PlayThox admin team.</p></div>
             </div>
           </>
         )}
@@ -599,7 +599,7 @@ export function DeveloperDashboard() {
               )}
 
               <div className="developer-artwork-controls">
-                <label className="developer-artwork-rights"><input type="checkbox" checked={rightsConfirmed[game.id] ?? false} disabled={busyId === game.id} onChange={(event) => { const checked = event.currentTarget.checked; setRightsConfirmed((current) => ({ ...current, [game.id]: checked })); }} /><span>I own or have permission to use the new artwork on Gamez.</span></label>
+                <label className="developer-artwork-rights"><input type="checkbox" checked={rightsConfirmed[game.id] ?? false} disabled={busyId === game.id} onChange={(event) => { const checked = event.currentTarget.checked; setRightsConfirmed((current) => ({ ...current, [game.id]: checked })); }} /><span>I own or have permission to use the new artwork on PlayThox.</span></label>
                 <label className={`button button-quiet developer-upload-button${busyId === game.id ? " developer-upload-busy" : ""}`}>
                   {busyId === game.id ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <ImagePlus size={15} aria-hidden="true" />}
                   {busyId === game.id ? "Saving…" : "Request thumbnail change"}
@@ -609,7 +609,7 @@ export function DeveloperDashboard() {
               </div>
 
               <div className="developer-ads-interest">
-                <div><span className="developer-ads-icon"><Megaphone size={15} aria-hidden="true" /></span><div><strong>Gamez-managed ads</strong><p>Register interest in a future platform-managed ad slot. No ads or provider scripts are active yet.</p></div></div>
+                <div><span className="developer-ads-icon"><Megaphone size={15} aria-hidden="true" /></span><div><strong>PlayThox-managed ads</strong><p>Register interest in a future platform-managed ad slot. No ads or provider scripts are active yet.</p></div></div>
                 <button className={game.developerAdsInterest ? "developer-interest-toggle developer-interest-active" : "developer-interest-toggle"} type="button" aria-pressed={game.developerAdsInterest} disabled={Boolean(busyId)} onClick={() => void updateAdsInterest(game)}>{game.developerAdsInterest ? "Interest registered" : "Register interest"}</button>
               </div>
             </article>
@@ -666,7 +666,7 @@ export function DeveloperDashboard() {
         </ul>
       )}
 
-      <div className="developer-dashboard-footnote"><ShieldCheck size={15} aria-hidden="true" /><p>Gamez never sends your account email, password, user ID, or Supabase token to a game frame. Ads remain off until a provider, consent setup, and written terms are approved.</p></div>
+      <div className="developer-dashboard-footnote"><ShieldCheck size={15} aria-hidden="true" /><p>PlayThox never sends your account email, password, user ID, or Supabase token to a game frame. Ads remain off until a provider, consent setup, and written terms are approved.</p></div>
     </section>
   );
 }

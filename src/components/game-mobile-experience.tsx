@@ -132,7 +132,7 @@ export function GameMobileExperience({ game }: { game: Game }) {
     const url = `${window.location.origin}/games/${encodeURIComponent(game.slug)}`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: `Play ${game.title} on Gamez`, text: `Try ${game.title}, a free browser game on Gamez.`, url });
+        await navigator.share({ title: `Play ${game.title} on PlayThox`, text: `Try ${game.title}, a free browser game on PlayThox.`, url });
         setShareMessage("The game link is ready to share.");
         return;
       }

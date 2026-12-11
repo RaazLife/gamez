@@ -39,7 +39,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     return developerJson({ error: "The latest release history does not match this game's live build." }, 409);
   }
   if (version.source_type !== "uploaded") {
-    return developerJson({ error: "The current live version is hosted externally and has no Gamez ZIP source to edit." }, 409);
+    return developerJson({ error: "The current live version is hosted externally and has no PlayThox ZIP source to edit." }, 409);
   }
 
   const { data: submission, error: submissionError } = await developer.database

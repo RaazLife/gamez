@@ -36,6 +36,6 @@ export async function POST(request: Request) {
     p_user_id: player.user.id,
     p_game_slug: gameSlug,
   });
-  if (error) return json({ error: "Could not update your game activity. Apply the latest Gamez migration and retry." }, 503);
+  if (error) return json({ error: "Could not update your game activity. Apply the latest PlayThox migration and retry." }, 503);
   return json({ ok: true });
 }

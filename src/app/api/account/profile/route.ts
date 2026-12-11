@@ -50,7 +50,7 @@ export async function PUT(request: Request) {
     .single();
 
   if (error || !data) {
-    return json({ error: "Could not save your player name. Apply the latest Gamez database migration and retry." }, 503);
+    return json({ error: "Could not save your player name. Apply the latest PlayThox database migration and retry." }, 503);
   }
 
   return json({ profile: shapeProfile(data) });

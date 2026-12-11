@@ -345,7 +345,7 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
                   setCanResendConfirmation(false);
                 }}
               >
-                {mode === "signin" ? `New ${isDeveloper ? "to developer tools" : "to Gamez"}? Create an account` : "Already have an account? Sign in"}
+                {mode === "signin" ? `New ${isDeveloper ? "to developer tools" : "to PlayThox"}? Create an account` : "Already have an account? Sign in"}
               </button>
               {canResendConfirmation && (
                 <button
@@ -358,7 +358,7 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
                 </button>
               )}
             </form>
-            <p className="player-auth-privacy">Gamez does not store your password. Supabase handles authentication. We record sign-up and sign-in IP, approximate location, and browser details for account security; you and Gamez admins can view them.</p>
+            <p className="player-auth-privacy">PlayThox does not store your password. Supabase handles authentication. We record sign-up and sign-in IP, approximate location, and browser details for account security; you and PlayThox admins can view them.</p>
           </section>
         </div>
       )}

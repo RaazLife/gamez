@@ -13,11 +13,11 @@ export function SharedGamePreview({ title, token, expiresAt }: SharedGamePreview
   return (
     <main className="shared-preview-page">
       <div className="shared-preview-shell">
-        <Link className="shared-preview-back" href="/developers"><ArrowLeft size={14} aria-hidden="true" /> Gamez developer portal</Link>
+        <Link className="shared-preview-back" href="/developers"><ArrowLeft size={14} aria-hidden="true" /> PlayThox developer portal</Link>
         <header className="shared-preview-heading">
           <span className="article-index"><ShieldCheck size={12} aria-hidden="true" /> PRIVATE BUILD · PUBLIC LINK</span>
           <h1>{title}<span className="heading-period">.</span></h1>
-          <p>This draft runs in an isolated sandbox. The game cannot read the Gamez page or account session. Link access ends {expiryLabel}.</p>
+          <p>This draft runs in an isolated sandbox. The game cannot read the PlayThox page or account session. Link access ends {expiryLabel}.</p>
         </header>
         <GameBuildPreview title={`${title} shared draft`} archiveUrl={archiveUrl} credentials="omit" />
         <p className="shared-preview-footnote">Only share this link with people you trust. Anyone with the link can play this draft until it expires.</p>

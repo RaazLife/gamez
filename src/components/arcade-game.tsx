@@ -52,7 +52,7 @@ export function ArcadeGame({ game, autoStart = false }: ArcadeGameProps) {
     >
       <div className={`arcade-window arcade-window-${game.mode ?? "external"}`} ref={frameRef}>
         <div className="arcade-topbar">
-          <div className="arcade-live-label"><span className="live-dot" /> GAMEZ ARCADE <span className="arcade-divider">/</span> {game.genre.toUpperCase()}</div>
+          <div className="arcade-live-label"><span className="live-dot" /> PLAYTHOX ARCADE <span className="arcade-divider">/</span> {game.genre.toUpperCase()}</div>
           <div className="arcade-top-actions">
             <span className="arcade-session-label">{game.source ? "PARTNER GAME" : "LOCAL DEMO"}</span>
             <button className="arcade-icon-button" type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Exit full screen" : "Play in full screen"} title={fullscreen ? "Exit full screen" : "Play in full screen"}>
