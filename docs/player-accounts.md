@@ -17,7 +17,7 @@ The public leaderboard ranks opted-in players by distinct tracked active days (t
 3. In Supabase Auth, configure the production site URL and allowed redirect URLs. Keep email confirmation enabled for developer ownership; the current account UI does not yet provide a self-service password-recovery flow, so configure and test recovery links separately before inviting users.
 4. Redeploy after changing environment variables. Players can still play as guests when Auth or cloud saves are not configured.
 
-The `player_game_sessions` table is protected by row-level security: an authenticated player can read, write, and delete only rows whose `user_id` matches `auth.uid()`. Anonymous access is revoked. The app writes through the public/anon client, not a service-role key. State must be a JSON object no larger than 48 KiB in the client; the database has a 64 KiB limit.
+The `player_game_sessions` table is protected by row-level security and is not directly accessible to browser roles. Server routes first verify the separate player session and then scope every read, write, and delete to that player's user ID; only the trusted server uses its service-role client. State must be a JSON object no larger than 48 KiB in the browser SDK; the database has a 64 KiB limit. Apply the migrations in order before enabling new SDK features.
 
 ## Developer account and ownership
 
@@ -25,14 +25,16 @@ The `player_game_sessions` table is protected by row-level security: an authenti
 - New submissions are associated with the authenticated user ID but remain private and pending. Reviewer approval, a signed agreement, and the separate publication action are still required.
 - Older submissions can be linked only after signing into a confirmed account whose email exactly matches the contact email recorded on those submissions. A claim never takes ownership away from another account.
 - A developer can request a new thumbnail only for a published game linked to their account. JPEG, PNG, and WebP files up to 5 MiB are uploaded to a private review bucket. The public thumbnail does not change until an allowlisted reviewer approves it. The current public artwork remains live while a change is pending.
-- The developer dashboard reports per-game signed-in play starts, registered players, and 30-day active players. It also reports first-party PlayThox house-promotion impressions and clicks; the event records contain no player ID, IP address, or user-agent field and do not represent paid ads or revenue. Developers can register interest in future paid placements, but that signal does not activate a provider, slot, revenue share, or payout. The optional SDK ad-break API requests only PlayThox house promotions. A paid revenue split and payout path remains off until a compatible web provider is approved, title-specific terms are signed, and payment/compliance setup is approved.
+- The developer dashboard reports per-game signed-in play starts, registered players, and 30-day active players. It also reports first-party PlayThox house-promotion impressions and clicks, plus custom game-event aggregates that store only bounded event names and daily counts (not player IDs or event payloads); the event records contain no player ID, IP address, or user-agent field and do not represent paid ads or revenue. Developers can register interest in future paid placements, but that signal does not activate a provider, slot, revenue share, or payout. The optional SDK ad-break API requests only PlayThox house promotions. A paid revenue split and payout path remains off until a compatible web provider is approved, title-specific terms are signed, and payment/compliance setup is approved.
 - Project deletion in the dashboard is a reversible archive: it unpublishes the listing and stops PlayThox launches while retaining its static build, submission/review history, artwork, account checkpoints, and guest-device checkpoints. Admins can restore it; archive never purges saves. There is no permanent-removal action in this flow.
 
 ## Game state and saved sessions
 
 First-party game modes checkpoint their state automatically. Hosted partner games and uploaded ZIP builds can save through the PlayThox message bridge below; the developer must implement it. Put game-specific data such as levels, coins, unlocked items, or campaign progress in the JSON `state` object. Optional non-negative score and played-time totals are stored separately. Save at meaningful checkpoints, not every animation frame.
 
-PlayThox scopes each save to the published game's slug. A frame cannot select another game's record. Game state is untrusted game data: do not include personal data, credentials, payment data, or secrets. PlayThox never sends a player email, user ID, password, or Supabase token to a game frame. A player can resume or clear a save from the account panel.
+PlayThox scopes every slot to the published game's slug and signed-in player; a frame cannot select another game's record. SDK v1 supports up to 16 named slots per player/game. The default slot preserves existing SDK calls, while short game-chosen names such as `campaign` or `ironman` can hold alternate checkpoints. Cloud and local-device copies use the same slot names.
+
+Game state is untrusted game data: do not include personal data, credentials, payment data, or secrets. PlayThox never sends a player email, user ID, password, or Supabase token to a game frame. A player can resume or clear a save from the account panel. The account page lists and deletes each cloud slot separately.
 
 ### Recommended browser SDK
 
@@ -50,16 +52,21 @@ Then connect after your game engine is ready. Replace `restoreProgress`, `level`
 ```js
 const gamez = window.GamezSDK?.connect({
   gamezOrigin: "https://gamez-psi.vercel.app",
-  onRestore({ state }) {
-    if (state) game.restoreProgress(state);
+  stateVersion: 2,
+  migrations: {
+    1: (oldState) => ({ ...oldState, unlocked: oldState.unlocked ?? [] }),
+  },
+  onRestore({ state, slot, stateVersion }) {
+    if (state) game.restoreProgress(state, { slot, stateVersion });
   },
 });
 
-function saveCheckpoint() {
-  gamez?.save(
+async function saveCheckpoint(slot = "default") {
+  const result = await gamez?.saveAsync(
     { level: game.level, coins: game.coins },
-    { score: game.score, playedSeconds: game.playedSeconds }
+    { score: game.score, playedSeconds: game.playedSeconds, slot, stateVersion: 2 }
   );
+  if (result?.status === "queued") await gamez?.flush();
 }
 
 async function offerHouseBreakAtLevelEnd() {
@@ -71,7 +78,16 @@ async function offerHouseBreakAtLevelEnd() {
 
 The ad-break request is optional and cooperative: pause only at a natural stopping point and resume after the promise settles. Supported placements are `level-end`, `pause`, and `user-requested`; the result is `{ status: "shown" | "unavailable" }`. Today it can show only a first-party PlayThox game promotion, auto-closes after 12 seconds, and does not create paid impressions or developer earnings.
 
-`onRestore` receives `state: null` when no checkpoint exists. It may return a promise; SDK v1 sends the ready acknowledgement after the restore completes. Call `save` at meaningful checkpoints, not every frame. A return value of `true` means the message was posted to the PlayThox parent, not that a cloud write was confirmed. The SDK checks the configured exact PlayThox origin and carries the uploaded build's per-frame token internally. It does not add `allow-same-origin`, expose credentials, or replace the direct protocol below. The public walkthrough is at `/developers/docs` and the script is served at `/sdk/v1.js`.
+`onRestore` receives `state: null` when no checkpoint exists. It may return a promise; SDK v1 sends the ready acknowledgement after the restore completes. Call `save` or `saveAsync` at meaningful checkpoints, not every frame. `save` returns whether the SDK accepted the request locally; `saveAsync` resolves with a cloud/device persistence acknowledgement or a queued/unavailable result, and `flush` waits for pending retries. A migration runs before `onRestore`; validate state in your game as well. The SDK checks the configured exact PlayThox origin and carries the uploaded build's per-frame token internally. It does not add `allow-same-origin`, expose credentials, or replace the direct protocol below. The public walkthrough is at `/developers/docs` and the script is served at `/sdk/v1.js`.
+
+### Named slots, migrations, achievements, and aggregate events
+
+- `sessions.load({ slot: "campaign" })` loads another slot through the parent bridge. It returns a typed `loaded`, `not-found`, or `unavailable` result; a successful load applies the same migration chain as the initial restore.
+- Set `stateVersion` to the current positive integer schema version and define one migration function for each older version it must upgrade. A v1-to-v3 game needs both `migrations[1]` and `migrations[2]`. Migrations should be deterministic and non-destructive; if a step is missing, throws, or produces invalid/oversized JSON, the SDK refuses to acknowledge restore and leaves the stored checkpoint unchanged.
+- `achievements.unlock(id)` stores a private opaque ID and timestamp for a signed-in player, or a device-only copy when no account/cloud write is available. There are no public achievement profiles or competitive score claims.
+- `analytics.track(eventName)` records one short lowercase event name only. It accepts no player ID, event properties, email, device ID, or free-form payload. The SDK limits calls to 10 per frame per minute; the server stores daily counts, permits at most 32 names per game/day and 10,000 occurrences per name/day, prunes data older than 90 days during new event writes, and shows 30-day dashboard totals only after a name reaches 10 occurrences.
+- Multiplayer reconnects can rejoin a temporary room using a parent-held bearer token. The SDK reports `connected`, `reconnecting`, and `disconnected`, forwards monotonically increasing message sequence numbers, and can notify `onResyncRequired` about observed gaps. Reconnect and sequence checks are best-effort transport aids—not authoritative simulation, guaranteed delivery, conflict resolution, or anti-cheat.
+- The repository includes a local starter at `examples/playthox-sdk-v1-starter/` and an isolated simulator (`npm run sdk:simulator`). The simulator uses local browser storage and does not authenticate or contact PlayThox services. The typed package source is under `packages/playthox-sdk/`; this change does not publish it to npm.
 
 ### Hosted-game message protocol, version 1
 
@@ -80,41 +96,79 @@ For hosted games, the parent accepts messages only from that game's configured f
 ```js
 const allowedGamezOrigin = "https://gamez-psi.vercel.app";
 let gamezOrigin = "";
+let nextSaveId = 0;
+const pendingSaves = new Map();
 
 window.addEventListener("message", (event) => {
   if (event.source !== window.parent || event.origin !== allowedGamezOrigin) return;
   const message = event.data;
-  if (!message || message.channel !== "gamez") return;
-  if (message.type !== "gamez:session:restore" || message.version !== 1) return;
+  if (!message || message.channel !== "gamez" || message.version !== 1) return;
 
-  gamezOrigin = event.origin;
-  const savedState = message.state; // null when there is no prior save
-  // Restore only state fields your game recognizes.
-  window.parent.postMessage(
-    { channel: "gamez", type: "gamez:session:ready" },
-    gamezOrigin,
-  );
+  if (message.type === "gamez:session:restore") {
+    gamezOrigin = event.origin;
+    const savedState = message.state; // null when there is no prior save
+    const slot = message.slot ?? "default";
+    const stateVersion = message.stateVersion ?? 1;
+    // Restore only state fields your game recognizes and migrate before ready.
+    applyGameState(savedState, { slot, stateVersion });
+    window.parent.postMessage(
+      { channel: "gamez", type: "gamez:session:ready", version: 1 },
+      gamezOrigin,
+    );
+    return;
+  }
+
+  if (message.type === "gamez:session:save-result") {
+    const pending = pendingSaves.get(message.requestId);
+    if (!pending) return;
+    if (message.status === "retry") {
+      window.setTimeout(() => postSave(message.requestId), Math.max(250, message.retryAfterMs || 1000));
+      return;
+    }
+    pendingSaves.delete(message.requestId);
+    pending.resolve(message); // saved includes storage: "cloud" | "device"
+  }
 });
 
 function requestSavedSession() {
   if (!gamezOrigin) return;
   window.parent.postMessage(
-    { channel: "gamez", type: "gamez:session:request" },
+    { channel: "gamez", type: "gamez:session:request", version: 1 },
     gamezOrigin,
   );
 }
 
-function saveGamezSession(state, score, playedSeconds) {
-  if (!gamezOrigin) return;
-  window.parent.postMessage(
-    { channel: "gamez", type: "gamez:session:save", state, score, playedSeconds },
-    gamezOrigin,
-  );
+function postSave(requestId) {
+  const pending = pendingSaves.get(requestId);
+  if (pending && gamezOrigin) window.parent.postMessage(pending.message, gamezOrigin);
 }
 
-// Example game-specific state:
-saveGamezSession({ level: 4, coins: 125, unlockedItems: ["blue-key"] }, 980, 420);
+function saveGamezSession(state, score, playedSeconds, { slot = "default", stateVersion = 2 } = {}) {
+  if (!gamezOrigin) return Promise.resolve({ status: "unavailable" });
+  const requestId = `sv-${Date.now().toString(36)}-${(++nextSaveId).toString(36)}`;
+  const message = {
+    channel: "gamez", type: "gamez:session:save", version: 1, requestId,
+    slot, stateVersion, state, score, playedSeconds,
+  };
+  return new Promise((resolve) => {
+    pendingSaves.set(requestId, { message, resolve });
+    postSave(requestId);
+  });
+}
+
+// Example game-specific state; wait for the persistence acknowledgement.
+async function checkpointCampaign() {
+  const result = await saveGamezSession(
+    { level: 4, coins: 125, unlockedItems: ["blue-key"] },
+    980,
+    420,
+    { slot: "campaign", stateVersion: 2 },
+  );
+  if (result.status === "saved") showSaveStatus(result.storage);
+}
 ```
+
+For low-level named-slot reads, send `gamez:session:load-request` with `version: 1`, a unique `ld-${time}-${counter}` request ID, and a valid `slot`; handle `gamez:session:load-result` with `loaded`, `not-found`, or `unavailable`. A loaded result includes the slot, state, state version, metrics, and timestamp. The SDK's `sessions.load()` handles request IDs, validation, migrations, and timeouts for you. Save acknowledgements use `saved` with `storage: "cloud" | "device"`, `retry` with `retryAfterMs`, or `unavailable`; retry the same request ID and payload after a `retry` result.
 
 ### Uploaded ZIP bridge
 
@@ -126,30 +180,70 @@ The child still sees the real PlayThox origin on messages it receives from the p
 const allowedGamezOrigin = "https://gamez-psi.vercel.app";
 let gamezOrigin = "";
 let bridgeToken = "";
+let nextSaveId = 0;
+const pendingSaves = new Map();
 
 window.addEventListener("message", (event) => {
   if (event.source !== window.parent || event.origin !== allowedGamezOrigin) return;
   const message = event.data;
-  if (!message || message.channel !== "gamez") return;
-  if (message.type !== "gamez:session:restore" || message.version !== 1) return;
+  if (!message || message.channel !== "gamez" || message.version !== 1) return;
   if (typeof message.bridgeToken !== "string" || message.bridgeToken.length < 32) return;
 
-  gamezOrigin = event.origin;
-  bridgeToken = message.bridgeToken;
-  const savedState = message.state; // null when there is no prior save
-  // Validate and restore level, currency, inventory, etc. before acknowledging.
-  window.parent.postMessage(
-    { channel: "gamez", type: "gamez:session:ready", bridgeToken },
-    gamezOrigin,
-  );
+  if (message.type === "gamez:session:restore") {
+    gamezOrigin = event.origin;
+    bridgeToken = message.bridgeToken;
+    const savedState = message.state; // null when there is no prior save
+    const slot = message.slot ?? "default";
+    const stateVersion = message.stateVersion ?? 1;
+    // Validate and restore level, currency, inventory, etc. before acknowledging.
+    applyGameState(savedState, { slot, stateVersion });
+    window.parent.postMessage(
+      { channel: "gamez", type: "gamez:session:ready", version: 1, bridgeToken },
+      gamezOrigin,
+    );
+    return;
+  }
+
+  if (message.type === "gamez:session:save-result") {
+    const pending = pendingSaves.get(message.requestId);
+    if (!pending) return;
+    if (message.status === "retry") {
+      window.setTimeout(() => postUploadedSave(message.requestId), Math.max(250, message.retryAfterMs || 1000));
+      return;
+    }
+    pendingSaves.delete(message.requestId);
+    pending.resolve(message);
+  }
 });
 
-function saveUploadedGamezSession(state, score, playedSeconds) {
-  if (!gamezOrigin || !bridgeToken) return;
-  window.parent.postMessage(
-    { channel: "gamez", type: "gamez:session:save", bridgeToken, state, score, playedSeconds },
-    gamezOrigin,
+function postUploadedSave(requestId) {
+  const pending = pendingSaves.get(requestId);
+  if (pending && gamezOrigin && bridgeToken) {
+    window.parent.postMessage({ ...pending.message, bridgeToken }, gamezOrigin);
+  }
+}
+
+function saveUploadedGamezSession(state, score, playedSeconds, { slot = "default", stateVersion = 2 } = {}) {
+  if (!gamezOrigin || !bridgeToken) return Promise.resolve({ status: "unavailable" });
+  const requestId = `sv-${Date.now().toString(36)}-${(++nextSaveId).toString(36)}`;
+  const message = {
+    channel: "gamez", type: "gamez:session:save", version: 1, requestId,
+    slot, stateVersion, state, score, playedSeconds,
+  };
+  return new Promise((resolve) => {
+    pendingSaves.set(requestId, { message, resolve });
+    postUploadedSave(requestId);
+  });
+}
+
+async function checkpointCampaign() {
+  const result = await saveUploadedGamezSession(
+    { level: 4, coins: 125, unlockedItems: ["blue-key"] },
+    980,
+    420,
+    { slot: "campaign", stateVersion: 2 },
   );
+  if (result.status === "saved") showSaveStatus(result.storage);
 }
 ```
 

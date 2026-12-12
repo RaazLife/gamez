@@ -19,10 +19,10 @@ export async function GET() {
   const player = await requirePlayerAccount();
   if (!player.ok) return json({ error: player.error }, player.status);
 
-  const [sessionsResult, gameActivityResult, profileResult, authActivityResult, streakResult] = await Promise.all([
+  const [sessionsResult, gameActivityResult, achievementsResult, profileResult, authActivityResult, streakResult] = await Promise.all([
     player.database
       .from("player_game_sessions")
-      .select("game_slug,score,played_seconds,updated_at")
+      .select("game_slug,slot_key,state_version,score,played_seconds,updated_at")
       .eq("user_id", player.user.id)
       .order("updated_at", { ascending: false })
       .limit(500),
@@ -32,6 +32,12 @@ export async function GET() {
       .eq("user_id", player.user.id)
       .order("last_played_at", { ascending: false })
       .limit(500),
+    player.database
+      .from("player_game_achievements")
+      .select("game_slug,achievement_key,unlocked_at")
+      .eq("user_id", player.user.id)
+      .order("unlocked_at", { ascending: false })
+      .limit(1000),
     player.database
       .from("account_profiles")
       .select("full_name,country,phone,gender,username,avatar_id,cover_id,leaderboard_opt_in")
@@ -46,12 +52,13 @@ export async function GET() {
     player.database.rpc("get_player_streak_summary", { p_user_id: player.user.id }),
   ]);
 
-  if (sessionsResult.error || gameActivityResult.error || profileResult.error || authActivityResult.error || streakResult.error) {
+  if (sessionsResult.error || gameActivityResult.error || achievementsResult.error || profileResult.error || authActivityResult.error || streakResult.error) {
     return json({ error: "Could not load your player account details. Apply the latest PlayThox database migration and retry." }, 503);
   }
 
   const sessions = sessionsResult.data ?? [];
   const activity = gameActivityResult.data ?? [];
+  const achievements = achievementsResult.data ?? [];
   const accountProfile = profileResult.data;
   const authActivity = shapeAccountAuthActivity(authActivityResult.data ?? []);
   const profile = shapePlayerProfile(accountProfile as Record<string, unknown> | null, player.user.id);
@@ -60,6 +67,7 @@ export async function GET() {
   const gameSlugs = Array.from(new Set([
     ...sessions.map((session) => session.game_slug),
     ...activity.map((item) => item.game_slug),
+    ...achievements.map((item) => item.game_slug),
   ]));
   const gameResult = gameSlugs.length
     ? await player.database
@@ -89,9 +97,16 @@ export async function GET() {
   }));
   const savedProgress = sessions.map((session) => ({
     ...shapeGame(session.game_slug),
+    slot: session.slot_key ?? "default",
+    stateVersion: session.state_version ?? 1,
     score: session.score,
     playedSeconds: session.played_seconds,
     updatedAt: session.updated_at,
+  }));
+  const unlockedAchievements = achievements.map((achievement) => ({
+    ...shapeGame(achievement.game_slug),
+    id: achievement.achievement_key,
+    unlockedAt: achievement.unlocked_at,
   }));
 
   const totalPlaySessions = playedGames.reduce((total, game) => total + game.playCount, 0);
@@ -114,8 +129,10 @@ export async function GET() {
       gamesPlayed: playedGames.length,
       playSessions: totalPlaySessions,
       savedGames: savedProgress.length,
+      achievementsEarned: unlockedAchievements.length,
     },
     playedGames,
     savedProgress,
+    achievements: unlockedAchievements,
   });
 }

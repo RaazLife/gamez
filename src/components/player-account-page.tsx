@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
-import { ArrowRight, Clock3, Flame, Gamepad2, LoaderCircle, RefreshCw, Save, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { ArrowRight, Award, Clock3, Flame, Gamepad2, LoaderCircle, RefreshCw, Save, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { AccountAuthActivity } from "@/components/account-auth-activity";
 import { BrandWatermark } from "@/components/brand-watermark";
 import { usePlayerAuth } from "@/components/player-auth";
@@ -11,7 +11,7 @@ import { ACCOUNT_GENDER_OPTIONS } from "@/lib/account-profile-types";
 import type { AccountAuthActivitySummary, PlayerProfileDetails } from "@/lib/account-profile-types";
 import type { PlayerStreakSummary } from "@/lib/player-streaks";
 import { DEFAULT_PLAYER_PROFILE, createDefaultPlayerUsername, type PlayerAvatarId, type PlayerCoverId } from "@/lib/player-profile";
-import { deletePlayerGameSession } from "@/lib/player-progress";
+import { deleteLocalPlayerGameSession, deletePlayerGameSession } from "@/lib/player-progress";
 
 type Account = {
   id: string;
@@ -37,9 +37,16 @@ type PlayedGame = AccountGame & {
 };
 
 type SavedProgress = AccountGame & {
+  slot: string;
+  stateVersion: number;
   score: number;
   playedSeconds: number;
   updatedAt: string;
+};
+
+type PlayerAchievement = AccountGame & {
+  id: string;
+  unlockedAt: string;
 };
 
 type AccountResponse = {
@@ -48,9 +55,10 @@ type AccountResponse = {
   profile?: PlayerProfileDetails;
   authActivity?: AccountAuthActivitySummary;
   streak?: PlayerStreakSummary;
-  stats?: { gamesPlayed: number; playSessions: number; savedGames: number };
+  stats?: { gamesPlayed: number; playSessions: number; savedGames: number; achievementsEarned: number };
   playedGames?: PlayedGame[];
   savedProgress?: SavedProgress[];
+  achievements?: PlayerAchievement[];
 };
 
 const avatarOptions: { id: PlayerAvatarId; label: string; symbol: string }[] = [
@@ -183,13 +191,15 @@ export function PlayerAccountPage() {
   }
 
   async function clearProgress(progress: SavedProgress) {
+    const progressKey = `${progress.gameSlug}:${progress.slot}`;
     if (!user || busySlug) return;
-    if (!window.confirm(`Clear the saved checkpoint for “${progress.title}”? This will not affect the local guest save on another device.`)) return;
-    setBusySlug(progress.gameSlug);
+    if (!window.confirm(`Clear the “${progress.slot}” checkpoint for “${progress.title}”? This will not affect a local guest save on another device.`)) return;
+    setBusySlug(progressKey);
     setErrorMessage("");
     setStatusMessage("");
     try {
-      await deletePlayerGameSession(progress.gameSlug);
+      await deletePlayerGameSession(progress.gameSlug, progress.slot);
+      deleteLocalPlayerGameSession(progress.gameSlug, progress.slot);
       setStatusMessage(`Saved progress for “${progress.title}” was cleared.`);
       await loadAccount(user.id);
     } catch (error) {
@@ -226,6 +236,7 @@ export function PlayerAccountPage() {
   const streak = hasLoadedAccount ? data?.streak : null;
   const playedGames = hasLoadedAccount ? data?.playedGames ?? [] : [];
   const savedProgress = hasLoadedAccount ? data?.savedProgress ?? [] : [];
+  const achievements = hasLoadedAccount ? data?.achievements ?? [] : [];
   const accountName = (profileDraft.fullName?.trim() || account?.displayName?.trim() || "").split(/\s+/)[0];
   const greetingName = accountName || `@${profileDraft.username || "player"}`;
   const selectedAvatar = avatarOptions.find((avatar) => avatar.id === profileDraft.avatarId) ?? avatarOptions[0];
@@ -318,7 +329,8 @@ export function PlayerAccountPage() {
       <section className="player-self-stats" aria-label="Player activity summary">
         <article><span><Gamepad2 size={15} aria-hidden="true" /> GAMES PLAYED</span><strong>{stats?.gamesPlayed ?? "—"}</strong><small>Different games you have started</small></article>
         <article><span><Clock3 size={15} aria-hidden="true" /> PLAY SESSIONS</span><strong>{stats?.playSessions ?? "—"}</strong><small>Recorded starts, including replays</small></article>
-        <article><span><Save size={15} aria-hidden="true" /> SAVED CHECKPOINTS</span><strong>{stats?.savedGames ?? "—"}</strong><small>Cloud progress ready to continue</small></article>
+        <article><span><Save size={15} aria-hidden="true" /> SAVED CHECKPOINTS</span><strong>{stats?.savedGames ?? "—"}</strong><small>Cloud slots ready to continue</small></article>
+        <article><span><Award size={15} aria-hidden="true" /> ACHIEVEMENTS</span><strong>{stats?.achievementsEarned ?? "—"}</strong><small>Private to your player account</small></article>
         <article><span><Flame size={15} aria-hidden="true" /> CURRENT STREAK</span><strong>{streak?.currentStreak ?? "—"}</strong><small><Link href="/streaks">See your play streak <ArrowRight size={12} aria-hidden="true" /></Link></small></article>
       </section>
 
@@ -357,15 +369,15 @@ export function PlayerAccountPage() {
           ) : (
             <ul className="player-self-game-list player-self-save-list">
               {savedProgress.map((progress) => (
-                <li key={progress.gameSlug}>
+                <li key={`${progress.gameSlug}:${progress.slot}`}>
                   <div className="player-self-game-main">
                     <span className="player-self-game-art" style={coverImageStyle(progress.coverUrl)} aria-hidden="true">{!progress.coverUrl?.startsWith("https://") && <Gamepad2 size={15} />}<BrandWatermark variant="micro" /></span>
-                    <span className="player-self-game-copy"><strong>{progress.title}</strong><span>Score {progress.score} · {formatDuration(progress.playedSeconds)} · saved {formatDate(progress.updatedAt)}</span></span>
+                    <span className="player-self-game-copy"><strong>{progress.title} · {progress.slot}</strong><span>Score {progress.score} · {formatDuration(progress.playedSeconds)} · saved {formatDate(progress.updatedAt)} · state v{progress.stateVersion}</span></span>
                   </div>
                   <div className="player-self-save-actions">
                     {progress.available ? <Link href={`/games/${progress.gameSlug}`}>Continue <ArrowRight size={13} aria-hidden="true" /></Link> : <span className="player-self-unavailable">Not currently listed</span>}
                     <button type="button" onClick={() => void clearProgress(progress)} disabled={Boolean(busySlug)} aria-label={`Clear saved progress for ${progress.title}`} title="Clear saved progress">
-                      {busySlug === progress.gameSlug ? <LoaderCircle className="account-spinner" size={14} aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
+                      {busySlug === `${progress.gameSlug}:${progress.slot}` ? <LoaderCircle className="account-spinner" size={14} aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
                     </button>
                   </div>
                 </li>
@@ -373,9 +385,33 @@ export function PlayerAccountPage() {
             </ul>
           )}
         </div>
+
+        <div className="player-self-list-card" id="player-achievements">
+          <div className="account-section-heading"><span className="account-panel-icon"><Award size={17} aria-hidden="true" /></span><div><span className="article-index">PRIVATE COLLECTION</span><h3>Game achievements</h3></div></div>
+          {loading && achievements.length === 0 ? (
+            <div className="player-self-empty" role="status"><LoaderCircle className="account-spinner" size={15} aria-hidden="true" /> Loading your achievements…</div>
+          ) : !hasLoadedAccount ? (
+            <div className="player-self-empty"><span>Your achievements could not be loaded. Use Refresh to try again.</span></div>
+          ) : achievements.length === 0 ? (
+            <div className="player-self-empty"><span>Achievements you unlock in supported games are private to your player account.</span></div>
+          ) : (
+            <ul className="player-self-game-list">
+              {achievements.map((achievement) => (
+                <li key={`${achievement.gameSlug}:${achievement.id}`}>
+                  <div className="player-self-game-main">
+                    <span className="player-self-game-art" style={coverImageStyle(achievement.coverUrl)} aria-hidden="true">{!achievement.coverUrl?.startsWith("https://") && <Award size={15} />}<BrandWatermark variant="micro" /></span>
+                    <span className="player-self-game-copy"><strong>{achievement.title}</strong><span>{achievement.id.replace(/[._-]+/g, " ")} · unlocked {formatDate(achievement.unlockedAt)}</span></span>
+                  </div>
+                  {achievement.available ? <Link href={`/games/${achievement.gameSlug}`}>Open game <ArrowRight size={13} aria-hidden="true" /></Link> : <span className="player-self-unavailable">Not currently listed</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="player-self-empty">Achievement IDs and timestamps stay private and never appear on public profiles or leaderboards.</p>
+        </div>
       </section>
 
-      <div className="player-self-account-note"><ShieldCheck size={15} aria-hidden="true" /><p>Guest saves stay in the browser where you played. Only cloud saves attached to this player account appear here.</p></div>
+      <div className="player-self-account-note"><ShieldCheck size={15} aria-hidden="true" /><p>Guest saves stay in the browser where you played. Only cloud saves and private achievements attached to this player account appear here.</p></div>
     </section>
   );
 }

@@ -7,6 +7,9 @@
   },
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0",
+    "sdk:sync": "node scripts/sync-sdk-package.mjs",
+    "sdk:simulator": "node scripts/sdk-bridge-simulator.mjs",
+    "prebuild": "node scripts/sync-sdk-package.mjs",
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "test": "node --test scripts/*.test.mjs",

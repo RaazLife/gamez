@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PlayThox SDK v1 starter</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script src="https://gamez-psi.vercel.app/sdk/v1.js" defer></script>
+    <script src="./game.js" defer></script>
+  </head>
+  <body>
+    <main class="card">
+      <p class="eyebrow">PLAYTHOX SDK V1 STARTER</p>
+      <h1>Checkpoint Garden</h1>
+      <p class="intro">Collect coins, save two named slots, and try the private achievement and aggregate-event examples.</p>
+      <div class="stats" aria-live="polite">
+        <div><span>Coins</span><strong id="coins">0</strong></div>
+        <div><span>Level</span><strong id="level">1</strong></div>
+        <div><span>Save status</span><strong id="save-status">Waiting for PlayThox…</strong></div>
+      </div>
+      <div class="actions">
+        <button id="collect">Collect a coin</button>
+        <button id="save-default" class="secondary">Save default slot</button>
+        <button id="save-campaign" class="secondary">Save campaign slot</button>
+        <button id="load-campaign" class="secondary">Load campaign slot</button>
+        <button id="level-up" class="secondary">Finish level</button>
+      </div>
+      <p id="privacy-note" class="note">Achievement IDs are private. Custom events contain only a short name; no player IDs or event properties are sent.</p>
+      <p id="sdk-error" class="error" role="status"></p>
+    </main>
+  </body>
+</html>

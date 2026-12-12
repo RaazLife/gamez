@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+:root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #203326; background: #eef3e8; }
+body { margin: 0; padding: 20px; }
+.simulator-shell { width: min(100%, 1080px); margin: 0 auto; }
+header { margin: 0 auto 16px; max-width: 760px; text-align: center; }
+.eyebrow { color: #6e845f; font-size: 10px; font-weight: 800; letter-spacing: .17em; }
+h1 { margin: 7px 0; font-size: clamp(26px, 5vw, 42px); letter-spacing: -.05em; }
+header > p:last-child, .disclosure { color: #6a7669; font-size: 13px; line-height: 1.6; }
+.simulator-panel, .log-panel { margin-top: 12px; padding: 10px; background: #fff; border: 1px solid #dae4d1; border-radius: 14px; box-shadow: 0 12px 30px #213c190d; }
+#simulated-game { width: 100%; min-height: 550px; display: block; background: #eff4e8; border: 0; border-radius: 8px; }
+.log-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+h2 { margin: 5px; font-size: 16px; }
+button { padding: 8px 10px; color: #486344; background: #f3f7ee; border: 1px solid #dbe6d2; border-radius: 7px; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+#bridge-log { max-height: 220px; margin: 10px 0 0; padding: 0 0 0 22px; overflow: auto; color: #647463; font: 11px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; }
+#bridge-log li { padding: 2px 0; border-top: 1px solid #edf1e9; }
+.disclosure { text-align: center; font-size: 11px; }
+@media (max-width: 640px) { body { padding: 10px; } #simulated-game { min-height: 660px; } .log-heading { align-items: flex-start; flex-direction: column; } }

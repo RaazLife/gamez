@@ -25,7 +25,8 @@ test("player account details and progress are served only for the confirmed play
   assert.match(playerAccountApi, /gamesPlayed: playedGames\.length/);
   assert.match(playerAccountPage, /\/api\/player\/account/);
   assert.match(playerAccountPage, /Saved checkpoints/);
-  assert.match(playerAccountPage, /deletePlayerGameSession\(progress\.gameSlug\)/);
+  assert.match(playerAccountPage, /deletePlayerGameSession\(progress\.gameSlug, progress\.slot\)/);
+  assert.match(playerAccountPage, /deleteLocalPlayerGameSession\(progress\.gameSlug, progress\.slot\)/);
   assert.match(playerSessionsApi, /\.eq\("user_id", player\.user\.id\)/);
 });
 

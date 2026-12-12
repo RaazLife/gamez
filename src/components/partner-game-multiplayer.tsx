@@ -18,6 +18,8 @@ const playerIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const channelTopicPattern = /^playthox:game-room:[a-f0-9]{64}$/;
 const requestIdPattern = /^mp-[a-z0-9]+-[a-z0-9]+$/i;
+const MAX_RECONNECT_ATTEMPTS = 10;
+const RECONNECT_BASE_DELAY_MS = 500;
 
 type SourceType = "hosted" | "uploaded";
 type FrameWindowRef = { current: HTMLIFrameElement | null };
@@ -42,6 +44,10 @@ type ActiveRoom = {
   ready: boolean;
   cancelled: boolean;
   heartbeatTimer: number | null;
+  reconnectTimer: number | null;
+  reconnectAttempt: number;
+  reconnecting: boolean;
+  sequenceByPlayer: Map<string, number>;
   messageWindowStart: number;
   messagesInWindow: number;
 };
@@ -193,11 +199,37 @@ export function usePartnerGameMultiplayerBridge({
       });
     }
 
+    function attachRealtimeHandlers(active: ActiveRoom) {
+      active.channel.on("presence", { event: "sync" }, () => emitPlayers(active));
+      active.channel.on("broadcast", { event: "game-message" }, (event) => {
+        if (!active.ready || activeRoomRef.current !== active || !isRecord(event.payload)) return;
+        const message = event.payload;
+        if (!isUuid(message.playerId)
+          || !isGameMultiplayerMessageType(message.type)
+          || typeof message.sequence !== "number" || !Number.isSafeInteger(message.sequence) || message.sequence < 1
+          || !isGameMultiplayerPayload(message.payload)) return;
+        postToGame({
+          type: "gamez:multiplayer:event",
+          event: "message",
+          code: active.ticket.code,
+          message: {
+            playerId: message.playerId,
+            sequence: message.sequence,
+            type: message.type,
+            payload: message.payload,
+          },
+        });
+      });
+    }
+
     function stopRoom(active: ActiveRoom, notifyGame: boolean, notifyServer: boolean) {
       active.cancelled = true;
       active.ready = false;
       if (active.heartbeatTimer !== null) window.clearInterval(active.heartbeatTimer);
+      if (active.reconnectTimer !== null) window.clearTimeout(active.reconnectTimer);
       active.heartbeatTimer = null;
+      active.reconnectTimer = null;
+      active.reconnecting = false;
       if (activeRoomRef.current === active) activeRoomRef.current = null;
       if (notifyGame) {
         postToGame({
@@ -220,7 +252,7 @@ export function usePartnerGameMultiplayerBridge({
       void active.client.removeChannel(active.channel).catch(() => undefined);
     }
 
-    function publishConnection(active: ActiveRoom, status: "connected" | "disconnected") {
+    function publishConnection(active: ActiveRoom, status: "connected" | "reconnecting" | "disconnected") {
       if (activeRoomRef.current !== active) return;
       postToGame({
         type: "gamez:multiplayer:event",
@@ -230,10 +262,85 @@ export function usePartnerGameMultiplayerBridge({
       });
     }
 
+    function markConnected(active: ActiveRoom) {
+      if (active.cancelled || activeRoomRef.current !== active) return;
+      active.ready = true;
+      active.reconnecting = false;
+      active.reconnectAttempt = 0;
+      if (active.reconnectTimer !== null) window.clearTimeout(active.reconnectTimer);
+      active.reconnectTimer = null;
+      publishConnection(active, "connected");
+      emitPlayers(active);
+    }
+
+    function scheduleReconnect(active: ActiveRoom) {
+      if (active.cancelled || activeRoomRef.current !== active || active.reconnectTimer !== null) return;
+      if (active.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
+        stopRoom(active, true, true);
+        return;
+      }
+      const attempt = active.reconnectAttempt++;
+      const delay = Math.min(30_000, RECONNECT_BASE_DELAY_MS * (2 ** attempt));
+      active.reconnectTimer = window.setTimeout(() => {
+        active.reconnectTimer = null;
+        void rejoinRoom(active).catch(() => {
+          if (active.cancelled || activeRoomRef.current !== active) return;
+          active.reconnecting = false;
+          handleRealtimeDisconnect(active);
+        });
+      }, delay);
+    }
+
     function handleRealtimeDisconnect(active: ActiveRoom) {
-      if (!active.ready || active.cancelled) return;
-      publishConnection(active, "disconnected");
-      stopRoom(active, false, true);
+      if (active.cancelled || activeRoomRef.current !== active) return;
+      active.ready = false;
+      if (!active.reconnecting) {
+        active.reconnecting = true;
+        publishConnection(active, "reconnecting");
+      }
+      scheduleReconnect(active);
+    }
+
+    async function rejoinRoom(active: ActiveRoom) {
+      if (active.cancelled || activeRoomRef.current !== active) return;
+      const response = await fetch("/api/multiplayer/rooms/rejoin", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: active.ticket.token, displayName: active.ticket.displayName }),
+        cache: "no-store",
+      });
+      if (response.status === 401 || response.status === 410) {
+        stopRoom(active, true, false);
+        return;
+      }
+      if (!response.ok) throw new Error("The multiplayer room could not be rejoined.");
+      const parsed = parseRoomApiResult(await response.json().catch(() => null));
+      if (!parsed
+        || parsed.ticket.roomId !== active.ticket.roomId
+        || parsed.ticket.playerId !== active.ticket.playerId
+        || parsed.ticket.code !== active.ticket.code
+        || parsed.ticket.channelTopic !== active.ticket.channelTopic) {
+        throw new Error("The multiplayer rejoin ticket was invalid.");
+      }
+
+      const previousChannel = active.channel;
+      await previousChannel.untrack().catch(() => undefined);
+      await active.client.removeChannel(previousChannel).catch(() => undefined);
+      if (active.cancelled || activeRoomRef.current !== active) return;
+      active.ticket = { ...parsed.ticket, token: active.ticket.token };
+      active.channel = active.client.channel(active.ticket.channelTopic, {
+        config: {
+          private: true,
+          presence: { key: active.ticket.playerId, enabled: true },
+          broadcast: { self: false, ack: true },
+        },
+      });
+      attachRealtimeHandlers(active);
+      await subscribeToRoom(active);
+      if (active.cancelled || activeRoomRef.current !== active) return;
+      const tracked = await active.channel.track({ playerId: active.ticket.playerId, displayName: active.ticket.displayName });
+      if (tracked !== "ok") throw new Error("Could not restore multiplayer presence.");
+      markConnected(active);
     }
 
     async function subscribeToRoom(active: ActiveRoom) {
@@ -251,6 +358,11 @@ export function usePartnerGameMultiplayerBridge({
               settled = true;
               window.clearTimeout(timeout);
               resolve();
+            } else if (active.reconnecting) {
+              void active.channel.track({ playerId: active.ticket.playerId, displayName: active.ticket.displayName }).then((tracked) => {
+                if (tracked === "ok") markConnected(active);
+                else handleRealtimeDisconnect(active);
+              }).catch(() => handleRealtimeDisconnect(active));
             } else if (active.ready) {
               publishConnection(active, "connected");
             }
@@ -277,7 +389,7 @@ export function usePartnerGameMultiplayerBridge({
           body: JSON.stringify({ token: active.ticket.token }),
           cache: "no-store",
         });
-        if (response.status === 410 || response.status === 401) handleRealtimeDisconnect(active);
+        if (response.status === 410 || response.status === 401) stopRoom(active, true, false);
       } catch {
         // A missed heartbeat is harmless; a later heartbeat will refresh the short-lived room.
       }
@@ -299,34 +411,22 @@ export function usePartnerGameMultiplayerBridge({
         ready: false,
         cancelled: false,
         heartbeatTimer: null,
+        reconnectTimer: null,
+        reconnectAttempt: 0,
+        reconnecting: false,
+        sequenceByPlayer: new Map(),
         messageWindowStart: Date.now(),
         messagesInWindow: 0,
       };
       activeRoomRef.current = active;
-
-      channel.on("presence", { event: "sync" }, () => emitPlayers(active));
-      channel.on("broadcast", { event: "game-message" }, (event) => {
-        if (!active.ready || activeRoomRef.current !== active || !isRecord(event.payload)) return;
-        const message = event.payload;
-        if (!isUuid(message.playerId) || !isGameMultiplayerMessageType(message.type) || !isGameMultiplayerPayload(message.payload)) return;
-        postToGame({
-          type: "gamez:multiplayer:event",
-          event: "message",
-          code: active.ticket.code,
-          message: {
-            playerId: message.playerId,
-            type: message.type,
-            payload: message.payload,
-          },
-        });
-      });
+      attachRealtimeHandlers(active);
 
       try {
         await subscribeToRoom(active);
         if (active.cancelled) throw new Error("Room setup was cancelled.");
-        const tracked = await channel.track({ playerId: ticket.playerId, displayName: ticket.displayName });
+        const tracked = await active.channel.track({ playerId: ticket.playerId, displayName: ticket.displayName });
         if (tracked !== "ok" || active.cancelled) throw new Error("Could not join the realtime room.");
-        active.ready = true;
+        markConnected(active);
         active.heartbeatTimer = window.setInterval(() => { void heartbeat(active); }, gameMultiplayerLimits.heartbeatIntervalMs);
         return getPublicRoom(active);
       } catch (error) {
@@ -435,8 +535,18 @@ export function usePartnerGameMultiplayerBridge({
         reply(requestId, "send", "unavailable", { reason: "not-in-room" });
         return;
       }
-      if (!isGameMultiplayerMessageType(payload.type) || !isGameMultiplayerPayload(payload.payload)) {
+      if (!isGameMultiplayerMessageType(payload.type)
+        || !isGameMultiplayerPayload(payload.payload)
+        || typeof payload.sequence !== "number"
+        || !Number.isSafeInteger(payload.sequence)
+        || payload.sequence < 1
+        || payload.sequence > 2_147_483_647) {
         reply(requestId, "send", "unavailable", { reason: "network-unavailable" });
+        return;
+      }
+      const previousSequence = active.sequenceByPlayer.get(active.ticket.playerId) ?? 0;
+      if (payload.sequence <= previousSequence) {
+        reply(requestId, "send", "unavailable", { reason: "stale-sequence" });
         return;
       }
 
@@ -450,6 +560,7 @@ export function usePartnerGameMultiplayerBridge({
         return;
       }
       active.messagesInWindow += 1;
+      active.sequenceByPlayer.set(active.ticket.playerId, payload.sequence);
 
       try {
         const status = await active.channel.send({
@@ -457,6 +568,7 @@ export function usePartnerGameMultiplayerBridge({
           event: "game-message",
           payload: {
             playerId: active.ticket.playerId,
+            sequence: payload.sequence,
             type: payload.type,
             payload: payload.payload,
           },
@@ -486,9 +598,19 @@ export function usePartnerGameMultiplayerBridge({
       }
     }
 
+    function publishLifecycle() {
+      postToGame({
+        type: "gamez:multiplayer:event",
+        event: "lifecycle",
+        status: document.visibilityState === "hidden" ? "hidden" : "visible",
+      });
+    }
+
     window.addEventListener("message", onMessage);
+    document.addEventListener("visibilitychange", publishLifecycle);
     return () => {
       window.removeEventListener("message", onMessage);
+      document.removeEventListener("visibilitychange", publishLifecycle);
       const active = activeRoomRef.current;
       if (active) stopRoom(active, false, true);
     };

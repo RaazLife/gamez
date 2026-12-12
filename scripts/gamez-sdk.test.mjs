@@ -10,6 +10,10 @@ const gamezOrigin = "https://gamez-psi.vercel.app";
 function createSdk({ childOrigin = "https://games.example", options = {} } = {}) {
   const sent = [];
   const listeners = new Map();
+  let now = Date.now();
+  class TestDate extends Date {
+    static now() { return now; }
+  }
   const parent = {
     postMessage(data, targetOrigin) {
       sent.push({ data: JSON.parse(JSON.stringify(data)), targetOrigin });
@@ -25,19 +29,28 @@ function createSdk({ childOrigin = "https://games.example", options = {} } = {})
       if (listeners.get(type) === listener) listeners.delete(type);
     },
   };
-  runInNewContext(sdkSource, { window, URL, TextEncoder, encodeURIComponent, unescape });
-  return { sdk: window.GamezSDK.connect({ gamezOrigin, ...options }), window, parent, sent, listeners };
+  runInNewContext(sdkSource, { window, URL, TextEncoder, encodeURIComponent, unescape, Date: TestDate });
+  return {
+    sdk: window.GamezSDK.connect({ gamezOrigin, ...options }),
+    window,
+    parent,
+    sent,
+    listeners,
+    advanceTime(milliseconds) { now += milliseconds; },
+  };
 }
 
-function restoreEvent({ parent, token, origin = gamezOrigin, state = null } = {}) {
+function restoreEvent({ parent, token, origin = gamezOrigin, state = null, slot, stateVersion, updatedAt = null } = {}) {
   const message = {
     channel: "gamez",
     type: "gamez:session:restore",
     version: 1,
     gameSlug: "sample-game",
     state,
-    updatedAt: null,
+    updatedAt,
   };
+  if (slot !== undefined) message.slot = slot;
+  if (stateVersion !== undefined) message.stateVersion = stateVersion;
   if (token !== undefined) message.bridgeToken = token;
   return { source: parent, origin, data: message };
 }
@@ -74,6 +87,9 @@ test("hosted SDK accepts only the configured parent origin and waits for the res
     state: { level: 3, coins: 12 },
     updatedAt: null,
     gameSlug: "sample-game",
+    slot: "default",
+    stateVersion: 1,
+    migratedFrom: null,
   }));
   assert.equal(sent.length, 0);
   assert.equal(sdk.save({ level: 4 }), false, "saving remains blocked until restore finishes");
@@ -123,6 +139,179 @@ test("hosted saves target the exact Gamez origin, normalize counters, and thrott
   assert.equal(save.data.playedSeconds, 0);
   assert.equal(sdk.save({ level: 6 }), false, "saves less than one second apart are not posted");
   assert.throws(() => sdk.save({ payload: "x".repeat(49 * 1024) }), /48 KiB/);
+});
+
+test("saveAsync and flush wait for a per-slot cloud/device acknowledgement", async () => {
+  const { sdk, parent, sent, listeners } = createSdk();
+  const handleMessage = listeners.get("message");
+  handleMessage(restoreEvent({ parent, state: null }));
+
+  const savePromise = sdk.saveAsync({ level: 7 }, { slot: "campaign", stateVersion: 2, score: 120 });
+  const saveRequest = messagesOfType(sent, "gamez:session:save")[0];
+  assert.equal(saveRequest.data.slot, "campaign");
+  assert.equal(saveRequest.data.stateVersion, 2);
+  assert.equal(saveRequest.data.score, 120);
+  assert.equal(saveRequest.targetOrigin, gamezOrigin);
+
+  const flushPromise = sdk.flush();
+  const retryRequest = messagesOfType(sent, "gamez:session:save").at(-1);
+  assert.equal(retryRequest.data.requestId, saveRequest.data.requestId);
+  handleMessage({
+    source: parent,
+    origin: gamezOrigin,
+    data: {
+      channel: "gamez",
+      type: "gamez:session:save-result",
+      version: 1,
+      requestId: saveRequest.data.requestId,
+      slot: "campaign",
+      status: "saved",
+      storage: "cloud",
+      updatedAt: "2026-12-12T00:00:00.000Z",
+    },
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(await savePromise)), {
+    status: "saved",
+    storage: "cloud",
+    slot: "campaign",
+    updatedAt: "2026-12-12T00:00:00.000Z",
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(await flushPromise)), { status: "flushed", pending: 0 });
+  assert.deepEqual(JSON.parse(JSON.stringify(await sdk.flush())), { status: "flushed", pending: 0 });
+});
+
+test("same-slot saves are serialized so delayed acknowledgements cannot persist out of order", async () => {
+  const { sdk, parent, sent, listeners, advanceTime } = createSdk();
+  const handleMessage = listeners.get("message");
+  handleMessage(restoreEvent({ parent, state: null }));
+
+  const firstPromise = sdk.saveAsync({ level: 1 }, { slot: "campaign" });
+  const firstRequest = messagesOfType(sent, "gamez:session:save")[0];
+  advanceTime(1001);
+  const secondPromise = sdk.saveAsync({ level: 2 }, { slot: "campaign" });
+  assert.equal(messagesOfType(sent, "gamez:session:save").length, 1, "the next checkpoint waits for the current slot acknowledgement");
+
+  handleMessage({ source: parent, origin: gamezOrigin, data: {
+    channel: "gamez", type: "gamez:session:save-result", version: 1,
+    requestId: firstRequest.data.requestId, slot: "campaign", status: "saved", storage: "cloud",
+  } });
+  assert.equal((await firstPromise).status, "saved");
+  const secondRequest = messagesOfType(sent, "gamez:session:save").at(-1);
+  assert.equal(messagesOfType(sent, "gamez:session:save").length, 2);
+  assert.notEqual(secondRequest.data.requestId, firstRequest.data.requestId);
+  assert.deepEqual(secondRequest.data.state, { level: 2 });
+  handleMessage({ source: parent, origin: gamezOrigin, data: {
+    channel: "gamez", type: "gamez:session:save-result", version: 1,
+    requestId: secondRequest.data.requestId, slot: "campaign", status: "saved", storage: "cloud",
+  } });
+  assert.equal((await secondPromise).status, "saved");
+});
+
+test("state migrations upgrade restored data before invoking the game callback", async () => {
+  const restored = [];
+  const { sdk, parent, sent, listeners } = createSdk({
+    options: {
+      stateVersion: 2,
+      migrations: { 1: (state) => ({ ...state, unlocked: [] }) },
+      onRestore(payload) { restored.push(payload); },
+    },
+  });
+  const handleMessage = listeners.get("message");
+  handleMessage(restoreEvent({ parent, state: { level: 3 }, stateVersion: 1 }));
+  await delay(0);
+
+  assert.equal(restored.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(restored[0])), {
+    state: { level: 3, unlocked: [] },
+    updatedAt: null,
+    gameSlug: "sample-game",
+    slot: "default",
+    stateVersion: 2,
+    migratedFrom: 1,
+  });
+  assert.equal(messagesOfType(sent, "gamez:session:ready").length, 1);
+  const savePromise = sdk.saveAsync({ level: 3, unlocked: [] });
+  const saveRequest = messagesOfType(sent, "gamez:session:save").at(-1);
+  assert.equal(saveRequest.data.stateVersion, 2);
+  handleMessage({ source: parent, origin: gamezOrigin, data: {
+    channel: "gamez", type: "gamez:session:save-result", version: 1,
+    requestId: saveRequest.data.requestId, slot: "default", status: "saved", storage: "device",
+  } });
+  assert.equal((await savePromise).status, "saved");
+});
+
+test("named save loading validates the reply and migrates its state", async () => {
+  const { sdk, parent, sent, listeners } = createSdk({
+    options: { stateVersion: 2, migrations: { 1: (state) => ({ ...state, versioned: true }) } },
+  });
+  const handleMessage = listeners.get("message");
+  handleMessage(restoreEvent({ parent, state: null }));
+
+  const loadPromise = sdk.sessions.load({ slot: "campaign" });
+  const request = messagesOfType(sent, "gamez:session:load-request")[0];
+  assert.equal(request.targetOrigin, gamezOrigin);
+  assert.equal(request.data.slot, "campaign");
+  handleMessage({
+    source: parent,
+    origin: gamezOrigin,
+    data: {
+      channel: "gamez",
+      type: "gamez:session:load-result",
+      version: 1,
+      requestId: request.data.requestId,
+      status: "loaded",
+      session: {
+        slot: "campaign",
+        state: { level: 5 },
+        stateVersion: 1,
+        score: 50,
+        playedSeconds: 90,
+        updatedAt: "2026-12-12T00:00:00.000Z",
+      },
+    },
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(await loadPromise)), {
+    status: "loaded",
+    session: {
+      slot: "campaign",
+      state: { level: 5, versioned: true },
+      stateVersion: 2,
+      migratedFrom: 1,
+      score: 50,
+      playedSeconds: 90,
+      updatedAt: "2026-12-12T00:00:00.000Z",
+    },
+  });
+});
+
+test("achievements and analytics send only bounded identifiers and resolve typed results", async () => {
+  const { sdk, parent, sent, listeners } = createSdk();
+  const handleMessage = listeners.get("message");
+  handleMessage(restoreEvent({ parent, state: null }));
+
+  const achievementPromise = sdk.achievements.unlock("first-victory");
+  const achievementRequest = messagesOfType(sent, "gamez:achievements:request")[0];
+  assert.equal(achievementRequest.targetOrigin, gamezOrigin);
+  assert.equal(achievementRequest.data.achievementId, "first-victory");
+  assert.match(achievementRequest.data.requestId, /^ach-[a-z0-9]+-[a-z0-9]+$/i);
+  handleMessage({ source: parent, origin: gamezOrigin, data: {
+    channel: "gamez", type: "gamez:achievements:result", version: 1,
+    requestId: achievementRequest.data.requestId, status: "unlocked",
+  } });
+  assert.equal((await achievementPromise).status, "unlocked");
+
+  const eventPromise = sdk.analytics.track("level-complete");
+  const eventRequest = messagesOfType(sent, "gamez:analytics:request")[0];
+  assert.deepEqual(Object.keys(eventRequest.data).sort(), ["channel", "eventName", "requestId", "type", "version"].sort());
+  assert.equal(eventRequest.data.eventName, "level-complete");
+  assert.match(eventRequest.data.requestId, /^ev-[a-z0-9]+-[a-z0-9]+$/i);
+  handleMessage({ source: parent, origin: gamezOrigin, data: {
+    channel: "gamez", type: "gamez:analytics:result", version: 1,
+    requestId: eventRequest.data.requestId, status: "recorded",
+  } });
+  assert.equal((await eventPromise).status, "recorded");
+  assert.throws(() => sdk.analytics.track("Bad Event"), /Event names/);
+  assert.throws(() => sdk.achievements.unlock("Uppercase"), /Achievement IDs/);
 });
 
 test("SDK requests house promotion breaks at explicit placements and trusts only the PlayThox parent", async () => {
@@ -208,9 +397,11 @@ test("SDK multiplayer creates invite rooms, tracks presence, relays messages, an
   const receivedMessages = [];
   const receivedPlayers = [];
   const receivedConnections = [];
+  const receivedResyncNotices = [];
   const messageListener = sdk.multiplayer.onMessage((message) => receivedMessages.push(message));
   const playersListener = sdk.multiplayer.onPlayersChanged((players) => receivedPlayers.push(players));
   const connectionListener = sdk.multiplayer.onConnectionChanged((status) => receivedConnections.push(status));
+  const resyncListener = sdk.multiplayer.onResyncRequired((notice) => receivedResyncNotices.push(notice));
   const createResult = sdk.multiplayer.createRoom({ displayName: "  A\u0000da  ", maxPlayers: 4 });
   const createRequest = messagesOfType(sent, "gamez:multiplayer:request")[0];
   assert.equal(createRequest.targetOrigin, gamezOrigin);
@@ -281,13 +472,50 @@ test("SDK multiplayer creates invite rooms, tracks presence, relays messages, an
     },
   });
   assert.equal(receivedPlayers.at(-1).length, 2);
-  assert.equal(JSON.stringify(receivedMessages[0]), JSON.stringify({ playerId: guestId, type: "move", payload: { x: 3, y: 4 } }));
+  assert.equal(JSON.stringify(receivedMessages[0]), JSON.stringify({
+    playerId: guestId,
+    type: "move",
+    payload: { x: 3, y: 4 },
+    sequence: null,
+    sequenceGap: false,
+  }));
   assert.deepEqual(receivedConnections, ["connected"]);
+  handleMessage({ source: parent, origin: gamezOrigin, data: {
+    channel: "gamez", type: "gamez:multiplayer:event", version: 1,
+    event: "connection", code: room.code, status: "reconnecting",
+  } });
+  assert.deepEqual(JSON.parse(JSON.stringify(await sdk.multiplayer.send("move", { x: 4, y: 4 }))), {
+    status: "unavailable",
+    reason: "network-unavailable",
+  });
+  assert.equal(messagesOfType(sent, "gamez:multiplayer:request").filter((entry) => entry.data.action === "send").length, 0);
+  handleMessage({ source: parent, origin: gamezOrigin, data: {
+    channel: "gamez", type: "gamez:multiplayer:event", version: 1,
+    event: "connection", code: room.code, status: "connected",
+  } });
+
+  const sequencedMessage = {
+    channel: "gamez",
+    type: "gamez:multiplayer:event",
+    version: 1,
+    event: "message",
+    code: room.code,
+    message: { playerId: guestId, sequence: 2, type: "move", payload: { x: 6, y: 8 } },
+  };
+  handleMessage({ source: parent, origin: gamezOrigin, data: sequencedMessage });
+  handleMessage({ source: parent, origin: gamezOrigin, data: sequencedMessage });
+  assert.equal(receivedMessages.length, 2, "duplicate sequence values are discarded");
+  assert.equal(receivedMessages[1].sequenceGap, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(receivedResyncNotices)), [{
+    playerId: guestId,
+    expectedSequence: 1,
+    receivedSequence: 2,
+  }]);
 
   const sendResult = sdk.multiplayer.send("move", { x: 5, y: 7 });
   const sendRequest = messagesOfType(sent, "gamez:multiplayer:request").at(-1);
   assert.equal(sendRequest.data.action, "send");
-  assert.deepEqual(sendRequest.data.payload, { type: "move", payload: { x: 5, y: 7 } });
+  assert.deepEqual(sendRequest.data.payload, { type: "move", sequence: 1, payload: { x: 5, y: 7 } });
   handleMessage({ source: parent, origin: gamezOrigin, data: {
     channel: "gamez", type: "gamez:multiplayer:result", version: 1,
     requestId: sendRequest.data.requestId, action: "send", status: "sent",
@@ -306,6 +534,7 @@ test("SDK multiplayer creates invite rooms, tracks presence, relays messages, an
   messageListener();
   playersListener();
   connectionListener();
+  resyncListener();
 });
 
 test("uploaded multiplayer replies require the opaque-frame token and SDK input stays bounded", async () => {

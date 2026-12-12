@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Checkpoint Garden · simulator</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/sdk/v1.js" defer></script>
+    <script src="/game.js" defer></script>
+  </head>
+  <body>
+    <main class="card">
+      <p class="eyebrow">SIMULATED PLAYTHOX FRAME</p>
+      <h1>Checkpoint Garden</h1>
+      <p class="intro">The local parent simulates saves and acknowledgements. This preview stores test data in localStorage.</p>
+      <div class="stats" aria-live="polite">
+        <div><span>Coins</span><strong id="coins">0</strong></div>
+        <div><span>Level</span><strong id="level">1</strong></div>
+        <div><span>Save status</span><strong id="save-status">Waiting for bridge…</strong></div>
+      </div>
+      <div class="actions">
+        <button id="collect">Collect a coin</button>
+        <button id="save-default" class="secondary">Save default slot</button>
+        <button id="save-campaign" class="secondary">Save campaign slot</button>
+        <button id="load-campaign" class="secondary">Load campaign slot</button>
+        <button id="level-up" class="secondary">Finish level</button>
+      </div>
+      <p id="privacy-note" class="note">Local only: no account credentials or PlayThox services are used.</p>
+      <p id="sdk-error" class="error" role="status"></p>
+    </main>
+  </body>
+</html>
