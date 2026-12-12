@@ -16,6 +16,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 
 for (const [sourcePath, outputName] of [
   ["src/lib/account-profile.ts", "account-profile.cjs"],
+  ["src/lib/player-profile.ts", "player-profile.cjs"],
   ["src/lib/account-activity-parser.ts", "account-activity-parser.cjs"],
 ]) {
   const compiled = ts.transpileModule(read(sourcePath), {
@@ -25,8 +26,10 @@ for (const [sourcePath, outputName] of [
 }
 
 const { validateAccountProfile } = require(join(temporaryDirectory, "account-profile.cjs"));
+const { DEFAULT_PLAYER_PROFILE, createDefaultPlayerUsername, shapePlayerProfile, validatePlayerProfile } = require(join(temporaryDirectory, "player-profile.cjs"));
 const { captureAccountRequestDetails } = require(join(temporaryDirectory, "account-activity-parser.cjs"));
 const migration = read("supabase/migrations/20261211021037_add_account_profiles_and_auth_activity.sql");
+const playerProfileMigration = read("supabase/migrations/20261212021634_add_player_profile_identity.sql");
 const signup = read("src/lib/account-signup.ts");
 const activityApi = read("src/app/api/account/activity/route.ts");
 const playerProfileApi = read("src/app/api/account/profile/route.ts");
@@ -50,6 +53,57 @@ test("account profile validation normalizes names and validates optional develop
   assert.match(validateAccountProfile({ fullName: "Ada Lovelace", country: "India", phone: "abc12345" }).error, /phone number/i);
   assert.match(validateAccountProfile({ fullName: "Ada Lovelace", country: "x".repeat(101), phone: "" }).error, /country/i);
   assert.match(validateAccountProfile({ fullName: "Ada Lovelace", country: "x", phone: "" }).error, /country/i);
+});
+
+test("player profile handles are normalized, validated, and backed by fixed avatar and cover presets", () => {
+  assert.equal(DEFAULT_PLAYER_PROFILE.avatarId, "spark");
+  assert.equal(DEFAULT_PLAYER_PROFILE.coverId, "aurora");
+  assert.match(createDefaultPlayerUsername("A12b3456-c789-4abc-a123-123456789012"), /^player_[a-f0-9]{12}$/);
+
+  const result = validatePlayerProfile({
+    username: "  @Arcade_Fox ",
+    fullName: "  Ada   Lovelace ",
+    country: " India ",
+    phone: "+91 (98765) 43210",
+    avatarId: "fox",
+    coverId: "sunset",
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.profile, {
+    fullName: "Ada Lovelace",
+    country: "India",
+    phone: "+91 (98765) 43210",
+    username: "arcade_fox",
+    avatarId: "fox",
+    coverId: "sunset",
+  });
+  assert.match(validatePlayerProfile({ username: "ab", avatarId: "fox", coverId: "sunset" }).error, /3–20/i);
+  assert.match(validatePlayerProfile({ username: "player one", avatarId: "fox", coverId: "sunset" }).error, /3–20/i);
+  assert.match(validatePlayerProfile({ username: "valid_handle", avatarId: "external-url", coverId: "sunset" }).error, /avatars/i);
+  assert.match(validatePlayerProfile({ username: "valid_handle", avatarId: "fox", coverId: "custom-image" }).error, /covers/i);
+
+  assert.deepEqual(shapePlayerProfile({ username: "PLAYER_ABC123", avatar_id: "unknown", cover_id: null }, "abc123"), {
+    fullName: null,
+    country: null,
+    phone: null,
+    username: "player_abc123",
+    avatarId: "spark",
+    coverId: "aurora",
+  });
+});
+
+test("player profile schema backfills unique handles and restricts editable preset identities", () => {
+  assert.match(playerProfileMigration, /add column if not exists username text/i);
+  assert.match(playerProfileMigration, /avatar_id text not null default 'spark'/i);
+  assert.match(playerProfileMigration, /cover_id text not null default 'aurora'/i);
+  assert.match(playerProfileMigration, /where role = 'player'[\s\S]*?username is null/i);
+  assert.match(playerProfileMigration, /account_profiles_player_username_lower_uidx/i);
+  assert.match(playerProfileMigration, /unique index[\s\S]*?lower\(username\)/i);
+  assert.ok(playerProfileMigration.includes("username ~ '^[a-z0-9_]{3,20}$'"));
+  assert.match(playerProfileMigration, /role = 'player' and \(username is null or/i);
+  assert.match(playerProfileMigration, /role = 'developer' and username is null/i);
+  assert.match(playerProfileMigration, /'spark', 'fox', 'owl', 'bot', 'cat', 'trophy', 'rocket', 'gamepad'/i);
+  assert.match(playerProfileMigration, /'aurora', 'sunset', 'summit', 'arcade', 'forest', 'moonlit'/i);
 });
 
 test("request metadata parser stores validated network and browser details without trusting an arbitrary forwarded prefix", () => {
@@ -104,6 +158,7 @@ test("profile and authentication activity storage is private and backfills legac
 test("signup and explicit successful logins capture server-derived request details for self-service accounts", () => {
   assert.match(signup, /recordAccountAuthActivity\(database, request, data\.user\.id, accountRole, "signup"/);
   assert.match(signup, /from\("account_profiles"\)/);
+  assert.match(signup, /createDefaultPlayerUsername\(data\.user\.id\)/);
   assert.match(activityApi, /requestHasSameOrigin\(request\)/);
   assert.match(activityApi, /requirePlayerAccount\(\)/);
   assert.match(activityApi, /requireDeveloperAccount\(\)/);
@@ -116,18 +171,29 @@ test("signup and explicit successful logins capture server-derived request detai
 
 test("players and developers can edit account profiles and see their own authentication activity", () => {
   assert.match(playerProfileApi, /requirePlayerAccount\(\)/);
-  assert.match(playerProfileApi, /validateAccountProfile\(body\)/);
+  assert.match(playerProfileApi, /validatePlayerProfile\(body\)/);
   assert.match(playerProfileApi, /role: "player"/);
+  assert.match(playerProfileApi, /username: validation\.profile\.username/);
+  assert.match(playerProfileApi, /avatar_id: validation\.profile\.avatarId/);
+  assert.match(playerProfileApi, /cover_id: validation\.profile\.coverId/);
   assert.match(developerProfileApi, /requireDeveloperAccount\(\)/);
   assert.match(developerProfileApi, /validateAccountProfile\(body\)/);
   assert.match(developerProfileApi, /role: "developer"/);
   assert.match(playerAccountApi, /account_auth_activity/);
+  assert.match(playerAccountApi, /shapePlayerProfile/);
+  assert.match(playerAccountApi, /username,avatar_id,cover_id/);
   assert.match(developerAccountApi, /account_auth_activity/);
   assert.match(playerPage, /Full name/);
+  assert.match(playerPage, /Username/);
+  assert.match(playerPage, /Choose your avatar/);
+  assert.match(playerPage, /Choose a profile cover/);
+  assert.match(playerPage, /player-account-menu/);
   assert.match(playerPage, /\/api\/account\/profile/);
   assert.match(developerPage, /Country/);
   assert.match(developerPage, /Phone number/);
   assert.match(developerPage, /\/api\/developers\/account-details/);
+  assert.match(developerPage, /developer-account-menu/);
+  assert.match(developerPage, /developer-profile-status/);
   assert.match(playerPage, /<AccountAuthActivity activity=/);
   assert.match(developerPage, /<AccountAuthActivity activity=/);
 });
@@ -136,6 +202,9 @@ test("only admin APIs expose account profile and signup/login origin details in 
   assert.match(adminPlayerApi, /requireAdmin\(\)/);
   assert.match(adminPlayerApi, /account_auth_activity/);
   assert.match(adminPlayerApi, /shapeAccountAuthActivity/);
+  assert.match(adminPlayerApi, /username,avatar_id/);
+  assert.match(adminDirectories, /data-label="Signup\/login origin"/);
+  assert.match(adminDirectories, /@\{player\.username\}/);
   assert.match(adminDeveloperApi, /requireAdmin\(\)/);
   assert.match(adminDeveloperApi, /account_auth_activity/);
   assert.match(adminDeveloperApi, /shapeAccountAuthActivity/);

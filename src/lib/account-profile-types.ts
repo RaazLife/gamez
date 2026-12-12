@@ -4,6 +4,12 @@ export type AccountProfileDetails = {
   phone: string | null;
 };
 
+export type PlayerProfileDetails = AccountProfileDetails & {
+  username: string;
+  avatarId: string;
+  coverId: string;
+};
+
 export type AccountAuthActivityEvent = {
   occurredAt: string;
   ipAddress: string | null;

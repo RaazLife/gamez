@@ -7,7 +7,8 @@ import { ArrowRight, Clock3, Gamepad2, LoaderCircle, LogOut, RefreshCw, Save, Sh
 import { AccountAuthActivity } from "@/components/account-auth-activity";
 import { BrandWatermark } from "@/components/brand-watermark";
 import { usePlayerAuth } from "@/components/player-auth";
-import type { AccountAuthActivitySummary, AccountProfileDetails } from "@/lib/account-profile-types";
+import type { AccountAuthActivitySummary, PlayerProfileDetails } from "@/lib/account-profile-types";
+import { DEFAULT_PLAYER_PROFILE, createDefaultPlayerUsername, type PlayerAvatarId, type PlayerCoverId } from "@/lib/player-profile";
 import { deletePlayerGameSession } from "@/lib/player-progress";
 
 type Account = {
@@ -42,12 +43,32 @@ type SavedProgress = AccountGame & {
 type AccountResponse = {
   error?: string;
   account?: Account;
-  profile?: AccountProfileDetails;
+  profile?: PlayerProfileDetails;
   authActivity?: AccountAuthActivitySummary;
   stats?: { gamesPlayed: number; playSessions: number; savedGames: number };
   playedGames?: PlayedGame[];
   savedProgress?: SavedProgress[];
 };
+
+const avatarOptions: { id: PlayerAvatarId; label: string; symbol: string }[] = [
+  { id: "spark", label: "Spark", symbol: "⚡" },
+  { id: "fox", label: "Fox", symbol: "🦊" },
+  { id: "owl", label: "Owl", symbol: "🦉" },
+  { id: "bot", label: "Bot", symbol: "🤖" },
+  { id: "cat", label: "Cat", symbol: "🐱" },
+  { id: "trophy", label: "Champion", symbol: "🏆" },
+  { id: "rocket", label: "Rocket", symbol: "🚀" },
+  { id: "gamepad", label: "Arcade", symbol: "🎮" },
+];
+
+const coverOptions: { id: PlayerCoverId; label: string; mood: string }[] = [
+  { id: "aurora", label: "Aurora", mood: "Soft green glow" },
+  { id: "sunset", label: "Sunset", mood: "Warm horizon" },
+  { id: "summit", label: "Summit", mood: "Alpine morning" },
+  { id: "arcade", label: "Arcade", mood: "Neon night" },
+  { id: "forest", label: "Forest", mood: "Quiet outdoors" },
+  { id: "moonlit", label: "Moonlit", mood: "After-hours blue" },
+];
 
 function formatDate(value: string | null) {
   if (!value) return "Not available";
@@ -82,7 +103,7 @@ export function PlayerAccountPage() {
   const [busySlug, setBusySlug] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
-  const [profileDraft, setProfileDraft] = useState<AccountProfileDetails>({ fullName: "", country: null, phone: null });
+  const [profileDraft, setProfileDraft] = useState<PlayerProfileDetails>({ ...DEFAULT_PLAYER_PROFILE });
   const [profileSaving, setProfileSaving] = useState(false);
   const userId = user?.id ?? "";
 
@@ -99,9 +120,13 @@ export function PlayerAccountPage() {
       }
       setData(body);
       setProfileDraft({
-        fullName: body.profile?.fullName ?? body.account?.displayName ?? "",
+        ...DEFAULT_PLAYER_PROFILE,
+        fullName: body.profile?.fullName ?? body.account?.displayName ?? null,
         country: body.profile?.country ?? null,
         phone: body.profile?.phone ?? null,
+        username: body.profile?.username || createDefaultPlayerUsername(requestedUserId),
+        avatarId: body.profile?.avatarId ?? DEFAULT_PLAYER_PROFILE.avatarId,
+        coverId: body.profile?.coverId ?? DEFAULT_PLAYER_PROFILE.coverId,
       });
       setLoadedUserId(requestedUserId);
     } catch (error) {
@@ -135,16 +160,16 @@ export function PlayerAccountPage() {
         body: JSON.stringify(profileDraft),
         cache: "no-store",
       });
-      const body = await response.json().catch(() => ({})) as { error?: string; profile?: AccountProfileDetails };
-      if (!response.ok) throw new Error(body.error || "Could not save your player name.");
-      if (!body.profile) throw new Error("Your name was saved, but the updated profile could not be confirmed.");
+      const body = await response.json().catch(() => ({})) as { error?: string; profile?: PlayerProfileDetails };
+      if (!response.ok) throw new Error(body.error || "Could not save your player profile.");
+      if (!body.profile) throw new Error("Your profile was saved, but the updated details could not be confirmed.");
       setProfileDraft(body.profile);
       setData((current) => current ? {
         ...current,
         profile: body.profile,
         account: current.account ? { ...current.account, displayName: body.profile?.fullName ?? null } : current.account,
       } : current);
-      setStatusMessage("Your player name was updated.");
+      setStatusMessage("Your player profile was updated.");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not save your player name.");
     } finally {
@@ -202,31 +227,70 @@ export function PlayerAccountPage() {
   const playedGames = hasLoadedAccount ? data?.playedGames ?? [] : [];
   const savedProgress = hasLoadedAccount ? data?.savedProgress ?? [] : [];
   const accountName = (profileDraft.fullName?.trim() || account?.displayName?.trim() || "").split(/\s+/)[0];
-  const greetingName = accountName || "player";
-  const avatarInitial = accountName ? accountName.charAt(0).toUpperCase() : "G";
+  const greetingName = accountName || `@${profileDraft.username || "player"}`;
+  const selectedAvatar = avatarOptions.find((avatar) => avatar.id === profileDraft.avatarId) ?? avatarOptions[0];
+  const selectedCover = coverOptions.find((cover) => cover.id === profileDraft.coverId) ?? coverOptions[0];
 
   return (
     <section className="player-self-account" aria-label="Your player account">
-      <div className="player-self-account-heading">
-        <div className="player-self-account-welcome">
-          <span className="player-self-account-avatar" aria-hidden="true">{avatarInitial}</span>
-          <div>
+      <header className={`player-profile-banner player-cover-${profileDraft.coverId}`}>
+        <div className="player-profile-banner-identity">
+          <span className={`player-profile-avatar player-avatar-${selectedAvatar.id}`} aria-hidden="true">{selectedAvatar.symbol}</span>
+          <div className="player-profile-banner-copy">
             <span className="player-self-account-eyebrow"><span className="player-self-account-online" /> PLAYER DASHBOARD · PRIVATE TO YOU</span>
             <h2>Welcome back, {greetingName}.</h2>
-            <p>Pick up your progress or find a new game to play.</p>
+            <p><strong>@{profileDraft.username || createDefaultPlayerUsername(user.id)}</strong><span> · </span>Pick up where you left off.</p>
           </div>
         </div>
         <div className="player-self-account-actions">
           <button className="button button-quiet" type="button" onClick={() => void loadAccount(user.id)} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Refresh</button>
           <button className="button button-quiet" type="button" onClick={() => void handleSignOut()}><LogOut size={14} aria-hidden="true" /> Sign out</button>
         </div>
-      </div>
+        <span className="player-profile-cover-label">{selectedCover.label} cover</span>
+      </header>
+
+      <nav className="player-account-menu" aria-label="Player account menu">
+        <a href="#player-profile-editor"><UserRound size={14} aria-hidden="true" /> Profile</a>
+        <a href="#player-account-overview"><Gamepad2 size={14} aria-hidden="true" /> Overview</a>
+        <a href="#player-game-activity"><Clock3 size={14} aria-hidden="true" /> Activity</a>
+        <a href="#player-saved-progress"><Save size={14} aria-hidden="true" /> Saved progress</a>
+        <a href="#player-account-security"><ShieldCheck size={14} aria-hidden="true" /> Security</a>
+      </nav>
 
       {errorMessage && <p className="player-self-account-message player-self-account-error" role="alert">{errorMessage}</p>}
       {statusMessage && <p className="player-self-account-message player-self-account-success" role="status">{statusMessage}</p>}
 
-      <section className="player-self-profile" aria-labelledby="player-self-profile-title">
-        <div className="account-section-heading"><span className="account-panel-icon"><UserRound size={17} aria-hidden="true" /></span><div><span className="article-index">ACCOUNT DETAILS</span><h3 id="player-self-profile-title">Your information</h3></div></div>
+      <section className="player-self-profile" id="player-profile-editor" aria-labelledby="player-self-profile-title">
+        <div className="account-section-heading"><span className="account-panel-icon"><UserRound size={17} aria-hidden="true" /></span><div><span className="article-index">YOUR PLAYER ID</span><h3 id="player-self-profile-title">Personalize your profile</h3></div></div>
+        <p className="player-profile-editor-note">Choose a handle, avatar, and cover for your account. Your email and sign-in details remain private.</p>
+        <form className="player-profile-form" onSubmit={(event) => void saveProfile(event)}>
+          <div className="player-profile-form-grid">
+            <label className="form-field"><span>Username <i>*</i></span><div className="player-username-input"><span aria-hidden="true">@</span><input type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]+" autoComplete="username" value={hasLoadedAccount ? profileDraft.username : ""} onChange={(event) => { const username = event.currentTarget.value.toLowerCase().replace(/^@+/, ""); setProfileDraft((current) => ({ ...current, username })); }} placeholder="your_handle" disabled={profileSaving || !hasLoadedAccount} /></div><small>3–20 letters, numbers, or underscores. Usernames are unique.</small></label>
+            <label className="form-field"><span>Full name <small>Optional</small></span><input type="text" maxLength={100} autoComplete="name" value={hasLoadedAccount ? profileDraft.fullName ?? "" : ""} onChange={(event) => { const fullName = event.currentTarget.value; setProfileDraft((current) => ({ ...current, fullName })); }} placeholder="Your full name" disabled={profileSaving || !hasLoadedAccount} /></label>
+            <label className="form-field"><span>Country <small>Optional</small></span><input type="text" maxLength={100} autoComplete="country-name" value={hasLoadedAccount ? profileDraft.country ?? "" : ""} onChange={(event) => { const country = event.currentTarget.value; setProfileDraft((current) => ({ ...current, country })); }} placeholder="e.g. India" disabled={profileSaving || !hasLoadedAccount} /></label>
+            <label className="form-field"><span>Phone number <small>Optional</small></span><input type="tel" maxLength={32} autoComplete="tel" value={hasLoadedAccount ? profileDraft.phone ?? "" : ""} onChange={(event) => { const phone = event.currentTarget.value; setProfileDraft((current) => ({ ...current, phone })); }} placeholder="+91 98765 43210" disabled={profileSaving || !hasLoadedAccount} /><small>Use an international prefix and 7–15 digits.</small></label>
+          </div>
+
+          <fieldset className="player-avatar-picker" disabled={profileSaving || !hasLoadedAccount}>
+            <legend>Choose your avatar</legend>
+            <div className="player-avatar-options">
+              {avatarOptions.map((avatar) => <button className={`player-avatar-option${profileDraft.avatarId === avatar.id ? " is-selected" : ""}`} type="button" key={avatar.id} aria-pressed={profileDraft.avatarId === avatar.id} onClick={() => setProfileDraft((current) => ({ ...current, avatarId: avatar.id }))}><span className={`player-avatar-option-art player-avatar-${avatar.id}`} aria-hidden="true">{avatar.symbol}</span><span>{avatar.label}</span></button>)}
+            </div>
+          </fieldset>
+
+          <fieldset className="player-cover-picker" disabled={profileSaving || !hasLoadedAccount}>
+            <legend>Choose a profile cover</legend>
+            <div className="player-cover-options">
+              {coverOptions.map((cover) => <button className={`player-cover-option player-cover-${cover.id}${profileDraft.coverId === cover.id ? " is-selected" : ""}`} type="button" key={cover.id} aria-pressed={profileDraft.coverId === cover.id} onClick={() => setProfileDraft((current) => ({ ...current, coverId: cover.id }))}><span className="player-cover-option-copy"><strong>{cover.label}</strong><small>{cover.mood}</small></span></button>)}
+            </div>
+          </fieldset>
+
+          <div className="player-profile-form-footer"><p><ShieldCheck size={14} aria-hidden="true" /> Only the presets provided by PlayThox can be selected. Your profile preferences are saved to your player account.</p><button className="button button-primary" type="submit" disabled={profileSaving || !hasLoadedAccount}>{profileSaving ? <LoaderCircle className="account-spinner" size={14} aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}{profileSaving ? "Saving…" : "Save profile"}</button></div>
+        </form>
+      </section>
+
+      <section className="player-self-profile player-account-overview" id="player-account-overview" aria-labelledby="player-account-overview-title">
+        <div className="account-section-heading"><span className="account-panel-icon"><ShieldCheck size={17} aria-hidden="true" /></span><div><span className="article-index">ACCOUNT OVERVIEW</span><h3 id="player-account-overview-title">Account details</h3></div></div>
         <div className="player-self-profile-grid">
           <div><span>Account type</span><strong>Player</strong></div>
           <div><span>Email address</span><strong>{account?.email ?? user.email ?? "Email unavailable"}</strong></div>
@@ -234,13 +298,9 @@ export function PlayerAccountPage() {
           <div><span>Joined PlayThox</span><strong>{formatDate(account?.createdAt ?? user.created_at ?? null)}</strong></div>
           <div><span>Last sign-in</span><strong>{formatDate(account?.lastSignInAt ?? user.last_sign_in_at ?? null)}</strong></div>
         </div>
-        <form className="account-personal-form" onSubmit={(event) => void saveProfile(event)}>
-          <label className="form-field"><span>Full name</span><input type="text" required minLength={2} maxLength={100} autoComplete="name" value={hasLoadedAccount ? profileDraft.fullName ?? "" : ""} onChange={(event) => { const fullName = event.currentTarget.value; setProfileDraft((current) => ({ ...current, fullName })); }} placeholder="Your full name" disabled={profileSaving || !hasLoadedAccount} /></label>
-          <button className="button button-primary" type="submit" disabled={profileSaving || !hasLoadedAccount}>{profileSaving ? <LoaderCircle className="account-spinner" size={14} aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}{profileSaving ? "Saving…" : "Save name"}</button>
-        </form>
       </section>
 
-      <AccountAuthActivity activity={hasLoadedAccount ? data?.authActivity : null} />
+      <div id="player-account-security" className="player-account-security"><AccountAuthActivity activity={hasLoadedAccount ? data?.authActivity : null} /></div>
 
       <section className="player-self-stats" aria-label="Player activity summary">
         <article><span><Gamepad2 size={15} aria-hidden="true" /> GAMES PLAYED</span><strong>{stats?.gamesPlayed ?? "—"}</strong><small>Different games you have started</small></article>
@@ -248,7 +308,7 @@ export function PlayerAccountPage() {
         <article><span><Save size={15} aria-hidden="true" /> SAVED CHECKPOINTS</span><strong>{stats?.savedGames ?? "—"}</strong><small>Cloud progress ready to continue</small></article>
       </section>
 
-      <section className="player-self-lists">
+      <section className="player-self-lists" id="player-game-activity">
         <div className="player-self-list-card">
           <div className="account-section-heading"><span className="account-panel-icon"><Gamepad2 size={17} aria-hidden="true" /></span><div><span className="article-index">RECENT ACTIVITY</span><h3>Games you&apos;ve played</h3></div></div>
           {loading && playedGames.length === 0 ? (
@@ -272,7 +332,7 @@ export function PlayerAccountPage() {
           )}
         </div>
 
-        <div className="player-self-list-card">
+        <div className="player-self-list-card" id="player-saved-progress">
           <div className="account-section-heading"><span className="account-panel-icon"><Save size={17} aria-hidden="true" /></span><div><span className="article-index">CLOUD PROGRESS</span><h3>Saved checkpoints</h3></div></div>
           {loading && savedProgress.length === 0 ? (
             <div className="player-self-empty" role="status"><LoaderCircle className="account-spinner" size={15} aria-hidden="true" /> Loading your saves…</div>
