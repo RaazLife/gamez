@@ -1,51 +1,29 @@
 import type { Metadata } from "next";
-import { BrandLogo } from "@/components/brand-logo";
-import Link from "next/link";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { DeveloperDashboard } from "@/components/developer-dashboard";
 import { DeveloperAuthProvider } from "@/components/player-auth";
-import { SiteHeader } from "@/components/site-header";
+import { parseDeveloperSection } from "@/lib/developer-navigation";
 
 export const metadata: Metadata = {
-  title: "Developer dashboard",
-  description: "Manage published PlayThox projects, preview version updates, request reviewed artwork changes, and archive listings safely.",
+  title: "Independent developer control panel",
+  description: "Manage PlayThox game submissions, published projects, analytics, and developer profile.",
   alternates: { canonical: "/developers/dashboard" },
   robots: { index: false, follow: false },
 };
 
-export default function DeveloperDashboardPage() {
+export const dynamic = "force-dynamic";
+
+type DeveloperDashboardPageProps = {
+  searchParams: Promise<{ section?: string | string[] }>;
+};
+
+export default async function DeveloperDashboardPage({ searchParams }: DeveloperDashboardPageProps) {
+  const params = await searchParams;
+  const requestedSection = Array.isArray(params.section) ? params.section[0] : params.section;
   return (
-    <>
-      <DeveloperAuthProvider>
-      <SiteHeader />
-      <main className="developer-page developer-dashboard-page">
-        <div className="page-shell">
-          <nav className="breadcrumb" aria-label="Breadcrumb">
-            <Link href="/"><ArrowLeft size={14} aria-hidden="true" /> The lobby</Link>
-            <span aria-hidden="true">/</span>
-            <Link href="/developers">For developers</Link>
-            <span aria-hidden="true">/</span>
-            <span aria-current="page">Dashboard</span>
-          </nav>
-
-          <section className="developer-hero developer-dashboard-hero">
-            <span className="developer-eyebrow"><span /> VERIFIED DEVELOPER ACCESS</span>
-            <h1>Your games.<br /><em>Your account.</em></h1>
-            <p>Apply with a complete developer profile and verified email. Once a PlayThox admin approves your account, you can follow submissions, edit and preview released builds, submit version updates, request artwork changes, and manage public listings.</p>
-            <div className="developer-hero-points"><span><ShieldCheck size={14} aria-hidden="true" /> Admin approval before game submissions</span><span><ShieldCheck size={14} aria-hidden="true" /> Review and publishing safeguards stay in place</span></div>
-          </section>
-
-          <DeveloperDashboard />
-        </div>
-        <footer className="site-footer game-footer">
-          <div className="footer-inner">
-            <BrandLogo className="footer-brand" />
-            <p>Good games for the gaps in your day.</p>
-            <Link className="footer-made footer-developer-link" href="/developers">PARTNER GUIDE <span>✳</span></Link>
-          </div>
-        </footer>
+    <DeveloperAuthProvider>
+      <main className="developer-page developer-dashboard-page developer-control-panel-route">
+        <DeveloperDashboard initialSection={parseDeveloperSection(requestedSection)} />
       </main>
-      </DeveloperAuthProvider>
-    </>
+    </DeveloperAuthProvider>
   );
 }
