@@ -16,7 +16,7 @@ const partnerStyles = read("src/app/partners.css");
 const adminDashboard = read("src/components/admin-dashboard.tsx");
 const adminGameRoute = read("src/app/api/admin/games/[id]/route.ts");
 const adminSubmissionsRoute = read("src/app/api/admin/submissions/route.ts");
-const promotionQualificationMigration = read("supabase/migrations/20261211072800_add_ad_free_house_promotion_qualification.sql");
+const promotionQualificationMigration = read("supabase/migrations/20261212005722_add_ad_free_house_promotion_qualification.sql");
 
 test("first-party game promotions render in the player and sticky rail only for qualified titles", () => {
   assert.match(gamePage, /const eligiblePromotionTargets = related\.filter\(isHousePromotionEligible\)/);
