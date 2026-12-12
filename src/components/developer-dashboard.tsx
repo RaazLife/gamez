@@ -337,7 +337,7 @@ export function DeveloperDashboard() {
   async function requestVersionRollback(game: DeveloperGame, version: GameVersion) {
     if (!user || busyId || version.versionNumber === game.currentVersionNumber) return;
     const confirmed = window.confirm(
-      `Confirm that you have the rights to restore this previously released build and that it contains no third-party ad code. PlayThox may show labelled first-party house promotions in or around the player; they are not paid ads or developer revenue. Send version ${version.versionNumber} of “${game.title}” to admin review? The current live version will stay unchanged until the request is approved and separately released.`,
+      `Confirm that you have the rights to restore this previously released build and that it contains no third-party ad code. Send version ${version.versionNumber} of “${game.title}” to admin review? The current live version will stay unchanged until the request is approved and separately released.`,
     );
     if (!confirmed) return;
 

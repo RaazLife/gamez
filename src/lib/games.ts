@@ -37,7 +37,6 @@ export type Game = {
   longDescription: string;
   mode: GameMode | null;
   source?: GameSource;
-  housePromotionEligible?: boolean;
   cover: string;
   accent: string;
   badge: string;
@@ -55,8 +54,4 @@ export function getGame(slug: string, catalogue: readonly Game[]) {
 
 export function getRelatedGames(currentSlug: string, count: number, catalogue: readonly Game[]) {
   return catalogue.filter((game) => game.slug !== currentSlug).slice(0, count);
-}
-
-export function isHousePromotionEligible(game: Game) {
-  return !game.source || game.housePromotionEligible === true;
 }

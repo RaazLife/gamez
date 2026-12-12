@@ -545,7 +545,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       return;
     }
     if (!adsPolicyConfirmed) {
-      setErrorMessage("Confirm that third-party ad code has been removed and that PlayThox house promotions may appear in or around the player.");
+      setErrorMessage("Confirm that this game contains no third-party ad-network code or ad SDKs.");
       return;
     }
     if (sourceType !== "hosted" && buildFiles) {
@@ -827,8 +827,9 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
 
           <label className="rights-confirmation">
             <input name="adsPolicyConfirmed" type="checkbox" required checked={adsPolicyConfirmed} onChange={(event) => setAdsPolicyConfirmed(event.currentTarget.checked)} />
-            <span>I confirm this game contains no third-party ad-network code or ad SDKs. The exact first-party PlayThox SDK URL (https://gamez-psi.vercel.app/sdk/v1.js) is allowed and preserved for checkpoint saves, multiplayer, and PlayThox house promotions. Uploaded builds are scanned for recognized third-party providers; hosted URLs are reviewed manually. PlayThox house promotions are not paid ads or developer revenue.</span>
+            <span>I confirm this game contains no third-party ad-network code or ad SDKs. The exact first-party PlayThox SDK URL (https://gamez-psi.vercel.app/sdk/v1.js) is the only first-party SDK URL allowlisted and is preserved for checkpoint saves, multiplayer, and PlayThox house-promotion breaks. Uploaded builds are scanned for recognized third-party providers; hosted URLs are reviewed manually.</span>
           </label>
+          <div className="submission-privacy-note"><span>Signed public games may display labelled first-party PlayThox promotions. These are not paid ads or developer revenue and require no per-title opt-in.</span></div>
 
           <label className="rights-confirmation">
             <input name="rightsConfirmed" type="checkbox" required checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.currentTarget.checked)} />

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 
 type SubmissionStatus = "pending" | "reviewing" | "approved" | "rejected" | "takedown";
 type ReviewableStatus = "pending" | "reviewing" | "approved" | "rejected";
-type Publication = { id: string; slug: string; title: string; is_published: boolean; license_status: string; current_version_number: number; house_promotion_eligible: boolean };
+type Publication = { id: string; slug: string; title: string; is_published: boolean; license_status: string; current_version_number: number };
 type AdminGame = {
   id: string;
   developer_user_id: string | null;
@@ -18,7 +18,6 @@ type AdminGame = {
   license_status: string;
   archived_at: string | null;
   current_version_number: number;
-  house_promotion_eligible: boolean;
   current_release_ads_policy_confirmed: boolean;
 };
 type PublishDraft = {
@@ -29,7 +28,6 @@ type PublishDraft = {
   hostingNotes: string;
   agreementConfirmed: boolean;
   hostingConfirmed: boolean;
-  housePromotionConfirmed: boolean;
 };
 type AdInterest = {
   id: string;
@@ -161,7 +159,6 @@ function createPublishDraft(submission: Submission): PublishDraft {
     hostingNotes: "",
     agreementConfirmed: false,
     hostingConfirmed: false,
-    housePromotionConfirmed: false,
   };
 }
 
@@ -369,7 +366,7 @@ export function AdminDashboard() {
 
   async function publishSubmission(submission: Submission, draft: PublishDraft) {
     if (busySubmissionId || submission.status !== "approved" || submission.published_game?.is_published) return;
-    if (!window.confirm(`Publish “${submission.title}” publicly now? It will be listed on PlayThox immediately.${draft.housePromotionConfirmed ? " The ad-free review will also qualify it for labelled PlayThox house promotions (not paid advertising)." : " House-promotion eligibility will remain off."}`)) return;
+    if (!window.confirm(`Publish “${submission.title}” publicly now? It will be listed on PlayThox immediately, with clearly labelled first-party house promotions available by default. Paid third-party ads remain disallowed.`)) return;
 
     setBusySubmissionId(submission.id);
     setActionError("");
@@ -391,7 +388,7 @@ export function AdminDashboard() {
 
       setPublishFormSubmissionId("");
       const removedAdScripts = Number.isSafeInteger(body.removedAdScripts) && (body.removedAdScripts ?? 0) > 0 ? body.removedAdScripts ?? 0 : 0;
-      setSuccessMessage(`“${submission.title}” is now publicly listed at /games/${draft.slug}.${draft.housePromotionConfirmed ? " It is qualified for labelled PlayThox house promotions." : " House promotions are off for this title."}${removedAdScripts > 0 ? ` PlayThox automatically removed ${removedAdScripts} recognized ad script tag${removedAdScripts === 1 ? "" : "s"} before publishing.` : ""}`);
+      setSuccessMessage(`“${submission.title}” is now publicly listed at /games/${draft.slug}. Labelled first-party PlayThox house promotions are active by default; paid third-party ads remain disallowed.${removedAdScripts > 0 ? ` PlayThox automatically removed ${removedAdScripts} recognized ad script tag${removedAdScripts === 1 ? "" : "s"} before publishing.` : ""}`);
       await loadSubmissions();
     } catch {
       setActionError("Could not reach the publishing service. Please retry.");
@@ -429,49 +426,6 @@ export function AdminDashboard() {
       await loadSubmissions();
     } catch {
       setActionError("Could not reach the project management service. Please retry.");
-    } finally {
-      setBusySubmissionId("");
-    }
-  }
-
-  async function reviewHousePromotionEligibility(game: AdminGame, eligible: boolean) {
-    if (busySubmissionId || !game.is_published || game.license_status !== "signed") return;
-    if (eligible && !game.current_release_ads_policy_confirmed) {
-      setActionError("The developer must confirm the ad-free policy for the current release before PlayThox house promotions can be enabled.");
-      return;
-    }
-    const reviewNotes = window.prompt(
-      eligible
-        ? `Record the ad-free review for “${game.title}” (20–1,000 characters). Only enable PlayThox house promotions after checking the current release for third-party ads.`
-        : `Record why PlayThox house promotions are being disabled for “${game.title}” (20–1,000 characters).`,
-    );
-    if (reviewNotes === null) return;
-    if (eligible && !window.confirm(`I confirmed that the current release of “${game.title}” contains no third-party ad placements or SDKs. Enable labelled PlayThox house promotions?`)) return;
-
-    const busyId = `house-promo:${game.id}`;
-    setBusySubmissionId(busyId);
-    setActionError("");
-    setSuccessMessage("");
-    try {
-      const response = await fetch(`/api/admin/games/${encodeURIComponent(game.id)}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ housePromotionEligible: eligible, confirmedNoThirdPartyAds: eligible, reviewNotes }),
-        cache: "no-store",
-      });
-      const body = await readBody(response);
-      if (!response.ok) {
-        setActionError(body.error || "Could not update house-promotion eligibility.");
-        if (response.status === 401) setView("signed-out");
-        if (response.status === 403) setView("forbidden");
-        return;
-      }
-      setSuccessMessage(eligible
-        ? `“${game.title}” is qualified for labelled PlayThox house promotions after review.`
-        : `PlayThox house promotions are disabled for “${game.title}”.`);
-      await loadSubmissions();
-    } catch {
-      setActionError("Could not reach the house-promotion review service. Please retry.");
     } finally {
       setBusySubmissionId("");
     }
@@ -679,7 +633,7 @@ export function AdminDashboard() {
         <div className="admin-submissions-panel">
       {games.length > 0 && (
         <section className="admin-project-queue" aria-labelledby="admin-project-title">
-          <div className="admin-project-heading"><div><span className="article-index">PUBLICATION CONTROL</span><h3 id="admin-project-title">Published and archived projects</h3><p>Archive removes the public page while retaining builds and checkpoints. Only titles manually qualified as ad-free show labelled PlayThox house promotions in the player.</p></div><span>{games.length} projects</span></div>
+          <div className="admin-project-heading"><div><span className="article-index">PUBLICATION CONTROL</span><h3 id="admin-project-title">Published and archived projects</h3><p>Signed public listings automatically show labelled first-party PlayThox promotions; archived listings do not. Paid third-party ad integrations remain disallowed.</p></div><span>{games.length} projects</span></div>
           <div className="admin-project-list">
             {games.map((game) => {
               const isBusy = busySubmissionId === `project:${game.id}`;
@@ -690,16 +644,12 @@ export function AdminDashboard() {
                     <strong>{game.title}</strong>
                     <span>/{game.slug} · version {game.current_version_number || 1} · {game.license_status}</span>
                     <span>{game.is_published ? "Live listing" : game.archived_at ? `Archived ${formatDate(game.archived_at)}` : "Not publicly listed"}</span>
-                    {game.is_published && <span>PlayThox house promotions: {game.house_promotion_eligible ? "qualified" : "off"}</span>}
-                    {game.is_published && <span>Developer ad-free confirmation for current release: {game.current_release_ads_policy_confirmed ? "confirmed" : "required"}</span>}
+                    {game.is_published && <span>PlayThox house promotions: active by default (first-party)</span>}
+                    {game.is_published && <span>Developer confirmation of no third-party ad code: {game.current_release_ads_policy_confirmed ? "confirmed" : "not recorded for this release"}</span>}
                   </div>
                   {game.is_published ? (
                     <div className="admin-project-actions">
                       <a href={`/games/${game.slug}`} target="_blank" rel="noopener noreferrer">Open listing <ArrowUpRight size={12} aria-hidden="true" /></a>
-                      <button className="button button-quiet" type="button" onClick={() => void reviewHousePromotionEligibility(game, !game.house_promotion_eligible)} disabled={Boolean(busySubmissionId) || (!game.house_promotion_eligible && !game.current_release_ads_policy_confirmed)} title={game.current_release_ads_policy_confirmed ? "Manual admin review controls whether labelled PlayThox house promotions appear in the game player" : "The developer must confirm the ad-free policy for the current release before admin qualification review"}>
-                        {busySubmissionId === `house-promo:${game.id}` ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Megaphone size={14} aria-hidden="true" />}
-                        {game.house_promotion_eligible ? "Disable house promotions" : game.current_release_ads_policy_confirmed ? "Review ad-free eligibility" : "Await developer confirmation"}
-                      </button>
                       <button className="button button-quiet admin-archive-action" type="button" onClick={() => void archiveProject(game)} disabled={Boolean(busySubmissionId)}>
                         {isBusy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Archive size={14} aria-hidden="true" />} Archive project
                       </button>
@@ -818,7 +768,7 @@ export function AdminDashboard() {
                   <div><dt>Contact</dt><dd><a href={`mailto:${submission.developer_email}`}>{submission.developer_email}</a></dd></div>
                   {submission.developer_url && <div><dt>Website</dt><dd><a href={submission.developer_url} target="_blank" rel="noopener noreferrer">{submission.developer_url}</a></dd></div>}
                   {submission.controls && <div><dt>Controls</dt><dd>{submission.controls}</dd></div>}
-                  <div><dt>Ad policy</dt><dd>{submission.ads_policy_confirmed ? "Developer confirmed no third-party ads" : "No developer ad-free confirmation"}</dd></div>
+                  <div><dt>Third-party ad policy</dt><dd>{submission.ads_policy_confirmed ? "Developer confirmed no third-party ads" : "No developer confirmation recorded"}</dd></div>
                   {submission.reviewed_at && <div><dt>Reviewed</dt><dd>{formatDate(submission.reviewed_at)}</dd></div>}
                 </dl>
 
@@ -1026,14 +976,7 @@ export function AdminDashboard() {
                                   ? "I inspected the uploaded ZIP, verified this release will use the separate HTTPS static game host, confirmed the sandboxed player restrictions, and checked that no third-party ad code remains."
                                   : "I verified the game is safely hosted over HTTPS on an approved origin separate from PlayThox, reviewed its final sandboxed player build, and confirmed that no third-party ad code or placements remain."}</span>
                               </label>
-                              {submission.ads_policy_confirmed ? (
-                                <label className="admin-publish-confirmation">
-                                  <input type="checkbox" checked={draft.housePromotionConfirmed} onChange={(event) => updateDraft({ housePromotionConfirmed: event.currentTarget.checked })} />
-                                  <span>Optional: qualify this verified ad-free game for labelled PlayThox house promotions inside or around its player. These first-party recommendations are not paid ads or developer revenue.</span>
-                                </label>
-                              ) : (
-                                <p className="admin-final-status">House-promotion eligibility will remain off because the developer has not confirmed the ad-free policy.</p>
-                              )}
+                              <p className="admin-final-status">Labelled first-party PlayThox house promotions are active by default on signed public listings. They are not paid ads or developer revenue; third-party ad integrations remain disallowed.</p>
                               <div className="admin-publish-actions">
                                 <span>Review, agreement, and hosting checks are recorded with this release.</span>
                                 <button className="button button-primary" type="submit" disabled={!canSubmit}>

@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     return jsonError("Please confirm that you have the right to submit this game.", 400);
   }
   if (!adsPolicyConfirmed) {
-    return jsonError("Confirm that third-party ad code has been removed and that PlayThox house promotions may appear in or around the player.", 400);
+    return jsonError("Confirm that the game contains no third-party ad-network code or ad SDKs.", 400);
   }
   if (sourceType !== "hosted" && sourceType !== "uploaded") {
     return jsonError("Choose a hosted URL or an HTML5 ZIP build.", 400);
