@@ -19,8 +19,9 @@ export type ScannedGameArchive = {
 
 /**
  * Validate an uploaded HTML5 ZIP, remove only standalone script tags that load
- * from a recognized ad-provider host, then scan the remaining source. Inline,
- * bundled, obfuscated, or otherwise ambiguous integrations are never rewritten.
+ * from a recognized ad-provider host, then scan the remaining source. The exact
+ * first-party PlayThox SDK v1 URL is allowlisted and preserved. Inline, bundled,
+ * obfuscated, or otherwise ambiguous integrations are never rewritten.
  */
 export async function scanAndSanitizeGameArchive(archiveBytes: Uint8Array): Promise<ScannedGameArchive> {
   const extracted = extractGameBuild(archiveBytes);

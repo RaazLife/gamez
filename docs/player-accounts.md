@@ -35,6 +35,8 @@ For a new game, load the versioned PlayThox SDK from your game HTML:
 <script src="./game.js" defer></script>
 ```
 
+This exact first-party SDK URL is explicitly allowlisted and preserved by uploaded-build ad scanning. The exception is limited to this versioned PlayThox URL; third-party ad-network scripts remain disallowed. It provides optional checkpoint saves, cross-device multiplayer, and cooperative PlayThox house-promotion breaks.
+
 Then connect after your game engine is ready. Replace `restoreProgress`, `level`, `coins`, `score`, and `playedSeconds` with your own game's functions and fields:
 
 ```js
