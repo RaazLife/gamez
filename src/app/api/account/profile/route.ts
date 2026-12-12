@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requirePlayerAccount, playerResponseHeaders } from "@/lib/player-auth-server";
-import { validateAccountProfile } from "@/lib/account-profile";
+import { shapePlayerProfile, validatePlayerProfile } from "@/lib/player-profile";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
 export const runtime = "nodejs";
@@ -8,14 +8,6 @@ export const dynamic = "force-dynamic";
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: playerResponseHeaders });
-}
-
-function shapeProfile(row: Record<string, unknown> | null) {
-  return row ? {
-    fullName: row.full_name,
-    country: row.country,
-    phone: row.phone,
-  } : null;
 }
 
 export async function PUT(request: Request) {
@@ -33,7 +25,7 @@ export async function PUT(request: Request) {
     return json({ error: "Complete your player profile before saving." }, 400);
   }
 
-  const validation = validateAccountProfile(body);
+  const validation = validatePlayerProfile(body);
   if (!validation.ok) return json({ error: validation.error }, 400);
 
   const { data, error } = await player.database
@@ -44,14 +36,18 @@ export async function PUT(request: Request) {
       full_name: validation.profile.fullName,
       country: validation.profile.country,
       phone: validation.profile.phone,
+      username: validation.profile.username,
+      avatar_id: validation.profile.avatarId,
+      cover_id: validation.profile.coverId,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" })
-    .select("full_name,country,phone")
+    .select("full_name,country,phone,username,avatar_id,cover_id")
     .single();
 
   if (error || !data) {
-    return json({ error: "Could not save your player name. Apply the latest PlayThox database migration and retry." }, 503);
+    if (error?.code === "23505") return json({ error: "That username is already taken. Choose another one." }, 409);
+    return json({ error: "Could not save your player profile. Apply the latest PlayThox database migration and retry." }, 503);
   }
 
-  return json({ profile: shapeProfile(data) });
+  return json({ profile: shapePlayerProfile(data as Record<string, unknown>, player.user.id) });
 }

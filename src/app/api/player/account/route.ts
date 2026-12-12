@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ACCOUNT_AUTH_ACTIVITY_FIELDS, shapeAccountAuthActivity } from "@/lib/account-auth-activity";
 import { requirePlayerAccount, playerResponseHeaders } from "@/lib/player-auth-server";
+import { shapePlayerProfile } from "@/lib/player-profile";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ export async function GET() {
       .limit(500),
     player.database
       .from("account_profiles")
-      .select("full_name,country,phone")
+      .select("full_name,country,phone,username,avatar_id,cover_id")
       .eq("user_id", player.user.id)
       .eq("role", "player")
       .maybeSingle(),
@@ -51,6 +52,7 @@ export async function GET() {
   const activity = gameActivityResult.data ?? [];
   const accountProfile = profileResult.data;
   const authActivity = shapeAccountAuthActivity(authActivityResult.data ?? []);
+  const profile = shapePlayerProfile(accountProfile as Record<string, unknown> | null, player.user.id);
   const gameSlugs = Array.from(new Set([
     ...sessions.map((session) => session.game_slug),
     ...activity.map((item) => item.game_slug),
@@ -101,11 +103,7 @@ export async function GET() {
       createdAt: player.user.created_at ?? null,
       lastSignInAt: player.user.last_sign_in_at ?? null,
     },
-    profile: {
-      fullName: accountProfile?.full_name ?? null,
-      country: accountProfile?.country ?? null,
-      phone: accountProfile?.phone ?? null,
-    },
+    profile,
     authActivity,
     stats: {
       gamesPlayed: playedGames.length,

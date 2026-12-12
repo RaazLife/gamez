@@ -241,6 +241,16 @@ export function DeveloperAccountPage() {
   const applicationRejected = status === "rejected";
   const lastChangeRejected = status === "approved" && changeRequest?.status === "rejected";
   const visibleAccount = loadedUserId === user.id ? account : null;
+  const applicationStatusLabel = status === "approved" ? "Approved" : status === "reviewing" ? "Under review" : status === "pending" ? "Submitted" : status === "rejected" ? "Changes requested" : "Not started";
+  const applicationStatusCopy = status === "approved"
+    ? "Your developer account is approved. Game submissions and publishing remain separate review steps."
+    : status === "reviewing"
+      ? "The PlayThox team is actively reviewing your application. Developer tools are paused until a decision."
+      : status === "pending"
+        ? "Your application is in the review queue. You can follow its status and feedback here."
+        : status === "rejected"
+          ? "Review feedback is available below. Update your details and send them back for review."
+          : "Complete your developer profile below when you are ready to apply.";
 
   return (
     <section className="developer-account-card" aria-label="Your developer account details">
@@ -255,6 +265,12 @@ export function DeveloperAccountPage() {
       {errorMessage && <p className="developer-dashboard-message developer-dashboard-error" role="alert">{errorMessage}</p>}
       {statusMessage && <p className="developer-dashboard-message developer-dashboard-success" role="status">{statusMessage}</p>}
 
+      <nav className="developer-account-menu" aria-label="Developer account menu">
+        <a href="#developer-personal-details"><UserRound size={14} aria-hidden="true" /> Personal details</a>
+        <a href="#developer-account-security"><ShieldCheck size={14} aria-hidden="true" /> Sign-in security</a>
+        <a href="#developer-profile-application"><ArrowRight size={14} aria-hidden="true" /> Application</a>
+      </nav>
+
       <section className="developer-account-summary" aria-label="Developer sign-in information">
         <div><span>Account type</span><strong>Developer</strong></div>
         <div><span>Verified contact email</span><strong>{visibleAccount?.email ?? user.email}</strong></div>
@@ -263,7 +279,12 @@ export function DeveloperAccountPage() {
         <div><span>Last sign-in</span><strong>{formatDate(visibleAccount?.lastSignInAt ?? user.last_sign_in_at)}</strong></div>
       </section>
 
-      <section className="developer-personal-details" aria-labelledby="developer-personal-details-title">
+      <section className={`developer-profile-status developer-profile-status-${status}`} aria-label="Developer application status">
+        <span className="developer-profile-status-mark"><ShieldCheck size={17} aria-hidden="true" /></span>
+        <div><span className="article-index">APPLICATION STATUS</span><strong>{applicationStatusLabel}</strong><p>{applicationStatusCopy}</p></div>
+      </section>
+
+      <section className="developer-personal-details" id="developer-personal-details" aria-labelledby="developer-personal-details-title">
         <div className="account-section-heading"><span className="account-panel-icon"><UserRound size={16} aria-hidden="true" /></span><div><span className="article-index">PERSONAL PROFILE</span><h3 id="developer-personal-details-title">Your contact details</h3></div></div>
         <p className="developer-personal-details-copy">These private account details are separate from your public developer or studio profile and can be edited at any time.</p>
         <form className="account-personal-form developer-personal-form" onSubmit={(event) => void savePersonalProfile(event)}>
@@ -274,7 +295,7 @@ export function DeveloperAccountPage() {
         </form>
       </section>
 
-      <AccountAuthActivity activity={authActivity} />
+      <div id="developer-account-security" className="developer-account-security"><AccountAuthActivity activity={authActivity} /></div>
 
       {applicationUnderReview && (
         <div className="developer-profile-review-state" role="status">
@@ -297,7 +318,7 @@ export function DeveloperAccountPage() {
       {(applicationRejected || applicationUnderReview) && profile?.reviewerNotes && <div className="developer-profile-feedback"><strong>{applicationRejected ? "Admin feedback" : "Admin note"}</strong><p>{profile.reviewerNotes}</p></div>}
       {lastChangeRejected && changeRequest?.reviewerNotes && <div className="developer-profile-feedback"><strong>Admin feedback on your profile changes</strong><p>{changeRequest.reviewerNotes}</p></div>}
 
-      <form className="developer-profile-form" onSubmit={(event) => void saveProfile(event)}>
+      <form className="developer-profile-form" id="developer-profile-application" onSubmit={(event) => void saveProfile(event)}>
         <div className="developer-profile-form-grid">
           <label className="form-field"><span>Developer or studio name <i>*</i></span><input type="text" required minLength={2} maxLength={100} autoComplete="organization" value={draft.displayName} onChange={(event) => { const displayName = event.currentTarget.value; setDraft((current) => ({ ...current, displayName })); }} placeholder="Your name or studio" disabled={!canEdit || busy} /></label>
           <label className="form-field"><span>Verified contact email <i>*</i></span><input type="email" value={visibleAccount?.email ?? user.email ?? ""} readOnly autoComplete="email" /><small>This is the confirmed email for the current developer account.</small></label>

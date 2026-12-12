@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   const [developerProfilesResult, accountProfilesResult, authActivityResult] = userIds.length
     ? await Promise.all([
       reviewer.database.from("developer_profiles").select("user_id,status").in("user_id", userIds),
-      reviewer.database.from("account_profiles").select("user_id,full_name,country,phone").in("user_id", userIds),
+      reviewer.database.from("account_profiles").select("user_id,full_name,country,phone,username,avatar_id").in("user_id", userIds),
       reviewer.database.from("account_auth_activity").select(ACCOUNT_AUTH_ACTIVITY_FIELDS).in("user_id", userIds).eq("role", "player"),
     ])
     : [
@@ -62,6 +62,8 @@ export async function GET(request: Request) {
         id: user.id,
         email: user.email ?? null,
         fullName: profile?.full_name ?? (typeof metadataName === "string" ? metadataName.slice(0, 100) : null),
+        username: profile?.username ?? null,
+        avatarId: profile?.avatar_id ?? null,
         country: profile?.country ?? null,
         phone: profile?.phone ?? null,
         emailVerified: Boolean(user.email_confirmed_at),

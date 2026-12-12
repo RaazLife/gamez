@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import type { GamezAccountRole, SelfServiceRole } from "@/lib/account-types";
 import { isAdminEmail } from "@/lib/admin-emails";
 import { recordAccountAuthActivity } from "@/lib/account-auth-activity";
+import { createDefaultPlayerUsername } from "@/lib/player-profile";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
@@ -51,7 +52,7 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
   }
   if (accountRole !== "admin") {
     const [profilesReady, activityReady] = await Promise.all([
-      database.from("account_profiles").select("user_id").limit(1),
+      database.from("account_profiles").select("user_id,username,avatar_id,cover_id").limit(1),
       database.from("account_auth_activity").select("user_id").limit(1),
     ]);
     if (profilesReady.error || activityReady.error) {
@@ -94,6 +95,7 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
       const { error: profileError } = await database.from("account_profiles").insert({
         user_id: data.user.id,
         role: accountRole,
+        username: accountRole === "player" ? createDefaultPlayerUsername(data.user.id) : null,
       });
       const activityResult = profileError
         ? { ok: false as const }
