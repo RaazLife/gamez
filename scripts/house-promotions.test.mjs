@@ -17,7 +17,7 @@ const adminDashboard = read("src/components/admin-dashboard.tsx");
 const adminPublishRoute = read("src/app/api/admin/submissions/[id]/publish/route.ts");
 const adminGameRoute = read("src/app/api/admin/games/[id]/route.ts");
 const submissionForm = read("src/components/game-submission-form.tsx");
-const defaultPromotionsMigration = read("supabase/migrations/20261212005830_enable_default_first_party_house_promotions.sql");
+const defaultPromotionsMigration = read("supabase/migrations/20261212015106_enable_default_first_party_house_promotions.sql");
 
 function extractFunction(source, functionName, nextMarker) {
   const start = source.indexOf(functionName);
