@@ -5,6 +5,8 @@ import { siteUrl } from "@/lib/games";
 import { scheduleAdminNotice, scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { getSubmissionBucket } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
+import { MAX_BUILDER_ZIP_BYTES } from "@/lib/game-builder";
+import { scanAndSanitizeGameArchive } from "@/lib/game-ad-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,6 +48,9 @@ export async function POST(request: Request, context: RouteContext) {
   if (values.rightsConfirmed !== true) {
     return developerJson({ error: "Confirm that you have authority to submit this version for review." }, 400);
   }
+  if (values.adsPolicyConfirmed !== true) {
+    return developerJson({ error: "Confirm that third-party ad code has been removed and that PlayThox house promotions may appear in or around the player." }, 400);
+  }
   const draftId = typeof values.draftId === "string" ? values.draftId.trim() : "";
   if (draftId && !uuidPattern.test(draftId)) return developerJson({ error: "The saved version draft reference is invalid." }, 400);
 
@@ -70,6 +75,7 @@ export async function POST(request: Request, context: RouteContext) {
   let sourceUrl: string | null = null;
   let ticketId: string | null = null;
   let uploadedFileName: string | null = null;
+  let removedAdScriptsCount = 0;
   let siteOrigin: string;
   let requestOrigin: string;
   try {
@@ -104,6 +110,41 @@ export async function POST(request: Request, context: RouteContext) {
       .list(folder, { search: fileName });
     if (listError || !objects?.some((object) => object.name === fileName)) {
       return developerJson({ error: "The ZIP upload has not finished. Please retry." }, 400);
+    }
+
+    const submissionBucket = getSubmissionBucket();
+    const { data: uploadedArchive, error: downloadError } = await developer.database.storage
+      .from(submissionBucket)
+      .download(buildObjectPath);
+    if (downloadError || !uploadedArchive || uploadedArchive.size < 1 || uploadedArchive.size > MAX_BUILDER_ZIP_BYTES) {
+      return developerJson({ error: "The uploaded ZIP could not be downloaded or exceeds the private build limit. Upload it again." }, 400);
+    }
+
+    let scannedArchive: Awaited<ReturnType<typeof scanAndSanitizeGameArchive>>;
+    try {
+      scannedArchive = await scanAndSanitizeGameArchive(new Uint8Array(await uploadedArchive.arrayBuffer()));
+    } catch {
+      return developerJson({ error: "The uploaded ZIP could not be validated. Check that it contains a safe root index.html and retry." }, 400);
+    }
+    removedAdScriptsCount = scannedArchive.removedScripts.length;
+    if (scannedArchive.findings.length > 0) {
+      const detectedPaths = [...new Set(scannedArchive.findings.map((finding) => finding.path).filter((path): path is string => Boolean(path)))];
+      await developer.database.storage.from(submissionBucket).remove([buildObjectPath]);
+      await developer.database
+        .from("game_submission_upload_tickets")
+        .delete()
+        .eq("id", ticket.id)
+        .eq("developer_user_id", developer.user.id);
+      return developerJson({
+        error: `Potential ad code remains in ${detectedPaths.join(", ")}. Recognized standalone provider script tags were removed automatically; remove the remaining bundled, inline, or dynamic integration and upload a fresh ZIP.`,
+      }, 422);
+    }
+    if (removedAdScriptsCount > 0) {
+      const { error: sanitizeError } = await developer.database.storage.from(submissionBucket).upload(buildObjectPath, Buffer.from(scannedArchive.archiveBytes), {
+        contentType: "application/zip",
+        upsert: true,
+      });
+      if (sanitizeError) return developerJson({ error: "A recognized ad script was found, but the sanitized ZIP could not be saved safely. Please upload the build again." }, 503);
     }
 
     const now = new Date().toISOString();
@@ -141,6 +182,7 @@ export async function POST(request: Request, context: RouteContext) {
       build_object_path: sourceType === "uploaded" ? buildObjectPath : null,
       uploaded_file_name: uploadedFileName,
       rights_confirmed: true,
+      ads_policy_confirmed: values.adsPolicyConfirmed === true,
       status: "pending",
     })
     .select("id")
@@ -192,7 +234,7 @@ export async function POST(request: Request, context: RouteContext) {
     actionPath: "/admin",
   });
 
-  return NextResponse.json({ id: submission.id, status: "pending" }, {
+  return NextResponse.json({ id: submission.id, status: "pending", removedAdScripts: removedAdScriptsCount }, {
     status: 201,
     headers: {
       "Cache-Control": "private, no-store, max-age=0",

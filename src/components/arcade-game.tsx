@@ -13,10 +13,11 @@ import {
   Play,
   RotateCcw,
   Trophy,
+  X,
 } from "lucide-react";
-import type { Game } from "@/lib/games";
+import { isHousePromotionEligible, type Game } from "@/lib/games";
 import { BrandWatermark } from "@/components/brand-watermark";
-import { HouseAdBreak } from "@/components/house-promotion";
+import { HouseAdBreak, PlayerHousePromotion } from "@/components/house-promotion";
 import { PartnerGameFrame } from "@/components/partner-game-frame";
 import type { GameAdBreakRequest } from "@/lib/game-ad-break";
 import { PlayerAccountPanel, PlayerSessionProvider, usePlayerSession } from "@/components/player-session";
@@ -40,17 +41,18 @@ export function ArcadeGame({ game, autoStart = false, promotedGame = null }: Arc
   const [partnerFrameLoading, setPartnerFrameLoading] = useState(false);
   const [watermarkIntroActive, setWatermarkIntroActive] = useState(true);
   const [activeHouseBreak, setActiveHouseBreak] = useState<GameAdBreakRequest | null>(null);
+  const housePromotionsAllowed = isHousePromotionEligible(game);
 
   const handleAdBreakRequest = useCallback((request: GameAdBreakRequest) => {
     const now = Date.now();
-    if (!promotedGame || activeHouseBreakRef.current || now - lastHouseBreakAtRef.current < HOUSE_PROMOTION_COOLDOWN_MS) {
+    if (!housePromotionsAllowed || !promotedGame || activeHouseBreakRef.current || now - lastHouseBreakAtRef.current < HOUSE_PROMOTION_COOLDOWN_MS) {
       request.respond("unavailable");
       return;
     }
     lastHouseBreakAtRef.current = now;
     activeHouseBreakRef.current = request;
     setActiveHouseBreak(request);
-  }, [promotedGame]);
+  }, [housePromotionsAllowed, promotedGame]);
 
   const closeHouseAdBreak = useCallback(() => {
     const request = activeHouseBreakRef.current;
@@ -108,8 +110,10 @@ export function ArcadeGame({ game, autoStart = false, promotedGame = null }: Arc
         <div className={`arcade-playfield arcade-playfield-${game.mode ?? "external"}`}>
           <Playable game={game} autoStart={autoStart} onLoadingChange={setPartnerFrameLoading} onAdBreakRequest={handleAdBreakRequest} />
           <BrandWatermark variant="frame" animated={watermarkIntroActive || partnerFrameLoading} />
-          {activeHouseBreak && promotedGame && <HouseAdBreak game={promotedGame} placement={activeHouseBreak.placement} onContinue={closeHouseAdBreak} />}
+          {housePromotionsAllowed && activeHouseBreak && promotedGame && <HouseAdBreak game={promotedGame} placement={activeHouseBreak.placement} onContinue={closeHouseAdBreak} />}
         </div>
+        {housePromotionsAllowed && <PlayerHousePromotion game={promotedGame} />}
+        {fullscreen && <button className="arcade-fullscreen-exit" type="button" onClick={() => { void toggleFullscreen(); }} aria-label="Exit full screen"><X size={15} aria-hidden="true" /><span>Exit</span></button>}
         <div className="arcade-footbar">
           <span><Keyboard size={14} aria-hidden="true" /> {game.controls}</span>
           <span className="arcade-foot-note"><span className="arcade-foot-dot" /> No install. Just play.</span>

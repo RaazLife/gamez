@@ -22,7 +22,7 @@ export async function GET(request: Request) {
 
   let query = reviewer.database
     .from("game_submissions")
-    .select("id,title,developer_name,developer_email,developer_url,genre,kicker,description,controls,cover_url,source_type,build_method,source_url,build_object_path,uploaded_file_name,status,reviewer_notes,reviewed_at,created_at,target_published_game_id,released_at,rollback_target_version_number")
+    .select("id,title,developer_name,developer_email,developer_url,genre,kicker,description,controls,cover_url,source_type,build_method,source_url,build_object_path,uploaded_file_name,status,reviewer_notes,reviewed_at,created_at,target_published_game_id,released_at,rollback_target_version_number,ads_policy_confirmed")
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
 
   const { data: publishedGames, error: publishedGamesError } = await reviewer.database
     .from("published_games")
-    .select("id,developer_user_id,source_submission_id,slug,title,is_published,license_status,archived_at,current_version_number,updated_at")
+    .select("id,developer_user_id,source_submission_id,slug,title,is_published,license_status,archived_at,current_version_number,house_promotion_eligible,current_release_ads_policy_confirmed,updated_at")
     .not("source_submission_id", "is", null)
     .order("updated_at", { ascending: false })
     .limit(200);
@@ -46,6 +46,7 @@ export async function GET(request: Request) {
     is_published: game.is_published,
     license_status: game.license_status,
     current_version_number: game.current_version_number,
+    house_promotion_eligible: game.house_promotion_eligible,
   }]));
   const publishedBySubmission = new Map(
     (publishedGames ?? []).flatMap((game) => game.source_submission_id
@@ -138,7 +139,10 @@ export async function GET(request: Request) {
       license_status: game.license_status,
       archived_at: game.archived_at,
       current_version_number: game.current_version_number,
+      house_promotion_eligible: game.house_promotion_eligible,
+      current_release_ads_policy_confirmed: game.current_release_ads_policy_confirmed,
     })),
+
     artworkRequests,
     adInterests,
     housePromotionSummary: housePromotionSummary ?? {

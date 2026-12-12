@@ -17,6 +17,7 @@ import {
   MAX_BUILDER_FILE_BYTES,
   MAX_BUILDER_TOTAL_BYTES,
   MAX_EDITABLE_TEXT_BYTES,
+  removeRecognizedExternalAdScripts,
   renameGameBuildFile,
   toBuildEditorFiles,
   toBuildFiles,
@@ -33,6 +34,8 @@ type Html5GameBuilderProps = {
   title: string;
   files: BuildFiles | null;
   onFilesChange: (files: BuildFiles | null) => void;
+  onAdScriptsRemoved?: (count: number) => void;
+  onBuildReplaced?: () => void;
   previewId: string;
   disabled?: boolean;
   allowStarter?: boolean;
@@ -42,6 +45,8 @@ export function Html5GameBuilder({
   title,
   files,
   onFilesChange,
+  onAdScriptsRemoved,
+  onBuildReplaced,
   previewId,
   disabled = false,
   allowStarter = true,
@@ -70,14 +75,17 @@ export function Html5GameBuilder({
 
   const editorFiles = useMemo(() => files ? toBuildEditorFiles(files) : {}, [files]);
   const buildChecks = useMemo(() => files ? validateGameBuild(files) : [], [files]);
+  const buildAdFindings = buildChecks.filter((check) => check.id.startsWith("external-ad:"));
   const buildCheckErrors = buildChecks.filter((check) => check.severity === "error").length;
   const buildCheckWarnings = buildChecks.filter((check) => check.severity === "warning").length;
   const orderedPaths = useMemo(() => Object.keys(editorFiles).sort((left, right) => left.localeCompare(right)), [editorFiles]);
   const activePath = Object.hasOwn(editorFiles, selectedPath) ? selectedPath : orderedPaths.includes("index.html") ? "index.html" : orderedPaths[0] ?? "";
   const selectedFile = activePath ? editorFiles[activePath] : undefined;
 
-  function applyFiles(nextFiles: BuildEditorFiles, message: string) {
-    const buildFiles = toBuildFiles(nextFiles);
+  function applyFiles(nextFiles: BuildEditorFiles, message: string, replacesBuild = false) {
+    const { files: buildFiles, removed } = removeRecognizedExternalAdScripts(toBuildFiles(nextFiles));
+    if (replacesBuild) onBuildReplaced?.();
+    if (removed.length > 0) onAdScriptsRemoved?.(removed.length);
     onFilesChange(buildFiles);
     setSelectedPath(Object.hasOwn(nextFiles, "index.html") ? "index.html" : Object.keys(nextFiles)[0] ?? "");
     setPreviewOpen(false);
@@ -89,7 +97,9 @@ export function Html5GameBuilder({
     setAddedAssetPaths([]);
     setCopiedAssetSnippet(false);
     setErrorMessage("");
-    setStatusMessage(message);
+    setStatusMessage(removed.length > 0
+      ? `${message} Automatically removed ${removed.length} recognized external ad script${removed.length === 1 ? "" : "s"}; review and test this cleaned build.`
+      : message);
   }
 
   async function importZip(event: ChangeEvent<HTMLInputElement>) {
@@ -102,7 +112,7 @@ export function Html5GameBuilder({
     try {
       const { importGameZip } = await import("@/lib/game-builder");
       const imported = await importGameZip(file);
-      applyFiles(toBuildEditorFiles(imported), `${Object.keys(imported).length} files loaded from ${file.name}. Edit the text files, then preview in the isolated sandbox.`);
+      applyFiles(toBuildEditorFiles(imported), `${Object.keys(imported).length} files loaded from ${file.name}. Edit the text files, then preview in the isolated sandbox.`, true);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "This ZIP could not be opened.");
     } finally {
@@ -142,7 +152,7 @@ export function Html5GameBuilder({
       if (!Object.hasOwn(nextFiles, "index.html") || nextFiles["index.html"].byteLength === 0) {
         throw new Error("Choose a game folder with a non-empty index.html at its root.");
       }
-      applyFiles(toBuildEditorFiles(nextFiles), `${selectedFiles.length} files loaded. Edit text files or preview the build in the isolated sandbox.`);
+      applyFiles(toBuildEditorFiles(nextFiles), `${selectedFiles.length} files loaded. Edit text files or preview the build in the isolated sandbox.`, true);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "This folder could not be opened.");
     } finally {
@@ -327,6 +337,7 @@ export function Html5GameBuilder({
   }
 
   function loadStarter() {
+    onBuildReplaced?.();
     onFilesChange(createStarterGameFiles());
     setSelectedPath("index.html");
     setPreviewOpen(false);
@@ -473,6 +484,17 @@ export function Html5GameBuilder({
         </button>
         {files && <span className="html5-builder-file-count"><Archive size={13} aria-hidden="true" /> {orderedPaths.length} files</span>}
       </div>
+
+      {buildAdFindings.length > 0 && (
+        <div className="html5-builder-ad-warning" role="alert" aria-live="polite">
+          <strong>Third-party ad code needs review.</strong>
+          <p>PlayThox detected a likely ad integration. Standalone script tags loading from recognized ad-provider hosts are automatically removed from imported and submitted ZIPs. Ambiguous inline, bundled, or dynamically loaded code is left untouched and must be removed by you; broad source rewriting could break the game. Use the optional <code>gamez.ads.requestBreak</code> integration for a PlayThox house promotion at a natural pause.</p>
+          <ul>
+            {buildAdFindings.map((finding) => <li key={finding.id}><code>{finding.path}</code><span>{finding.message}</span></li>)}
+          </ul>
+          <small>This is a static signature check, not a guarantee: custom or obfuscated ad loaders and hosted URLs still require manual review.</small>
+        </div>
+      )}
 
       {files && orderedPaths.length > 0 && (
         <div className="html5-builder-create-file">

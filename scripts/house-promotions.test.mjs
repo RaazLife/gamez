@@ -13,16 +13,35 @@ const docs = read("src/app/developers/docs/page.tsx");
 const developerDashboard = read("src/components/developer-dashboard.tsx");
 const developerPage = read("src/app/developers/page.tsx");
 const partnerStyles = read("src/app/partners.css");
+const adminDashboard = read("src/components/admin-dashboard.tsx");
+const adminGameRoute = read("src/app/api/admin/games/[id]/route.ts");
+const adminSubmissionsRoute = read("src/app/api/admin/submissions/route.ts");
+const promotionQualificationMigration = read("supabase/migrations/20261211072800_add_ad_free_house_promotion_qualification.sql");
 
-test("first-party game promotions render after the player and in the large-screen sticky rail", () => {
-  assert.match(gamePage, /<GameMobileExperience game=\{game\} promotedGame=\{related\[0\] \?\? null\} \/>/);
-  assert.match(gamePage, /const sidebarPromotion = related\[1\] \?\? related\[0\]/);
+test("first-party game promotions render in the player and sticky rail only for qualified titles", () => {
+  assert.match(gamePage, /const eligiblePromotionTargets = related\.filter\(isHousePromotionEligible\)/);
+  assert.match(gamePage, /const currentGameSupportsHousePromotions = isHousePromotionEligible\(game\)/);
+  assert.match(gamePage, /const playerPromotion = currentGameSupportsHousePromotions \? eligiblePromotionTargets\[0\] \?\? null : null/);
+  assert.match(gamePage, /const sidebarPromotion = currentGameSupportsHousePromotions \? eligiblePromotionTargets\[1\] \?\? eligiblePromotionTargets\[0\] \?\? null : null/);
+  assert.match(gamePage, /<GameMobileExperience game=\{game\} promotedGame=\{playerPromotion\} \/>/);
   assert.match(gamePage, /<HousePromotion game=\{sidebarPromotion\} placement="sidebar" \/>/);
-  assert.match(mobileExperience, /<HousePromotion game=\{promotedGame\} placement="after-frame" \/>/);
+  assert.match(mobileExperience, /<ArcadeGame game=\{game\} autoStart=\{playerActive\} promotedGame=\{promotedGame\} \/>/);
+  assert.match(arcade, /housePromotionsAllowed && <PlayerHousePromotion game=\{promotedGame\} \/>/);
   assert.match(promotion, /data-ad-provider="playthox-house"/);
   assert.match(promotion, /PLAYTHOX PROMOTION/);
   assert.match(partnerStyles, /\.playthox-house-promo-sidebar \{ position: sticky; top: 92px; \}/);
   assert.match(partnerStyles, /@media \(max-width: 1040px\)[\s\S]*\.playthox-house-promo-sidebar \{ display: none; \}/);
+});
+
+test("house-promotion qualification requires current-release developer consent plus admin review", () => {
+  assert.match(promotionQualificationMigration, /current_release_ads_policy_confirmed boolean not null default false/);
+  assert.match(promotionQualificationMigration, /version\.version_number = game\.current_version_number/);
+  assert.match(promotionQualificationMigration, /current_release_ads_policy_confirmed = v_submission\.ads_policy_confirmed/);
+  assert.match(promotionQualificationMigration, /current_release_ads_policy_confirmed = true[\s\S]*house_promotion_eligibility_reviewed_at is not null/);
+  assert.match(adminGameRoute, /current_release_ads_policy_confirmed !== true/);
+  assert.match(adminGameRoute, /\.eq\("current_release_ads_policy_confirmed", eligible \? true : currentGame\.current_release_ads_policy_confirmed\)/);
+  assert.match(adminSubmissionsRoute, /current_release_ads_policy_confirmed: game\.current_release_ads_policy_confirmed/);
+  assert.match(adminDashboard, /Await developer confirmation/);
 });
 
 test("developers can request a safe fullscreen-capable promotion break through the versioned SDK", () => {

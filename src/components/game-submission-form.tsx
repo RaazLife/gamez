@@ -7,7 +7,7 @@ import { HostedGamePreview } from "@/components/game-build-preview";
 import { Html5GameBuilder } from "@/components/html5-game-builder";
 import { useDeveloperAuth } from "@/components/player-auth";
 import { TurnstileWidget } from "@/components/turnstile-widget";
-import { createStarterGameFiles, importGameZip, zipGameBuildFiles } from "@/lib/game-builder";
+import { createStarterGameFiles, findThirdPartyAdCode, importGameZip, removeRecognizedExternalAdScripts, zipGameBuildFiles } from "@/lib/game-builder";
 import { fetchBodyWithTimeout, fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
 import { uploadSignedArchiveWithTimeout } from "@/lib/upload-signed-archive";
 import { safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
@@ -16,7 +16,7 @@ import type { BuildFiles } from "@/lib/game-build-preview";
 type SourceType = "hosted" | "uploaded" | "code";
 type GameSubmissionFormProps = { enabled: boolean };
 
-type ApiResponse = { error?: string; id?: string; status?: string; path?: string; token?: string; bucket?: string; maximumBytes?: number };
+type ApiResponse = { error?: string; id?: string; status?: string; path?: string; token?: string; bucket?: string; maximumBytes?: number; removedAdScripts?: number };
 type DeveloperAccessStatus = "checking" | "not_applied" | "pending" | "reviewing" | "approved" | "rejected" | "error";
 type DeveloperProfileSnapshot = {
   displayName: string;
@@ -68,10 +68,13 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [adsPolicyConfirmed, setAdsPolicyConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitStep, setSubmitStep] = useState<"idle" | "preparing" | "ticket" | "uploading" | "submitting">("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [submissionId, setSubmissionId] = useState("");
+  const [removedAdScriptCount, setRemovedAdScriptCount] = useState(0);
+  const [builderRemovedAdScripts, setBuilderRemovedAdScripts] = useState(0);
   const [drafts, setDrafts] = useState<DeveloperSubmissionDraft[]>([]);
   const [draftId, setDraftId] = useState("");
   const [selectedDraftId, setSelectedDraftId] = useState("");
@@ -162,6 +165,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     setSourceUrl("");
     setHostedPreviewUrl("");
     setBuildFiles(null);
+    setBuilderRemovedAdScripts(0);
     setDrafts([]);
     setDraftId("");
     setSelectedDraftId("");
@@ -170,6 +174,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     setTurnstileToken("");
     setTurnstileResetNonce((current) => current + 1);
     setRightsConfirmed(false);
+    setAdsPolicyConfirmed(false);
     setSubmissionId("");
     setErrorMessage("");
   }, [currentUserId]);
@@ -339,7 +344,9 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     setSourceUrl("");
     setHostedPreviewUrl("");
     setBuildFiles(null);
+    setBuilderRemovedAdScripts(0);
     setRightsConfirmed(false);
+    setAdsPolicyConfirmed(false);
     setTurnstileToken("");
     setTurnstileResetNonce((current) => current + 1);
     setSubmissionId("");
@@ -389,7 +396,9 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       setSourceUrl(draft.sourceUrl ?? "");
       setHostedPreviewUrl("");
       setBuildFiles(restoredFiles);
+      setBuilderRemovedAdScripts(0);
       setRightsConfirmed(false);
+      setAdsPolicyConfirmed(false);
       setTurnstileToken("");
       setTurnstileResetNonce((current) => current + 1);
       setSubmissionId("");
@@ -500,6 +509,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     if (busy) return;
     setErrorMessage("");
     setSubmissionId("");
+    setRemovedAdScriptCount(0);
 
     const formData = new FormData(event.currentTarget);
     const website = String(formData.get("companyWebsite") ?? "");
@@ -513,6 +523,8 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
     const controls = String(formData.get("controls") ?? "").trim();
     const sourceUrl = String(formData.get("sourceUrl") ?? "").trim();
     const coverUrl = String(formData.get("coverUrl") ?? "").trim();
+    let buildFilesForSubmission = buildFiles;
+    let autoRemovedAdScripts = 0;
 
     if (!turnstileToken) {
       setErrorMessage("Complete the verification check before submitting.");
@@ -532,6 +544,22 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       setErrorMessage("Confirm that you own or have permission to submit the game and artwork.");
       return;
     }
+    if (!adsPolicyConfirmed) {
+      setErrorMessage("Confirm that third-party ad code has been removed and that PlayThox house promotions may appear in or around the player.");
+      return;
+    }
+    if (sourceType !== "hosted" && buildFiles) {
+      const sanitized = removeRecognizedExternalAdScripts(buildFiles);
+      buildFilesForSubmission = sanitized.files;
+      autoRemovedAdScripts = sanitized.removed.length;
+      if (autoRemovedAdScripts > 0) setBuildFiles(sanitized.files);
+      const adFindings = findThirdPartyAdCode(sanitized.files);
+      if (adFindings.length > 0) {
+        const detectedPaths = [...new Set(adFindings.map((finding) => finding.path).filter((path): path is string => Boolean(path)))];
+        setErrorMessage(`Potential third-party ad code remains in ${detectedPaths.join(", ")}. PlayThox removed standalone recognized provider script tags, but bundled, inline, or dynamic ad code must be removed by the developer.`);
+        return;
+      }
+    }
     if (developerUrl && !safeHttpsUrl(developerUrl)) {
       setErrorMessage("Your developer website must be a public HTTPS URL.");
       return;
@@ -547,9 +575,9 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       let buildObjectPath = "";
       const token = turnstileToken;
 
-      if (sourceType !== "hosted" && buildFiles) {
+      if (sourceType !== "hosted" && buildFilesForSubmission) {
         setErrorMessage("");
-        const archiveBytes = await zipGameBuildFiles(buildFiles);
+        const archiveBytes = await zipGameBuildFiles(buildFilesForSubmission);
         if (archiveBytes.byteLength > maxZipBytes) {
           throw new Error(`The packaged game ZIP must be no larger than ${Math.floor(maxZipBytes / (1024 * 1024))} MB.`);
         }
@@ -612,6 +640,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
           sourceUrl: sourceType === "hosted" ? sourceUrl : "",
           buildObjectPath,
           rightsConfirmed,
+          adsPolicyConfirmed,
           turnstileToken: sourceType === "hosted" ? token : "",
           website,
         }),
@@ -620,6 +649,10 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
       );
       const result = (rawResult ?? {}) as ApiResponse;
       if (!submitResponse.ok || !result.id) throw new Error(result.error || "Your submission could not be saved.");
+      const serverRemovedAdScripts = typeof result.removedAdScripts === "number" && Number.isSafeInteger(result.removedAdScripts) && result.removedAdScripts > 0
+        ? result.removedAdScripts
+        : 0;
+      setRemovedAdScriptCount(sourceType === "hosted" ? 0 : builderRemovedAdScripts + autoRemovedAdScripts + serverRemovedAdScripts);
       setSubmissionId(result.id);
       setTurnstileToken("");
       setTurnstileResetNonce((current) => current + 1);
@@ -640,6 +673,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
   function selectSourceType(nextType: SourceType) {
     setSourceType(nextType);
     setRightsConfirmed(false);
+    setAdsPolicyConfirmed(false);
     setHostedPreviewUrl("");
     setDraftError("");
     if (nextType === "code") setBuildFiles((current) => current ?? createStarterGameFiles());
@@ -655,6 +689,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
           <div>
             <strong>Thanks — your game is in the review queue.</strong>
             <p>We won&apos;t publish it until the build, rights, and listing details have been reviewed and a separate publishing agreement is in place.</p>
+            {removedAdScriptCount > 0 && <p>{removedAdScriptCount} standalone script tag{removedAdScriptCount === 1 ? " was" : "s were"} automatically removed from recognized third-party ad providers before review. Bundled or inline code is not rewritten.</p>}
             {submissionId !== "received" && <small>Reference: {submissionId.slice(0, 8)}</small>}
           </div>
         </div>
@@ -713,7 +748,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
             </label>
             <label className="form-field">
               <span>Genre <i>*</i></span>
-              <select name="genre" required value={genre} onChange={(event) => { setGenre(event.currentTarget.value); setRightsConfirmed(false); }}>
+              <select name="genre" required value={genre} onChange={(event) => { setGenre(event.currentTarget.value); setRightsConfirmed(false); setAdsPolicyConfirmed(false); }}>
                 <option value="" disabled>Choose a genre</option>
                 <option>Arcade</option>
                 <option>Puzzle</option>
@@ -766,7 +801,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
           {sourceType === "hosted" ? (
             <label className="form-field form-field-wide source-input-field">
               <span>Playable game URL <i>*</i></span>
-              <input name="sourceUrl" type="url" required maxLength={2048} value={sourceUrl} placeholder="https://games.yourstudio.com/my-game/" onChange={(event) => { setSourceUrl(event.currentTarget.value); setHostedPreviewUrl(""); setRightsConfirmed(false); }} />
+              <input name="sourceUrl" type="url" required maxLength={2048} value={sourceUrl} placeholder="https://games.yourstudio.com/my-game/" onChange={(event) => { setSourceUrl(event.currentTarget.value); setHostedPreviewUrl(""); setRightsConfirmed(false); setAdsPolicyConfirmed(false); }} />
               <button className="button button-quiet hosted-game-preview-button" type="button" onClick={previewHostedGame} disabled={!sourceUrl.trim()}>Preview hosted game</button>
               <small>The URL must allow embedding from PlayThox. We&apos;ll also preview it in a restrictive sandbox.</small>
             </label>
@@ -777,15 +812,23 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
               previewId="new-game-sandbox-preview"
               disabled={busy}
               allowStarter={sourceType === "code"}
+              onBuildReplaced={() => setBuilderRemovedAdScripts(0)}
+              onAdScriptsRemoved={(count) => setBuilderRemovedAdScripts((current) => current + count)}
               onFilesChange={(nextFiles) => {
                 setBuildFiles(nextFiles);
                 setRightsConfirmed(false);
+                setAdsPolicyConfirmed(false);
               }}
             />
           )}
           {sourceType === "hosted" && hostedPreviewUrl && (
             <HostedGamePreview title={`${gameTitle.trim() || "Game"} hosted draft`} url={hostedPreviewUrl} onClose={() => setHostedPreviewUrl("")} />
           )}
+
+          <label className="rights-confirmation">
+            <input name="adsPolicyConfirmed" type="checkbox" required checked={adsPolicyConfirmed} onChange={(event) => setAdsPolicyConfirmed(event.currentTarget.checked)} />
+            <span>I confirm this game contains no third-party ad-network code or ad SDKs. Uploaded builds are scanned for recognized providers; hosted URLs are not fetched for static scanning and remain subject to manual review. PlayThox may show labelled first-party house promotions inside or around the player; those are not paid ads or developer revenue.</span>
+          </label>
 
           <label className="rights-confirmation">
             <input name="rightsConfirmed" type="checkbox" required checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.currentTarget.checked)} />

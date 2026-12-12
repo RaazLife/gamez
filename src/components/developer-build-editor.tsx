@@ -7,7 +7,7 @@ import { useDeveloperAuth } from "@/components/player-auth";
 import { HostedGamePreview } from "@/components/game-build-preview";
 import { isGamezOrigin, safeGameLaunchUrl } from "@/lib/game-source";
 import { siteUrl } from "@/lib/games";
-import { importGameZip, zipGameBuildFiles } from "@/lib/game-builder";
+import { findThirdPartyAdCode, importGameZip, removeRecognizedExternalAdScripts, zipGameBuildFiles } from "@/lib/game-builder";
 import { fetchBodyWithTimeout, fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
 import { uploadSignedArchiveWithTimeout } from "@/lib/upload-signed-archive";
 import type { BuildFiles } from "@/lib/game-build-preview";
@@ -29,7 +29,7 @@ type VersionDraft = {
   updatedAt: string;
 };
 type DraftApiResponse = { error?: string; draft?: VersionDraft; drafts?: VersionDraft[] };
-type VersionApiResponse = { error?: string; id?: string };
+type VersionApiResponse = { error?: string; id?: string; removedAdScripts?: number };
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
@@ -58,6 +58,8 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
   const [draftId, setDraftId] = useState("");
   const [loadingCurrentBuild, setLoadingCurrentBuild] = useState(false);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [adsPolicyConfirmed, setAdsPolicyConfirmed] = useState(false);
+  const [builderRemovedAdScripts, setBuilderRemovedAdScripts] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
@@ -151,10 +153,12 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
       if (!active || controller.signal.aborted) return;
       setInitializing(true);
       setFiles(null);
+      setBuilderRemovedAdScripts(0);
       setDraftId("");
       setHostedUrl("");
       setHostedPreviewUrl("");
       setRightsConfirmed(false);
+      setAdsPolicyConfirmed(false);
       setErrorMessage("");
       setStatusMessage("Checking for a saved version draft…");
       void initializeEditor();
@@ -168,6 +172,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
   function updateSubmissionType(nextType: "hosted" | "uploaded") {
     setSubmissionType(nextType);
     setRightsConfirmed(false);
+    setAdsPolicyConfirmed(false);
     setHostedPreviewUrl("");
     setErrorMessage("");
     setStatusMessage("");
@@ -272,9 +277,26 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
   }
 
   async function submitVersion() {
-    if (!client || busy || draftBusy || initializing || !rightsConfirmed) return;
+    if (!client || busy || draftBusy || initializing || !rightsConfirmed || !adsPolicyConfirmed) return;
     if (submissionType === "uploaded" && (!files || !Object.hasOwn(files, "index.html"))) return;
     if (submissionType === "hosted" && !hostedUrl.trim()) return;
+    let filesForSubmission = files;
+    let autoRemovedAdScripts = 0;
+    if (submissionType === "uploaded" && files) {
+      const sanitized = removeRecognizedExternalAdScripts(files);
+      filesForSubmission = sanitized.files;
+      autoRemovedAdScripts = sanitized.removed.length;
+      if (autoRemovedAdScripts > 0) {
+        setFiles(sanitized.files);
+        setStatusMessage(`Automatically removed ${autoRemovedAdScripts} recognized external ad script${autoRemovedAdScripts === 1 ? "" : "s"}; testing the cleaned build before submission…`);
+      }
+      const adFindings = findThirdPartyAdCode(sanitized.files);
+      if (adFindings.length > 0) {
+        const detectedPaths = [...new Set(adFindings.map((finding) => finding.path).filter((path): path is string => Boolean(path)))];
+        setErrorMessage(`Potential third-party ad code remains in ${detectedPaths.join(", ")}. PlayThox removes standalone recognized provider script tags, but bundled, inline, or dynamic code must be removed by the developer.`);
+        return;
+      }
+    }
     setBusy(true);
     setErrorMessage("");
     setStatusMessage(submissionType === "hosted" ? "Checking the hosted update…" : "Packaging this build locally…");
@@ -286,7 +308,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
           {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ sourceUrl, rightsConfirmed, draftId: draftId || undefined }),
+            body: JSON.stringify({ sourceUrl, rightsConfirmed, adsPolicyConfirmed, draftId: draftId || undefined }),
             cache: "no-store",
           },
           { timeoutMs: 20_000, timeoutMessage: "The version request took too long. Check your developer dashboard before retrying." },
@@ -297,7 +319,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
         return;
       }
 
-      const zipBytes = await zipGameBuildFiles(files as BuildFiles);
+      const zipBytes = await zipGameBuildFiles(filesForSubmission as BuildFiles);
       if (zipBytes.byteLength > maxZipBytes) throw new Error("The packaged build exceeds the 50 MB upload limit.");
       const archiveBuffer = new ArrayBuffer(zipBytes.byteLength);
       new Uint8Array(archiveBuffer).set(zipBytes);
@@ -336,14 +358,18 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ buildObjectPath: ticket.path, rightsConfirmed, draftId: draftId || undefined }),
+          body: JSON.stringify({ buildObjectPath: ticket.path, rightsConfirmed, adsPolicyConfirmed, draftId: draftId || undefined }),
           cache: "no-store",
         },
         { timeoutMs: 20_000, timeoutMessage: "The version request took too long. Check your developer dashboard before retrying." },
       );
       const result = (rawResult ?? {}) as VersionApiResponse;
       if (!submitResponse.ok || !result.id) throw new Error(result.error || "The version update could not be sent for review.");
-      onComplete(`“${game.title}” version update submitted for private review. The live game stays unchanged until a reviewer approves and separately releases it.`);
+      const serverRemovedAdScripts = typeof result.removedAdScripts === "number" && Number.isSafeInteger(result.removedAdScripts) && result.removedAdScripts > 0
+        ? result.removedAdScripts
+        : 0;
+      const removedAdScriptCount = builderRemovedAdScripts + autoRemovedAdScripts + serverRemovedAdScripts;
+      onComplete(`“${game.title}” version update submitted for private review.${removedAdScriptCount > 0 ? ` PlayThox automatically removed ${removedAdScriptCount} recognized external ad script tag${removedAdScriptCount === 1 ? "" : "s"}.` : ""} The live game stays unchanged until a reviewer approves and separately releases it.`);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not submit this version update.");
       setStatusMessage("");
@@ -384,15 +410,18 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
           onFilesChange={(nextFiles) => {
             setFiles(nextFiles);
             setRightsConfirmed(false);
+            setAdsPolicyConfirmed(false);
           }}
           previewId={`version-preview-${game.id}`}
           disabled={busy || draftBusy || loadingCurrentBuild || initializing}
           allowStarter={false}
+          onBuildReplaced={() => setBuilderRemovedAdScripts(0)}
+          onAdScriptsRemoved={(count) => setBuilderRemovedAdScripts((current) => current + count)}
         />
       ) : (
         <label className="developer-build-hosted-field">
           <span>New public HTTPS game URL</span>
-          <input type="url" value={hostedUrl} onChange={(event) => { setHostedUrl(event.currentTarget.value); setHostedPreviewUrl(""); setRightsConfirmed(false); }} disabled={busy || draftBusy || initializing} maxLength={2048} placeholder="https://your-host.example/game/" />
+          <input type="url" value={hostedUrl} onChange={(event) => { setHostedUrl(event.currentTarget.value); setHostedPreviewUrl(""); setRightsConfirmed(false); setAdsPolicyConfirmed(false); }} disabled={busy || draftBusy || initializing} maxLength={2048} placeholder="https://your-host.example/game/" />
           <small>Use a separate public host, not the PlayThox site origin. Your current version stays live until review and a separate release approval.</small>
         </label>
       )}
@@ -400,10 +429,16 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
       {errorMessage && <p className="developer-dashboard-message developer-dashboard-error" role="alert">{errorMessage}</p>}
       {statusMessage && <p className="developer-dashboard-message developer-dashboard-success" role="status">{statusMessage}</p>}
       {canSubmit && (
-        <label className="developer-version-rights">
-          <input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.currentTarget.checked)} disabled={busy || draftBusy || initializing} />
-          <span>I own or have permission to submit this version, including its code and assets, for PlayThox review.</span>
-        </label>
+        <>
+          <label className="developer-version-rights">
+            <input type="checkbox" checked={adsPolicyConfirmed} onChange={(event) => setAdsPolicyConfirmed(event.currentTarget.checked)} disabled={busy || draftBusy || initializing} />
+            <span>I confirm this version contains no third-party ad-network code or ad SDKs. Uploaded builds are statically scanned for recognized providers; hosted URLs require manual review. PlayThox house promotions may appear in or around the player and are not paid ads or developer revenue.</span>
+          </label>
+          <label className="developer-version-rights">
+            <input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.currentTarget.checked)} disabled={busy || draftBusy || initializing} />
+            <span>I own or have permission to submit this version, including its code and assets, for PlayThox review.</span>
+          </label>
+        </>
       )}
       <div className="developer-build-editor-actions">
         {submissionType === "hosted" && (
@@ -413,7 +448,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
           {draftBusy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
           {draftBusy ? "Saving draft…" : draftId ? "Save draft changes" : "Save private draft"}
         </button>
-        <button className="button button-primary" type="button" onClick={() => void submitVersion()} disabled={!canSubmit || !rightsConfirmed || busy || draftBusy || initializing}>
+        <button className="button button-primary" type="button" onClick={() => void submitVersion()} disabled={!canSubmit || !rightsConfirmed || !adsPolicyConfirmed || busy || draftBusy || initializing}>
           {busy ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
           {busy ? "Preparing update…" : "Submit version for review"}
         </button>

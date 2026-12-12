@@ -78,6 +78,7 @@ type ApiBody = {
   token?: string;
   bucket?: string;
   status?: string;
+  removedAdScripts?: number;
   profile?: DeveloperProfile | null;
   changeRequest?: DeveloperProfileChangeRequest | null;
 };
@@ -336,7 +337,7 @@ export function DeveloperDashboard() {
   async function requestVersionRollback(game: DeveloperGame, version: GameVersion) {
     if (!user || busyId || version.versionNumber === game.currentVersionNumber) return;
     const confirmed = window.confirm(
-      `Confirm that you have the rights to restore this previously released build. Send version ${version.versionNumber} of “${game.title}” to admin review? The current live version will stay unchanged until the request is approved and separately released.`,
+      `Confirm that you have the rights to restore this previously released build and that it contains no third-party ad code. PlayThox may show labelled first-party house promotions in or around the player; they are not paid ads or developer revenue. Send version ${version.versionNumber} of “${game.title}” to admin review? The current live version will stay unchanged until the request is approved and separately released.`,
     );
     if (!confirmed) return;
 
@@ -347,12 +348,13 @@ export function DeveloperDashboard() {
       const response = await fetch(`/api/developers/games/${encodeURIComponent(game.id)}/versions/rollback`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ versionNumber: version.versionNumber, rightsConfirmed: true }),
+        body: JSON.stringify({ versionNumber: version.versionNumber, rightsConfirmed: true, adsPolicyConfirmed: true }),
         cache: "no-store",
       });
       const body = await readBody(response);
       if (!response.ok) throw new Error(body.error || "Could not submit the rollback for review.");
-      setStatusMessage(`Your request to restore version ${version.versionNumber} of “${game.title}” is in admin review. The current live version is unchanged until a separate release.`);
+      const removedAdScripts = Number.isSafeInteger(body.removedAdScripts) && (body.removedAdScripts ?? 0) > 0 ? body.removedAdScripts ?? 0 : 0;
+      setStatusMessage(`Your request to restore version ${version.versionNumber} of “${game.title}” is in admin review. The current live version is unchanged until a separate release.${removedAdScripts > 0 ? ` PlayThox removed ${removedAdScripts} recognized external ad script tag${removedAdScripts === 1 ? "" : "s"} from the private rollback copy.` : ""}`);
       await loadDashboard(user.id);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not submit the rollback for review.");
