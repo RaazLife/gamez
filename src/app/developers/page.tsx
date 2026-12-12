@@ -30,6 +30,7 @@ export default function DevelopersPage() {
               <Link className="button button-primary" href="/developers/dashboard">Open developer dashboard <ArrowRight size={16} aria-hidden="true" /></Link>
               <Link className="button button-quiet" href="/submit-game">Submit a game <ArrowRight size={15} aria-hidden="true" /></Link>
               <Link className="button button-quiet" href="/developers/docs">Integration handbook <ArrowRight size={15} aria-hidden="true" /></Link>
+              <Link className="button button-quiet" href="/developers/docs#partner-api">Partner catalog API <ArrowRight size={15} aria-hidden="true" /></Link>
               <span><ShieldCheck size={15} aria-hidden="true" /> Review and written rights required</span>
             </div>
           </section>

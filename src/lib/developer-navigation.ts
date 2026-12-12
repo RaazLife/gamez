@@ -3,6 +3,7 @@ export const DEVELOPER_SECTIONS = [
   "new-game",
   "games",
   "analytics",
+  "api-access",
   "submissions",
   "profile",
 ] as const;

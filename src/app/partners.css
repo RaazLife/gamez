@@ -2493,3 +2493,127 @@
   .player-dashboard-page #player-game-activity,
   .player-dashboard-page #player-saved-progress { scroll-margin-top: 76px; }
 }
+
+.developer-api-access { display: grid; gap: 14px; }
+.developer-api-intro,
+.developer-api-endpoint-panel,
+.developer-api-key-guidance article,
+.developer-api-example-grid article,
+.developer-api-create-panel,
+.developer-api-integration-card,
+.developer-api-onetime,
+.developer-api-future-note { border: 1px solid #e5e8de; border-radius: 13px; background: #fffefa; }
+.developer-api-intro { display: grid; grid-template-columns: 44px minmax(0,1fr); gap: 13px; align-items: start; padding: 19px; }
+.developer-api-intro-icon { display: grid; place-items: center; width: 42px; height: 42px; color: #4a6b38; background: #edf4e6; border-radius: 12px; }
+.developer-api-intro .article-index,
+.developer-api-onetime .article-index { color: #778562; font-size: 8px; letter-spacing: .8px; }
+.developer-api-intro h2 { margin: 6px 0 5px; color: #29372b; font-size: clamp(19px, 2.5vw, 25px); letter-spacing: -.6px; }
+.developer-api-intro p { max-width: 760px; margin: 0; color: #687365; font-size: 11px; line-height: 1.7; }
+.developer-api-endpoint-panel { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 13px 16px; background: #f7f9f3; }
+.developer-api-endpoint-panel > div { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.developer-api-endpoint-panel .article-index { color: #758063; font-size: 8px; }
+.developer-api-endpoint-panel strong { padding: 4px 7px; color: #31553d; background: #e4f0df; border-radius: 5px; font-size: 8px; letter-spacing: .5px; }
+.developer-api-endpoint-panel code,
+.developer-api-example-grid pre,
+.developer-api-response-note code,
+.developer-api-onetime-key code,
+.developer-api-origin-list code,
+.developer-api-key-copy code { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+.developer-api-endpoint-panel code { color: #2f4939; font-size: 10px; }
+.developer-api-rate-note { color: #74806f; font-size: 9px; }
+.developer-api-key-guidance { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.developer-api-key-guidance article { display: grid; grid-template-columns: 29px minmax(0,1fr); gap: 9px; padding: 12px; }
+.developer-api-key-guidance article > span { display: grid; place-items: center; width: 28px; height: 28px; color: #536c45; background: #f0f4ea; border-radius: 8px; }
+.developer-api-key-guidance strong { color: #384534; font-size: 10px; }
+.developer-api-key-guidance p { margin: 4px 0 0; color: #727b6e; font-size: 9px; line-height: 1.6; }
+.developer-api-example-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.developer-api-example-grid article { min-width: 0; padding: 12px; }
+.developer-api-example-grid .article-index { color: #778562; font-size: 8px; }
+.developer-api-example-grid pre { margin: 9px 0 0; padding: 10px; overflow-x: auto; color: #eaf2e7; background: #26382e; border-radius: 8px; font-size: 9px; line-height: 1.6; white-space: pre-wrap; }
+.developer-api-response-note { margin: -5px 2px 0; color: #758070; font-size: 9px; line-height: 1.6; }
+.developer-api-response-note code { color: #45643e; font-size: 9px; }
+.developer-api-create-panel { padding: 15px; }
+.developer-api-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 11px; }
+.developer-api-section-heading .article-index { color: #778562; font-size: 8px; }
+.developer-api-section-heading h3 { margin: 4px 0 0; color: #344132; font-size: 15px; letter-spacing: -.25px; }
+.developer-api-section-heading > span { color: #7d8477; font-size: 9px; }
+.developer-api-create-form { display: grid; gap: 11px; }
+.developer-api-create-form label,
+.developer-api-edit-form label { display: grid; gap: 5px; color: #53604f; font-size: 9px; font-weight: 700; }
+.developer-api-create-form label > span { color: #7d8578; font-size: 8px; font-weight: 500; }
+.developer-api-create-form input,
+.developer-api-create-form textarea,
+.developer-api-edit-form input,
+.developer-api-edit-form textarea { width: 100%; min-width: 0; padding: 9px 10px; color: #354234; background: #fff; border: 1px solid #dfe4d9; border-radius: 8px; font: inherit; font-size: 10px; outline: none; }
+.developer-api-create-form input:focus,
+.developer-api-create-form textarea:focus,
+.developer-api-edit-form input:focus,
+.developer-api-edit-form textarea:focus { border-color: #89a77a; box-shadow: 0 0 0 3px rgba(137,167,122,.13); }
+.developer-api-create-form textarea,
+.developer-api-edit-form textarea { resize: vertical; line-height: 1.6; }
+.developer-api-form-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.developer-api-form-footer p { max-width: 620px; margin: 0; color: #778071; font-size: 9px; line-height: 1.6; }
+.developer-api-form-footer .button,
+.developer-api-edit-form .button { min-height: 36px; padding: 0 11px; font-size: 9px; }
+.developer-api-onetime { padding: 14px; background: #f8fbf3; border-color: #cfdfc5; }
+.developer-api-onetime-heading { display: grid; grid-template-columns: 29px minmax(0,1fr) 28px; gap: 9px; align-items: start; }
+.developer-api-onetime-heading > span { display: grid; place-items: center; width: 28px; height: 28px; color: #406544; background: #e3f1df; border-radius: 50%; }
+.developer-api-onetime-heading h3 { margin: 3px 0 3px; color: #334a36; font-size: 14px; }
+.developer-api-onetime-heading p { margin: 0; color: #6c786b; font-size: 9px; line-height: 1.55; }
+.developer-api-dismiss { display: grid; place-items: center; width: 27px; height: 27px; color: #687564; background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
+.developer-api-dismiss:hover { background: #eaf2e5; }
+.developer-api-onetime-list { display: grid; gap: 8px; margin-top: 12px; }
+.developer-api-onetime-key { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 9px; align-items: center; padding: 9px; background: #fff; border: 1px solid #e0e8d9; border-radius: 8px; }
+.developer-api-onetime-key > div { display: grid; gap: 5px; min-width: 0; }
+.developer-api-onetime-key strong { color: #465441; font-size: 9px; }
+.developer-api-onetime-key code { color: #25382e; font-size: 9px; user-select: all; }
+.developer-api-onetime-key .button { min-height: 32px; padding: 0 9px; font-size: 9px; }
+.developer-api-integrations { display: grid; gap: 10px; }
+.developer-api-integrations > .developer-api-section-heading { margin: 0; }
+.developer-api-integrations > .developer-api-section-heading .button { min-height: 32px; padding: 0 9px; font-size: 9px; }
+.developer-api-empty { min-height: 75px; display: flex; justify-content: center; align-items: center; gap: 8px; padding: 16px; color: #7b8476; background: #fffefa; border: 1px dashed #dce2d6; border-radius: 10px; font-size: 10px; }
+.developer-api-integration-list { display: grid; gap: 10px; }
+.developer-api-integration-card { padding: 13px; }
+.developer-api-integration-card-revoked { background: #f8f8f5; opacity: .78; }
+.developer-api-integration-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.developer-api-integration-heading > div:first-child { display: grid; justify-items: start; gap: 4px; }
+.developer-api-integration-heading h4 { margin: 0; color: #354333; font-size: 13px; }
+.developer-api-integration-heading small { color: #7b8377; font-size: 8px; }
+.developer-api-state { padding: 3px 7px; color: #86654c; background: #f5eee3; border-radius: 999px; font-size: 7px; font-weight: 800; text-transform: uppercase; }
+.developer-api-state-active { color: #3d663e; background: #e6f2e3; }
+.developer-api-card-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.developer-api-card-actions .button { min-height: 30px; padding: 0 8px; font-size: 8px; }
+.developer-api-danger-button { color: #8a544b; }
+.developer-api-origin-list { display: grid; gap: 6px; margin-top: 12px; padding: 9px; background: #f8f9f4; border-radius: 8px; }
+.developer-api-origin-list > strong { color: #697361; font-size: 8px; }
+.developer-api-origin-list > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.developer-api-origin-list code { padding: 4px 6px; color: #43523c; background: #edf1e8; border-radius: 4px; font-size: 8px; }
+.developer-api-edit-form { display: grid; gap: 9px; margin-top: 12px; padding: 10px; background: #f8f9f4; border-radius: 8px; }
+.developer-api-edit-form > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.developer-api-key-list { display: grid; gap: 7px; margin-top: 9px; }
+.developer-api-key-row { display: grid; grid-template-columns: 27px minmax(0,1fr) auto; gap: 8px; align-items: center; padding: 9px 0; border-bottom: 1px solid #eff0ea; }
+.developer-api-key-row:last-child { border-bottom: 0; }
+.developer-api-key-row-revoked { opacity: .6; }
+.developer-api-key-icon { display: grid; place-items: center; width: 26px; height: 26px; color: #62724e; background: #f0f3e9; border-radius: 7px; }
+.developer-api-key-copy { display: grid; gap: 3px; min-width: 0; }
+.developer-api-key-copy strong { color: #4b5845; font-size: 9px; }
+.developer-api-key-copy code { color: #5c6855; font-size: 8px; }
+.developer-api-key-copy small { color: #899084; font-size: 8px; }
+.developer-api-card-footnote { margin: 7px 0 0; color: #80877b; font-size: 8px; line-height: 1.55; }
+.developer-api-future-note { display: flex; align-items: flex-start; gap: 9px; padding: 11px 12px; color: #6e6b59; background: #fbf9f3; border-color: #ede7d9; }
+.developer-api-future-note > svg { flex: 0 0 auto; margin-top: 1px; color: #8b805e; }
+.developer-api-future-note p { margin: 0; font-size: 9px; line-height: 1.6; }
+.developer-api-future-note strong { color: #554d3a; }
+@media (max-width: 700px) {
+  .developer-api-key-guidance,
+  .developer-api-example-grid { grid-template-columns: 1fr; }
+  .developer-api-endpoint-panel,
+  .developer-api-form-footer { align-items: flex-start; flex-direction: column; }
+  .developer-api-endpoint-panel { gap: 6px; }
+  .developer-api-form-footer .button { align-self: flex-start; }
+  .developer-api-integration-heading { flex-direction: column; }
+  .developer-api-key-row { grid-template-columns: 25px minmax(0,1fr); }
+  .developer-api-key-row > .developer-api-card-actions { grid-column: 2; }
+  .developer-api-onetime-key { grid-template-columns: 1fr; }
+  .developer-api-onetime-key .button { justify-self: start; }
+}
