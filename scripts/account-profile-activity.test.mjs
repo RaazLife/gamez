@@ -15,22 +15,26 @@ const temporaryDirectory = mkdtempSync(join(tmpdir(), "gamez-account-profile-act
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 for (const [sourcePath, outputName] of [
+  ["src/lib/account-profile-types.ts", "account-profile-types.cjs"],
   ["src/lib/account-profile.ts", "account-profile.cjs"],
   ["src/lib/player-profile.ts", "player-profile.cjs"],
   ["src/lib/account-activity-parser.ts", "account-activity-parser.cjs"],
 ]) {
-  const compiled = ts.transpileModule(read(sourcePath), {
+  const output = ts.transpileModule(read(sourcePath), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
+  const compiled = output.replace('require("@/lib/account-profile-types")', 'require("./account-profile-types.cjs")');
   writeFileSync(join(temporaryDirectory, outputName), compiled);
 }
 
+const { ACCOUNT_GENDER_OPTIONS } = require(join(temporaryDirectory, "account-profile-types.cjs"));
 const { validateAccountProfile } = require(join(temporaryDirectory, "account-profile.cjs"));
 const { DEFAULT_PLAYER_PROFILE, createDefaultPlayerUsername, shapePlayerProfile, validatePlayerProfile } = require(join(temporaryDirectory, "player-profile.cjs"));
 const { captureAccountRequestDetails } = require(join(temporaryDirectory, "account-activity-parser.cjs"));
 const migration = read("supabase/migrations/20261211021037_add_account_profiles_and_auth_activity.sql");
 const playerProfileMigration = read("supabase/migrations/20261212021634_add_player_profile_identity.sql");
 const playerStreakMigration = read("supabase/migrations/20261212032501_add_player_streaks_and_public_leaderboard.sql");
+const privateGenderMigration = read("supabase/migrations/20261212035732_add_private_account_gender.sql");
 const signup = read("src/lib/account-signup.ts");
 const activityApi = read("src/app/api/account/activity/route.ts");
 const playerProfileApi = read("src/app/api/account/profile/route.ts");
@@ -49,9 +53,11 @@ const authProvider = read("src/components/player-auth.tsx");
 after(() => rmSync(temporaryDirectory, { recursive: true, force: true }));
 
 test("account profile validation normalizes names and validates optional developer contact details", () => {
-  const result = validateAccountProfile({ fullName: "  Ada   Lovelace  ", country: "  India ", phone: "+91 (98765) 43210" });
+  const result = validateAccountProfile({ fullName: "  Ada   Lovelace  ", country: "  India ", phone: "+91 (98765) 43210", gender: "woman" });
   assert.equal(result.ok, true);
-  assert.deepEqual(result.profile, { fullName: "Ada Lovelace", country: "India", phone: "+91 (98765) 43210" });
+  assert.deepEqual(result.profile, { fullName: "Ada Lovelace", country: "India", phone: "+91 (98765) 43210", gender: "woman" });
+  assert.equal(validateAccountProfile({ fullName: "Ada Lovelace", gender: "" }).profile.gender, null);
+  assert.match(validateAccountProfile({ fullName: "Ada Lovelace", gender: "custom" }).error, /gender options/i);
   assert.match(validateAccountProfile({ fullName: "A", country: "India", phone: "9876543" }).error, /full name/i);
   assert.match(validateAccountProfile({ fullName: "Ada Lovelace", country: "India", phone: "abc12345" }).error, /phone number/i);
   assert.match(validateAccountProfile({ fullName: "Ada Lovelace", country: "x".repeat(101), phone: "" }).error, /country/i);
@@ -62,6 +68,7 @@ test("player profile handles are normalized, validated, and backed by fixed avat
   assert.equal(DEFAULT_PLAYER_PROFILE.avatarId, "spark");
   assert.equal(DEFAULT_PLAYER_PROFILE.coverId, "aurora");
   assert.equal(DEFAULT_PLAYER_PROFILE.showOnLeaderboard, false);
+  assert.equal(DEFAULT_PLAYER_PROFILE.gender, null);
   assert.match(createDefaultPlayerUsername("A12b3456-c789-4abc-a123-123456789012"), /^player_[a-f0-9]{12}$/);
 
   const result = validatePlayerProfile({
@@ -69,6 +76,7 @@ test("player profile handles are normalized, validated, and backed by fixed avat
     fullName: "  Ada   Lovelace ",
     country: " India ",
     phone: "+91 (98765) 43210",
+    gender: "non_binary",
     avatarId: "fox",
     coverId: "sunset",
     showOnLeaderboard: true,
@@ -78,12 +86,15 @@ test("player profile handles are normalized, validated, and backed by fixed avat
     fullName: "Ada Lovelace",
     country: "India",
     phone: "+91 (98765) 43210",
+    gender: "non_binary",
     username: "arcade_fox",
     avatarId: "fox",
     coverId: "sunset",
     showOnLeaderboard: true,
   });
   assert.equal(validatePlayerProfile({ username: "valid_handle", avatarId: "fox", coverId: "sunset" }).profile.showOnLeaderboard, false);
+  assert.equal(validatePlayerProfile({ username: "valid_handle", avatarId: "fox", coverId: "sunset", gender: "" }).profile.gender, null);
+  assert.match(validatePlayerProfile({ username: "valid_handle", avatarId: "fox", coverId: "sunset", gender: "custom" }).error, /gender options/i);
   assert.match(validatePlayerProfile({ username: "valid_handle", avatarId: "fox", coverId: "sunset", showOnLeaderboard: "yes" }).error, /public leaderboard/i);
   assert.match(validatePlayerProfile({ username: "ab", avatarId: "fox", coverId: "sunset" }).error, /3–20/i);
   assert.match(validatePlayerProfile({ username: "player one", avatarId: "fox", coverId: "sunset" }).error, /3–20/i);
@@ -94,6 +105,7 @@ test("player profile handles are normalized, validated, and backed by fixed avat
     fullName: null,
     country: null,
     phone: null,
+    gender: null,
     username: "player_abc123",
     avatarId: "spark",
     coverId: "aurora",
@@ -113,6 +125,27 @@ test("player profile schema backfills unique handles and restricts editable pres
   assert.match(playerProfileMigration, /role = 'developer' and username is null/i);
   assert.match(playerProfileMigration, /'spark', 'fox', 'owl', 'bot', 'cat', 'trophy', 'rocket', 'gamepad'/i);
   assert.match(playerProfileMigration, /'aurora', 'sunset', 'summit', 'arcade', 'forest', 'moonlit'/i);
+});
+
+test("gender is optional, restricted to inclusive choices, and excluded from public leaderboard data", () => {
+  assert.deepEqual(ACCOUNT_GENDER_OPTIONS.map((option) => option.label), ["Woman", "Man", "Non-binary", "Another identity", "Prefer not to say"]);
+  assert.equal(validateAccountProfile({ fullName: "Ada Lovelace", gender: "another_identity" }).profile.gender, "another_identity");
+  assert.equal(validateAccountProfile({ fullName: "Ada Lovelace", gender: "prefer_not_to_say" }).profile.gender, "prefer_not_to_say");
+  assert.match(privateGenderMigration, /add column if not exists gender text/i);
+  assert.match(privateGenderMigration, /gender is null[\s\S]*?'woman', 'man', 'non_binary', 'another_identity', 'prefer_not_to_say'/i);
+  assert.match(privateGenderMigration, /never include this field in public profile or leaderboard responses/i);
+  assert.match(migration, /revoke all on public\.account_profiles from public, anon, authenticated/i);
+  const publicLeaderboard = playerStreakMigration.slice(playerStreakMigration.indexOf("create or replace function public.get_public_player_leaderboard"));
+  assert.doesNotMatch(publicLeaderboard, /gender/i);
+  assert.match(playerAccountApi, /full_name,country,phone,gender,username,avatar_id,cover_id,leaderboard_opt_in/);
+  assert.match(playerProfileApi, /gender: validation\.profile\.gender/);
+  assert.match(developerProfileApi, /full_name,country,phone,gender/);
+  assert.match(developerProfileApi, /gender: row\.gender/);
+  assert.match(developerAccountApi, /gender: profile\.gender/);
+  assert.match(playerPage, /Private to your account; never shown on profiles or leaderboards/);
+  assert.match(developerPage, /gender selection is never displayed publicly/);
+  assert.doesNotMatch(adminPlayerApi, /gender/);
+  assert.doesNotMatch(adminDeveloperApi, /gender/);
 });
 
 test("public leaderboard visibility is opt-in and streak activity days stay private", () => {

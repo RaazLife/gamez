@@ -34,7 +34,7 @@ export async function GET() {
       .limit(500),
     player.database
       .from("account_profiles")
-      .select("full_name,country,phone,username,avatar_id,cover_id,leaderboard_opt_in")
+      .select("full_name,country,phone,gender,username,avatar_id,cover_id,leaderboard_opt_in")
       .eq("user_id", player.user.id)
       .eq("role", "player")
       .maybeSingle(),

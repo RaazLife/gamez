@@ -1,4 +1,5 @@
-import type { PlayerProfileDetails } from "@/lib/account-profile-types";
+import { isAccountGender } from "@/lib/account-profile-types";
+import type { AccountGender, PlayerProfileDetails } from "@/lib/account-profile-types";
 
 export const PLAYER_AVATAR_IDS = ["spark", "fox", "owl", "bot", "cat", "trophy", "rocket", "gamepad"] as const;
 export const PLAYER_COVER_IDS = ["aurora", "sunset", "summit", "arcade", "forest", "moonlit"] as const;
@@ -13,6 +14,7 @@ export const DEFAULT_PLAYER_PROFILE: PlayerProfileDetails = {
   fullName: null,
   country: null,
   phone: null,
+  gender: null,
   username: "",
   avatarId: DEFAULT_PLAYER_AVATAR_ID,
   coverId: DEFAULT_PLAYER_COVER_ID,
@@ -41,11 +43,13 @@ export function shapePlayerProfile(row: Record<string, unknown> | null, userId: 
   const fullName = typeof row?.full_name === "string" ? row.full_name : null;
   const country = typeof row?.country === "string" ? row.country : null;
   const phone = typeof row?.phone === "string" ? row.phone : null;
+  const gender = isAccountGender(row?.gender) ? row.gender : null;
   const username = normalizePlayerUsername(row?.username) || createDefaultPlayerUsername(userId);
   return {
     fullName,
     country,
     phone,
+    gender,
     username,
     avatarId: isPlayerAvatarId(row?.avatar_id) ? row.avatar_id : DEFAULT_PLAYER_AVATAR_ID,
     coverId: isPlayerCoverId(row?.cover_id) ? row.cover_id : DEFAULT_PLAYER_COVER_ID,
@@ -97,6 +101,12 @@ export function validatePlayerProfile(input: unknown): PlayerProfileValidation {
     return { ok: false, error: "Enter a phone number with 7–15 digits." };
   }
 
+  const genderValue = values.gender;
+  if (genderValue !== undefined && genderValue !== null && genderValue !== "" && !isAccountGender(genderValue)) {
+    return { ok: false, error: "Choose one of the available gender options or leave it blank." };
+  }
+  const gender: AccountGender | null = isAccountGender(genderValue) ? genderValue : null;
+
   if (!isPlayerAvatarId(values.avatarId)) {
     return { ok: false, error: "Choose one of the available player avatars." };
   }
@@ -112,6 +122,7 @@ export function validatePlayerProfile(input: unknown): PlayerProfileValidation {
       fullName: fullName || null,
       country: country || null,
       phone: phone || null,
+      gender,
       username,
       avatarId: values.avatarId,
       coverId: values.coverId,

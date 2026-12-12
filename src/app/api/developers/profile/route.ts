@@ -16,6 +16,7 @@ function shapeAccountProfile(profile: Record<string, unknown> | null) {
     fullName: profile.full_name,
     country: profile.country,
     phone: profile.phone,
+    gender: profile.gender,
   };
 }
 
@@ -62,7 +63,7 @@ export async function GET() {
       .maybeSingle(),
     developer.database
       .from("account_profiles")
-      .select("full_name,country,phone")
+      .select("full_name,country,phone,gender")
       .eq("user_id", developer.user.id)
       .eq("role", "developer")
       .maybeSingle(),

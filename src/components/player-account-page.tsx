@@ -7,6 +7,7 @@ import { ArrowRight, Clock3, Flame, Gamepad2, LoaderCircle, RefreshCw, Save, Shi
 import { AccountAuthActivity } from "@/components/account-auth-activity";
 import { BrandWatermark } from "@/components/brand-watermark";
 import { usePlayerAuth } from "@/components/player-auth";
+import { ACCOUNT_GENDER_OPTIONS } from "@/lib/account-profile-types";
 import type { AccountAuthActivitySummary, PlayerProfileDetails } from "@/lib/account-profile-types";
 import type { PlayerStreakSummary } from "@/lib/player-streaks";
 import { DEFAULT_PLAYER_PROFILE, createDefaultPlayerUsername, type PlayerAvatarId, type PlayerCoverId } from "@/lib/player-profile";
@@ -126,6 +127,7 @@ export function PlayerAccountPage() {
         fullName: body.profile?.fullName ?? body.account?.displayName ?? null,
         country: body.profile?.country ?? null,
         phone: body.profile?.phone ?? null,
+        gender: body.profile?.gender ?? null,
         username: body.profile?.username || createDefaultPlayerUsername(requestedUserId),
         avatarId: body.profile?.avatarId ?? DEFAULT_PLAYER_PROFILE.avatarId,
         coverId: body.profile?.coverId ?? DEFAULT_PLAYER_PROFILE.coverId,
@@ -254,13 +256,14 @@ export function PlayerAccountPage() {
 
       <section className="player-self-profile" id="player-profile-editor" aria-labelledby="player-self-profile-title">
         <div className="account-section-heading"><span className="account-panel-icon"><UserRound size={17} aria-hidden="true" /></span><div><span className="article-index">YOUR PLAYER ID</span><h3 id="player-self-profile-title">Personalize your profile</h3></div></div>
-        <p className="player-profile-editor-note">Choose a handle, avatar, and cover for your account. Your email and sign-in details remain private.</p>
+        <p className="player-profile-editor-note">Choose a handle, avatar, and cover for your account. Your email and sign-in details remain private. Any gender selection is private and is never shown publicly.</p>
         <form className="player-profile-form" onSubmit={(event) => void saveProfile(event)}>
           <div className="player-profile-form-grid">
             <label className="form-field"><span>Username <i>*</i></span><div className="player-username-input"><span aria-hidden="true">@</span><input type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]+" autoComplete="username" value={hasLoadedAccount ? profileDraft.username : ""} onChange={(event) => { const username = event.currentTarget.value.toLowerCase().replace(/^@+/, ""); setProfileDraft((current) => ({ ...current, username })); }} placeholder="your_handle" disabled={profileSaving || !hasLoadedAccount} /></div><small>3–20 letters, numbers, or underscores. Usernames are unique.</small></label>
             <label className="form-field"><span>Full name <small>Optional</small></span><input type="text" maxLength={100} autoComplete="name" value={hasLoadedAccount ? profileDraft.fullName ?? "" : ""} onChange={(event) => { const fullName = event.currentTarget.value; setProfileDraft((current) => ({ ...current, fullName })); }} placeholder="Your full name" disabled={profileSaving || !hasLoadedAccount} /></label>
             <label className="form-field"><span>Country <small>Optional</small></span><input type="text" maxLength={100} autoComplete="country-name" value={hasLoadedAccount ? profileDraft.country ?? "" : ""} onChange={(event) => { const country = event.currentTarget.value; setProfileDraft((current) => ({ ...current, country })); }} placeholder="e.g. India" disabled={profileSaving || !hasLoadedAccount} /></label>
             <label className="form-field"><span>Phone number <small>Optional</small></span><input type="tel" maxLength={32} autoComplete="tel" value={hasLoadedAccount ? profileDraft.phone ?? "" : ""} onChange={(event) => { const phone = event.currentTarget.value; setProfileDraft((current) => ({ ...current, phone })); }} placeholder="+91 98765 43210" disabled={profileSaving || !hasLoadedAccount} /><small>Use an international prefix and 7–15 digits.</small></label>
+            <label className="form-field"><span>Gender <small>Optional</small></span><select value={hasLoadedAccount ? profileDraft.gender ?? "" : ""} onChange={(event) => { const gender = event.currentTarget.value; setProfileDraft((current) => ({ ...current, gender: gender ? gender as PlayerProfileDetails["gender"] : null })); }} disabled={profileSaving || !hasLoadedAccount}><option value="">Not specified</option>{ACCOUNT_GENDER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><small>Private to your account; never shown on profiles or leaderboards.</small></label>
           </div>
 
           <fieldset className="player-avatar-picker" disabled={profileSaving || !hasLoadedAccount}>
@@ -291,7 +294,7 @@ export function PlayerAccountPage() {
             />
             <span className="player-leaderboard-setting-copy">
               <strong>Show me on the public leaderboard</strong>
-              <small id="player-leaderboard-privacy-note">If enabled, only your @username, chosen avatar, and active-day total are shown. Your name, email, country, and phone stay private. You can opt out whenever you like.</small>
+              <small id="player-leaderboard-privacy-note">If enabled, only your @username, chosen avatar, and active-day total are shown. Your name, email, country, phone, and gender stay private. You can opt out whenever you like.</small>
             </span>
           </label>
 

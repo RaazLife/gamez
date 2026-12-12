@@ -25,6 +25,12 @@ const compiled = ts.transpileModule(source, {
 writeFileSync(compiledPath, compiled.outputText);
 const builder = require(compiledPath);
 const migration = readFileSync(new URL("../supabase/migrations/20261210020029_add_game_builder_previews_and_engagement.sql", import.meta.url), "utf8");
+const previewListRoute = readFileSync(new URL("../src/app/api/developers/previews/route.ts", import.meta.url), "utf8");
+const revokePreviewRoute = readFileSync(new URL("../src/app/api/developers/previews/[id]/route.ts", import.meta.url), "utf8");
+const previewLookup = readFileSync(new URL("../src/lib/game-preview-shares.ts", import.meta.url), "utf8");
+const sharedPreviewPage = readFileSync(new URL("../src/app/preview/[token]/page.tsx", import.meta.url), "utf8");
+const archiveRoute = readFileSync(new URL("../src/app/api/game-previews/[token]/archive/route.ts", import.meta.url), "utf8");
+const builderComponent = readFileSync(new URL("../src/components/html5-game-builder.tsx", import.meta.url), "utf8");
 
 after(() => rmSync(temporaryDirectory, { recursive: true, force: true }));
 
@@ -82,6 +88,30 @@ test("engagement persistence is unique per player and game with private table ac
 test("preview link records persist only a token hash and have expiry", () => {
   assert.match(migration, /token_hash text not null unique/);
   assert.match(migration, /expires_at timestamptz not null/);
+  assert.match(migration, /revoked_at timestamptz/);
   assert.match(migration, /status in \('pending_upload', 'ready'\)/);
   assert.match(migration, /revoke all on public\.game_preview_shares from public, anon, authenticated/i);
+});
+
+test("developers can revoke only their own previews and public preview requests stop caching", () => {
+  assert.match(previewListRoute, /export async function GET\(\)/);
+  const previewListHandler = previewListRoute.slice(previewListRoute.indexOf("export async function GET"), previewListRoute.indexOf("export async function POST"));
+  assert.match(previewListHandler, /requireDeveloperAccount\(\)/);
+  assert.match(previewListHandler, /\.eq\("developer_user_id", developer\.user\.id\)/);
+  assert.match(previewListHandler, /\.select\("id,title,created_at,expires_at"\)/);
+  assert.doesNotMatch(previewListHandler, /token_hash|previewToken|object_path/);
+  assert.match(revokePreviewRoute, /requestHasSameOrigin\(request\)/);
+  assert.match(revokePreviewRoute, /requireDeveloperAccount\(\)/);
+  assert.match(revokePreviewRoute, /\.eq\("developer_user_id", developer\.user\.id\)/);
+  assert.match(revokePreviewRoute, /\.update\(\{ revoked_at: now \}\)/);
+  assert.match(previewLookup, /\.is\("revoked_at", null\)/);
+  assert.match(sharedPreviewPage, /findReadyGamePreview\(token\)/);
+  assert.match(archiveRoute, /findReadyGamePreview\(token\)/);
+  assert.match(archiveRoute, /latestPreview = await findReadyGamePreview\(token\)/);
+  assert.match(archiveRoute, /function json\(body: unknown, status: number\)[\s\S]*?headers: privateNoStoreHeaders/);
+  assert.match(archiveRoute, /if \(error \|\| !archive\) return json\(/);
+  assert.match(archiveRoute, /private, no-store, max-age=0/);
+  assert.match(builderComponent, /method: "DELETE"/);
+  assert.match(builderComponent, /Revoke link/);
+  assert.match(builderComponent, /Active share links/);
 });

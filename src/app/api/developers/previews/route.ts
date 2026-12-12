@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { developerJson, requireApprovedDeveloperAccount } from "@/lib/developer-auth";
+import { developerJson, requireApprovedDeveloperAccount, requireDeveloperAccount } from "@/lib/developer-auth";
 import { hashGamePreviewToken } from "@/lib/game-preview-shares";
 import { getMaximumZipBytes, getSubmissionBucket } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
@@ -9,6 +9,31 @@ export const dynamic = "force-dynamic";
 
 function cleanTitle(value: unknown) {
   return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, 80) : "";
+}
+
+export async function GET() {
+  const developer = await requireDeveloperAccount();
+  if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
+
+  const { data: previews, error } = await developer.database
+    .from("game_preview_shares")
+    .select("id,title,created_at,expires_at")
+    .eq("developer_user_id", developer.user.id)
+    .eq("status", "ready")
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error) return developerJson({ error: "Could not load your active preview links." }, 503);
+  return developerJson({
+    previews: (previews ?? []).map((preview) => ({
+      id: preview.id,
+      title: preview.title,
+      createdAt: preview.created_at,
+      expiresAt: preview.expires_at,
+    })),
+  });
 }
 
 export async function POST(request: Request) {

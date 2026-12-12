@@ -840,6 +840,28 @@
 .html5-builder-share-link > div { display: flex; align-items: center; gap: 6px; }
 .html5-builder-share-link a, .html5-builder-share-link button { min-height: 32px; padding: 0 9px; display: inline-flex; align-items: center; gap: 5px; color: #546c41; background: #f3f6ee; border: 1px solid #e0e8d7; border-radius: 6px; font: inherit; font-size: 8px; font-weight: 750; text-decoration: none; cursor: pointer; }
 .html5-builder-share-link small { grid-column: 1 / -1; color: #858e7f; font-size: 7px; }
+.html5-builder-share-manager { padding: 10px; display: grid; gap: 8px; background: #fafbf7; border: 1px solid #e3e9dc; border-radius: 8px; }
+.html5-builder-share-manager-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.html5-builder-share-manager-heading > div { min-width: 0; display: grid; gap: 3px; }
+.html5-builder-share-manager-heading strong { color: #53664a; font-size: 9px; }
+.html5-builder-share-manager-heading small { color: #818a7c; font-size: 7px; line-height: 1.5; }
+.html5-builder-share-manager-heading > button { min-height: 28px; padding: 0 8px; display: inline-flex; align-items: center; gap: 5px; color: #5d714b; background: #fff; border: 1px solid #dfe7d7; border-radius: 6px; font: inherit; font-size: 7px; font-weight: 750; cursor: pointer; }
+.html5-builder-share-manager-heading > button:disabled { opacity: .6; cursor: wait; }
+.html5-builder-share-empty { margin: 0; padding: 9px; color: #818a7c; background: #fff; border: 1px solid #edf0e8; border-radius: 6px; font-size: 8px; line-height: 1.5; }
+.html5-builder-share-list { margin: 0; padding: 0; display: grid; gap: 7px; list-style: none; }
+.html5-builder-share-card { min-width: 0; padding: 9px; display: grid; gap: 8px; background: #fff; border: 1px solid #e4e9df; border-radius: 7px; }
+.html5-builder-share-card-heading { min-width: 0; display: grid; gap: 3px; }
+.html5-builder-share-card-heading strong { overflow-wrap: anywhere; color: #46563f; font-size: 8px; }
+.html5-builder-share-card-heading small { color: #848d80; font-size: 7px; line-height: 1.45; }
+.html5-builder-share-url { min-width: 0; display: flex; flex-direction: column; gap: 4px; color: #718065; font-size: 7px; font-weight: 750; }
+.html5-builder-share-url input { width: 100%; min-height: 30px; padding: 6px 7px; color: #66725e; background: #fafbf7; border: 1px solid #e3e8df; border-radius: 5px; font: 7px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.html5-builder-share-url-note { margin: 0; padding: 7px; color: #858e7f; background: #fafbf7; border: 1px solid #edf0e8; border-radius: 5px; font-size: 7px; line-height: 1.5; }
+.html5-builder-share-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.html5-builder-share-actions a, .html5-builder-share-actions button { min-height: 30px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: #546c41; background: #f3f6ee; border: 1px solid #e0e8d7; border-radius: 6px; font: inherit; font-size: 7px; font-weight: 750; text-decoration: none; cursor: pointer; }
+.html5-builder-share-actions .html5-builder-share-revoke { margin-left: auto; color: #87564f; background: #fff8f6; border-color: #eadbd6; }
+.html5-builder-share-link .html5-builder-share-revoke { color: #87564f; background: #fff8f6; border-color: #eadbd6; }
+.html5-builder-share-actions .html5-builder-share-url-note { min-width: 0; flex: 1; }
+.html5-builder-share-link button:disabled, .html5-builder-share-actions button:disabled { opacity: .6; cursor: wait; }
 .shared-preview-page { min-height: 100vh; padding: clamp(24px, 5vw, 56px) 18px 48px; background: #f4f4ee; }
 .shared-preview-shell { width: min(100%, 1040px); margin: 0 auto; padding: clamp(18px, 4vw, 34px); background: #fffefa; border: 1px solid #e0e5d9; border-radius: 18px; box-shadow: 0 18px 60px rgba(35,48,37,.06); }
 .shared-preview-back { display: inline-flex; align-items: center; gap: 6px; color: #6d7d5c; font-size: 9px; font-weight: 750; text-decoration: none; }
@@ -941,6 +963,11 @@
   .html5-builder-share-link > div { align-items: stretch; }
   .html5-builder-share-link > div > * { flex: 1; justify-content: center; }
   .html5-builder-share-link small { grid-column: auto; }
+  .html5-builder-share-manager-heading { align-items: stretch; flex-direction: column; }
+  .html5-builder-share-manager-heading > button { justify-content: center; }
+  .html5-builder-share-actions { align-items: stretch; }
+  .html5-builder-share-actions > * { flex: 1; }
+  .html5-builder-share-actions .html5-builder-share-revoke { margin-left: 0; }
   .game-engagement-heading { align-items: flex-start; flex-direction: column; }
   .game-share-button { width: 100%; justify-content: center; }
   .game-engagement-summary { gap: 8px 13px; }
@@ -1164,7 +1191,7 @@
 .account-personal-form .button { min-height: 36px; flex: 0 0 auto; font-size: 8px; }
 .developer-personal-details { margin-top: 16px; padding: 15px; background: #f7f8f3; border: 1px solid #e7eae1; border-radius: 11px; }
 .developer-personal-details-copy { margin: 9px 0 0; color: #7d8778; font-size: 8px; line-height: 1.55; }
-.developer-personal-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 10px; }
+.developer-personal-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: 10px; }
 .developer-personal-form .form-field { min-width: 0; }
 .developer-personal-form .button { white-space: nowrap; }
 
@@ -1333,7 +1360,7 @@
 .player-self-profile-grid > div { min-height: 60px; padding: 9px; border-radius: 9px; }
 .player-self-profile-grid strong { font-size: 8px; }
 .account-personal-form { align-items: end; }
-.account-personal-form > .form-field > input { min-height: 39px; }
+.account-personal-form > .form-field > input, .account-personal-form > .form-field > select { min-height: 39px; }
 .account-personal-form > .button { min-height: 39px; padding: 0 12px; border-radius: 8px; }
 .account-auth-activity { padding: 15px; }
 .player-self-stats { margin-top: 14px; gap: 10px; }
@@ -2270,6 +2297,7 @@
 .player-self-account .player-profile-form-grid .form-field > span small,
 .player-self-account .player-profile-form-grid .form-field > small { font-size: 11px; }
 .player-self-account .player-profile-form-grid input,
+.player-self-account .player-profile-form-grid select,
 .player-self-account .player-username-input input { min-height: 44px; font-size: 14px; }
 .player-self-account .player-username-input > span { font-size: 14px; }
 .player-self-account .player-avatar-picker legend,
@@ -2363,6 +2391,7 @@
   .player-self-account .player-profile-form-grid .form-field > span small,
   .player-self-account .player-profile-form-grid .form-field > small { font-size: 11px; }
   .player-self-account .player-profile-form-grid input,
+  .player-self-account .player-profile-form-grid select,
   .player-self-account .player-username-input input { min-height: 44px; font-size: 16px; }
   .player-self-account .player-avatar-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .player-self-account .player-avatar-option { min-height: 78px; font-size: 10px; }

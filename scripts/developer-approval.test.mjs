@@ -37,6 +37,7 @@ const developerGameRoute = readFileSync(new URL("../src/app/api/developers/games
 const artworkUploadRoute = readFileSync(new URL("../src/app/api/developers/artwork/upload-url/route.ts", import.meta.url), "utf8");
 const previewsRoute = readFileSync(new URL("../src/app/api/developers/previews/route.ts", import.meta.url), "utf8");
 const finalizePreviewRoute = readFileSync(new URL("../src/app/api/developers/previews/[id]/finalize/route.ts", import.meta.url), "utf8");
+const revokePreviewRoute = readFileSync(new URL("../src/app/api/developers/previews/[id]/route.ts", import.meta.url), "utf8");
 const latestArchiveRoute = readFileSync(new URL("../src/app/api/developers/games/[id]/versions/latest-archive/route.ts", import.meta.url), "utf8");
 const adminDevelopersRoute = readFileSync(new URL("../src/app/api/admin/developers/route.ts", import.meta.url), "utf8");
 const adminPlayersRoute = readFileSync(new URL("../src/app/api/admin/players/route.ts", import.meta.url), "utf8");
@@ -173,4 +174,12 @@ test("all developer game access, submission, version, artwork, and preview endpo
   ]) {
     assert.match(route, /requireApprovedDeveloperAccount/);
   }
+});
+
+test("preview revocation remains available to the verified owner and is owner-scoped", () => {
+  assert.match(revokePreviewRoute, /requireDeveloperAccount\(\)/);
+  assert.doesNotMatch(revokePreviewRoute, /requireApprovedDeveloperAccount/);
+  assert.match(revokePreviewRoute, /requestHasSameOrigin\(request\)/);
+  assert.match(revokePreviewRoute, /\.eq\("id", id\)[\s\S]*?\.eq\("developer_user_id", developer\.user\.id\)/);
+  assert.match(revokePreviewRoute, /\.update\(\{ revoked_at: now \}\)/);
 });
