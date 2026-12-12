@@ -32,6 +32,7 @@ type GameAnalytics = {
   housePromotionClicks: number;
   housePromotionImpressions30d: number;
   housePromotionClicks30d: number;
+  customEvents?: Array<{ name: string; events30d: number }>;
 };
 type GameVersion = { versionNumber: number; sourceType: "hosted" | "uploaded"; releasedAt: string; launchUrl: string | null };
 type DeveloperGame = {
@@ -804,6 +805,12 @@ export function DeveloperDashboard({ initialSection = "overview" }: { initialSec
                     <span><strong>{formatCount(game.analytics.housePromotionClicks30d)}</strong><small>clicks, 30 days</small></span>
                   </div>
                   <p className="developer-house-analytics-note">A shown event requires a visible placement; these best-effort counts do not identify individual players and never represent revenue, earnings, or a payout.</p>
+                </div>
+                <div className="developer-custom-event-report">
+                  <div><strong>Custom game events · last 30 days</strong><span>Daily aggregates only; no player IDs or event payloads are stored.</span></div>
+                  {game.analytics.customEvents?.length ? (
+                    <ul>{game.analytics.customEvents.map((event) => <li key={event.name}><code>{event.name}</code><strong>{formatCount(event.events30d)}</strong></li>)}</ul>
+                  ) : <p>Events appear after a name reaches 10 occurrences in the 30-day window.</p>}
                 </div>
               </section>
 

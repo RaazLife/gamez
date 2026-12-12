@@ -1,0 +1,27 @@
+{
+  "name": "@playthox/sdk",
+  "version": "1.0.0",
+  "description": "Browser SDK for PlayThox game saves, achievements, aggregate analytics, and multiplayer rooms.",
+  "type": "module",
+  "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js",
+      "default": "./index.js"
+    },
+    "./v1.js": "./v1.js"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "v1.js",
+    "README.md"
+  ],
+  "scripts": {
+    "prepack": "node ../../scripts/sync-sdk-package.mjs"
+  },
+  "license": "UNLICENSED"
+}

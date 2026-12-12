@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Local PlayThox bridge simulator</title>
+    <link rel="stylesheet" href="/simulator.css">
+    <script src="/simulator.js" defer></script>
+  </head>
+  <body>
+    <main class="simulator-shell">
+      <header>
+        <p class="eyebrow">LOCAL DEVELOPER TOOL</p>
+        <h1>PlayThox bridge simulator</h1>
+        <p>Runs the real SDK script in an iframe and emulates restore, save acknowledgements, named slots, achievements, and aggregate events. All data stays in this browser.</p>
+      </header>
+      <section class="simulator-panel" aria-label="Game preview">
+        <iframe id="simulated-game" title="Starter game running in the local bridge simulator" sandbox="allow-scripts allow-same-origin"></iframe>
+      </section>
+      <section class="log-panel" aria-labelledby="log-title">
+        <div class="log-heading"><h2 id="log-title">Bridge activity</h2><button id="clear-data" type="button">Clear local test data</button></div>
+        <ol id="bridge-log" aria-live="polite"></ol>
+      </section>
+      <p class="disclosure">The simulator is not an authentication or security boundary. It does not contact PlayThox services.</p>
+    </main>
+  </body>
+</html>

@@ -307,6 +307,14 @@
 .developer-house-metrics > span { border-color: #f0ecdf; }
 .developer-house-metrics > span strong { color: #695b3f; }
 .developer-house-analytics-note { margin: 7px 0 0; color: #8d846e; font-size: 7px; line-height: 1.55; }
+.developer-custom-event-report { margin-top: 9px; padding-top: 9px; border-top: 1px solid #e9ede5; }
+.developer-custom-event-report > div { display: grid; gap: 3px; }
+.developer-custom-event-report > div strong { color: #52604e; font-size: 8px; }
+.developer-custom-event-report > div span, .developer-custom-event-report > p { margin: 0; color: #899184; font-size: 7px; line-height: 1.5; }
+.developer-custom-event-report ul { margin: 7px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; list-style: none; }
+.developer-custom-event-report li { padding: 4px 6px; display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #e7ece2; border-radius: 6px; }
+.developer-custom-event-report code { color: #637559; font-size: 7px; }
+.developer-custom-event-report li strong { color: #3f563a; font-size: 8px; }
 .developer-dashboard-message { margin: 11px 0 0; padding: 9px 10px; border-radius: 8px; font-size: 9px; line-height: 1.55; }
 .developer-dashboard-error { color: #964a3f; background: #fbefec; }
 .developer-dashboard-success { color: #526d3d; background: #eef5e7; }

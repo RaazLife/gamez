@@ -7,15 +7,20 @@ import { Cloud, LogOut, Play, Save, Trash2, UserRound } from "lucide-react";
 import { usePlayerAuth } from "@/components/player-auth";
 import type { PlayerAuthContextValue } from "@/components/player-auth";
 import {
+  DEFAULT_PLAYER_SAVE_SLOT,
+  deleteLocalPlayerGameSession,
   deletePlayerGameSession,
+  isPlayerSaveSlot,
   loadPlayerGameSession,
   normalizePlayerState,
+  normalizePlayerStateVersion,
   savePlayerGameSession,
 } from "@/lib/player-progress";
 import type { PlayerGameSession } from "@/lib/player-progress";
 import type { GameMode } from "@/lib/games";
 
 type StatusMessage = { tone: "error" | "info" | "success"; text: string };
+export type PlayerSaveResult = { ok: true; storage: "cloud" | "device" } | { ok: false; reason: "invalid" | "unavailable" };
 
 type PlayerSessionValue = {
   client: PlayerAuthContextValue["client"];
@@ -33,7 +38,8 @@ type PlayerSessionValue = {
   isSaving: boolean;
   statusMessage: StatusMessage | null;
   setStatusMessage: (message: StatusMessage | null) => void;
-  saveSession: (state: unknown, score?: number, playedSeconds?: number) => Promise<boolean>;
+  saveSession: (state: unknown, score?: number, playedSeconds?: number, slot?: string, stateVersion?: number) => Promise<PlayerSaveResult | null>;
+  loadSaveSlot: (slot: string) => Promise<PlayerGameSession | null>;
   recordGamePlay: () => void;
   claimCurrentGame: () => void;
   clearSession: () => Promise<void>;
@@ -48,15 +54,17 @@ type PlayerSessionProviderProps = {
 };
 
 const PlayerSessionContext = createContext<PlayerSessionValue | null>(null);
-const guestSessionKey = (slug: string) => `gamez:guest-session:${slug}`;
+const guestSessionKey = (slug: string, slot = DEFAULT_PLAYER_SAVE_SLOT) =>
+  slot === DEFAULT_PLAYER_SAVE_SLOT ? `gamez:guest-session:${slug}` : `gamez:guest-session:${slug}:${slot}`;
 
 function safeCounter(value: number) {
   return Number.isFinite(value) ? Math.min(2_147_483_647, Math.max(0, Math.floor(value))) : 0;
 }
 
-function readGuestSession(gameSlug: string): PlayerGameSession | null {
+function readGuestSession(gameSlug: string, slot = DEFAULT_PLAYER_SAVE_SLOT): PlayerGameSession | null {
+  if (!isPlayerSaveSlot(slot)) return null;
   try {
-    const raw = window.localStorage.getItem(guestSessionKey(gameSlug));
+    const raw = window.localStorage.getItem(guestSessionKey(gameSlug, slot));
     if (!raw) return null;
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -72,7 +80,9 @@ function readGuestSession(gameSlug: string): PlayerGameSession | null {
 
     return {
       gameSlug,
+      slot,
       state: normalizePlayerState(row.state),
+      stateVersion: normalizePlayerStateVersion(row.stateVersion),
       score: typeof row.score === "number" && Number.isFinite(row.score) ? Math.max(0, Math.floor(row.score)) : 0,
       playedSeconds: typeof row.playedSeconds === "number" && Number.isFinite(row.playedSeconds) ? Math.max(0, Math.floor(row.playedSeconds)) : 0,
       updatedAt: row.updatedAt,
@@ -80,6 +90,14 @@ function readGuestSession(gameSlug: string): PlayerGameSession | null {
   } catch {
     return null;
   }
+}
+
+function preferNewerSave(cloudSession: PlayerGameSession | null, deviceSession: PlayerGameSession | null) {
+  if (!cloudSession) return deviceSession;
+  if (!deviceSession) return cloudSession;
+  return Date.parse(deviceSession.updatedAt) > Date.parse(cloudSession.updatedAt)
+    ? deviceSession
+    : cloudSession;
 }
 
 export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, children }: PlayerSessionProviderProps) {
@@ -112,17 +130,14 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
       let cloudUnavailable = false;
       try {
         if (client && userId) {
+          const deviceSession = readGuestSession(gameSlug);
           try {
-            nextSession = await loadPlayerGameSession(gameSlug);
-            if (nextSession) {
-              nextLocation = "account";
-            } else {
-              nextSession = readGuestSession(gameSlug);
-              if (nextSession) nextLocation = "device";
-            }
+            const cloudSession = await loadPlayerGameSession(gameSlug);
+            nextSession = preferNewerSave(cloudSession, deviceSession);
+            if (nextSession) nextLocation = nextSession === deviceSession && deviceSession !== null ? "device" : "account";
           } catch {
             cloudUnavailable = true;
-            nextSession = readGuestSession(gameSlug);
+            nextSession = deviceSession;
             if (nextSession) nextLocation = "device";
           }
         } else {
@@ -159,41 +174,81 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
     }).catch(() => undefined);
   }, [authReady, gameSlug, user?.email_confirmed_at, userId]);
 
-  const saveSession = useCallback(async (state: unknown, score = 0, playedSeconds = 0) => {
-    if (!supportsProgress || !sessionLoaded || saveLockedRef.current) return false;
+  const loadSaveSlot = useCallback(async (slot: string) => {
+    if (!supportsProgress || !sessionLoaded || !isPlayerSaveSlot(slot)) return null;
+    const deviceSession = readGuestSession(gameSlug, slot);
+    if (client && userId) {
+      try {
+        const cloudSession = await loadPlayerGameSession(gameSlug, slot);
+        return preferNewerSave(cloudSession, deviceSession);
+      } catch {
+        // A device copy remains usable when cloud sync is offline.
+      }
+    }
+    return deviceSession;
+  }, [client, gameSlug, sessionLoaded, supportsProgress, userId]);
+
+  const saveSession = useCallback(async (
+    state: unknown,
+    score = 0,
+    playedSeconds = 0,
+    slot = DEFAULT_PLAYER_SAVE_SLOT,
+    stateVersion = 1,
+  ): Promise<PlayerSaveResult | null> => {
+    if (!supportsProgress || !sessionLoaded || saveLockedRef.current) return null;
+    if (!isPlayerSaveSlot(slot)) return { ok: false, reason: "invalid" };
     setIsSaving(true);
     try {
-      const safeState = normalizePlayerState(state);
       const nextSession: PlayerGameSession = {
         gameSlug,
-        state: safeState,
+        slot,
+        state: normalizePlayerState(state),
+        stateVersion: normalizePlayerStateVersion(stateVersion),
         score: safeCounter(score),
         playedSeconds: safeCounter(playedSeconds),
         updatedAt: new Date().toISOString(),
       };
-      let savedToDevice = !userId;
+      let stagedOnDevice = false;
+      try {
+        window.localStorage.setItem(guestSessionKey(gameSlug, slot), JSON.stringify(nextSession));
+        stagedOnDevice = true;
+      } catch {
+        // Cloud sync can still succeed if this browser blocks local storage.
+      }
+
+      let storage: "cloud" | "device" | null = null;
       if (client && userId) {
         try {
           await savePlayerGameSession(gameSlug, nextSession);
-          savedToDevice = false;
+          storage = "cloud";
         } catch {
-          window.localStorage.setItem(guestSessionKey(gameSlug), JSON.stringify(nextSession));
-          savedToDevice = true;
+          if (stagedOnDevice) storage = "device";
         }
-      } else {
-        window.localStorage.setItem(guestSessionKey(gameSlug), JSON.stringify(nextSession));
+        if (storage === "cloud" && stagedOnDevice) {
+          try { window.localStorage.removeItem(guestSessionKey(gameSlug, slot)); } catch { /* The confirmed cloud copy remains authoritative. */ }
+        }
+      } else if (stagedOnDevice) {
+        storage = "device";
       }
-      setStoredSession(nextSession);
-      setStoredLocation(savedToDevice ? "device" : "account");
-      setLoadedIdentity(identity);
-      setLoadErrorIdentity(savedToDevice && userId ? identity : "");
-      if (savedToDevice && userId) {
-        setStatusMessage({ tone: "info", text: "Cloud sync is unavailable. This checkpoint was saved on this device." });
+
+      if (!storage) {
+        setStatusMessage({ tone: "error", text: userId ? "Could not save this checkpoint to cloud or this device." : "This browser could not store a local save." });
+        return { ok: false, reason: "unavailable" };
       }
-      return true;
+
+      if (slot === DEFAULT_PLAYER_SAVE_SLOT) {
+        setStoredSession(nextSession);
+        setStoredLocation(storage === "device" ? "device" : "account");
+        setLoadedIdentity(identity);
+        setLoadErrorIdentity(storage === "device" && userId ? identity : "");
+      }
+      if (storage === "device" && userId) {
+        setStatusMessage({ tone: "info", text: "Cloud sync is unavailable. This checkpoint was saved on this device and will retry at the next save." });
+      }
+      return { ok: true, storage };
     } catch {
-      setStatusMessage({ tone: "error", text: userId ? "Could not save this checkpoint. You can keep playing." : "This browser could not store a local save." });
-      return false;
+      setStatusMessage({ tone: "error", text: "This checkpoint could not be saved. You can keep playing." });
+      return { ok: false, reason: "invalid" };
     } finally {
       setIsSaving(false);
     }
@@ -204,9 +259,9 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
     setStatusMessage(null);
     try {
       if (client && userId) {
-        await deletePlayerGameSession(gameSlug);
+        await deletePlayerGameSession(gameSlug, savedSession.slot);
       }
-      try { window.localStorage.removeItem(guestSessionKey(gameSlug)); } catch { /* Local cleanup is best-effort after the cloud delete. */ }
+      deleteLocalPlayerGameSession(gameSlug, savedSession.slot);
       setStoredSession(null);
       setStoredLocation(null);
       setLoadedIdentity(identity);
@@ -223,7 +278,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
     recordGamePlay();
     claimCurrentGame();
     if (userId && saveLocation === "device") {
-      void saveSession(savedSession.state, savedSession.score, savedSession.playedSeconds);
+      void saveSession(savedSession.state, savedSession.score, savedSession.playedSeconds, savedSession.slot, savedSession.stateVersion);
     }
     setResumeVersion((version) => version + 1);
   }, [canResume, claimCurrentGame, recordGamePlay, saveLocation, saveSession, savedSession, userId]);
@@ -247,6 +302,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
       : statusMessage,
     setStatusMessage,
     saveSession,
+    loadSaveSlot,
     recordGamePlay,
     claimCurrentGame,
     clearSession,
@@ -262,6 +318,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
     identity,
     isSaving,
     loadErrorIdentity,
+    loadSaveSlot,
     requestResume,
     resumeVersion,
     saveLocked,

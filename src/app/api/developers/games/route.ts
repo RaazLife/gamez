@@ -27,6 +27,7 @@ type RawGameAnalytics = {
   housePromotionClicks30d?: number;
 };
 
+type RawGameCustomEvent = { gameId?: string; eventName?: string; events30d?: number };
 type RawVersion = { game_id: string; version_number: number; source_type: "hosted" | "uploaded"; launch_url: string; created_at: string };
 
 function safeCount(value: unknown) {
@@ -62,7 +63,7 @@ export async function GET() {
   const developer = await requireApprovedDeveloperAccount();
   if (!developer.ok) return developerJson({ error: developer.error }, developer.status);
 
-  const [gamesResult, archivedGamesResult, submissionsResult, summariesResult, analyticsResult] = await Promise.all([
+  const [gamesResult, archivedGamesResult, submissionsResult, summariesResult, analyticsResult, customEventsResult] = await Promise.all([
     developer.database
       .from("published_games")
       .select("id,slug,title,cover_url,pending_cover_object_path,developer_ads_interest,source_type,current_version_number,created_at")
@@ -87,9 +88,10 @@ export async function GET() {
       .limit(100),
     developer.database.rpc("get_developer_game_engagement_summaries", { p_developer_user_id: developer.user.id }),
     developer.database.rpc("get_developer_game_analytics", { p_developer_user_id: developer.user.id }),
+    developer.database.rpc("get_developer_game_custom_event_aggregates", { p_developer_user_id: developer.user.id }),
   ]);
 
-  if (gamesResult.error || archivedGamesResult.error || submissionsResult.error || summariesResult.error || analyticsResult.error) {
+  if (gamesResult.error || archivedGamesResult.error || submissionsResult.error || summariesResult.error || analyticsResult.error || customEventsResult.error) {
     return developerJson({ error: "Could not load your developer dashboard. Apply the latest PlayThox migration and retry." }, 503);
   }
 
@@ -105,6 +107,10 @@ export async function GET() {
 
   const summaryRows = Array.isArray(summariesResult.data) ? summariesResult.data as RawEngagementSummary[] : [];
   const analyticsRows = Array.isArray(analyticsResult.data) ? analyticsResult.data as RawGameAnalytics[] : [];
+  const customEventRows = Array.isArray(customEventsResult.data) ? customEventsResult.data as RawGameCustomEvent[] : [];
+  const customEventsForGame = (gameId: string) => customEventRows
+    .filter((event) => event.gameId === gameId && typeof event.eventName === "string")
+    .map((event) => ({ name: event.eventName!.slice(0, 48), events30d: safeCount(event.events30d) }));
   const pendingArtworkBucket = getGameArtworkReviewBucket();
   const games = await Promise.all((gamesResult.data ?? []).map(async (game) => {
     const pendingPath = typeof game.pending_cover_object_path === "string" ? game.pending_cover_object_path : "";
@@ -123,7 +129,10 @@ export async function GET() {
         launchUrl: safeGameLaunchUrl(version.launch_url, new URL(siteUrl).origin),
       }));
     const engagement = shapeEngagement(summaryRows.find((summary) => summary.gameId === game.id));
-    const analytics = shapeAnalytics(analyticsRows.find((summary) => summary.gameId === game.id));
+    const analytics = {
+      ...shapeAnalytics(analyticsRows.find((summary) => summary.gameId === game.id)),
+      customEvents: customEventsForGame(game.id),
+    };
 
     return {
       id: game.id,
@@ -149,7 +158,10 @@ export async function GET() {
     archivedAt: game.archived_at,
     currentVersionNumber: game.current_version_number,
     engagement: shapeEngagement(summaryRows.find((summary) => summary.gameId === game.id)),
-    analytics: shapeAnalytics(analyticsRows.find((summary) => summary.gameId === game.id)),
+    analytics: {
+      ...shapeAnalytics(analyticsRows.find((summary) => summary.gameId === game.id)),
+      customEvents: customEventsForGame(game.id),
+    },
     versionHistory: ((versionsResult.data ?? []) as RawVersion[])
       .filter((version) => version.game_id === game.id)
       .map((version) => ({

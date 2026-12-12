@@ -50,7 +50,8 @@ test("developer analytics aggregate signed-in play starts and house-promotion ex
   assert.match(migration, /grant execute on function public\.get_developer_game_analytics\(uuid\) to service_role/i);
   assert.match(developerGamesRoute, /requireApprovedDeveloperAccount/);
   assert.match(developerGamesRoute, /rpc\("get_developer_game_analytics"/);
-  assert.match(developerGamesRoute, /analytics: shapeAnalytics\(/);
+  assert.match(developerGamesRoute, /\.\.\.shapeAnalytics\(/);
+  assert.match(developerGamesRoute, /customEvents: customEventsForGame\(/);
   assert.match(developerDashboard, /game\.analytics\.recordedStarts/);
   assert.match(developerDashboard, /game\.analytics\.activePlayers30d/);
   assert.match(developerDashboard, /House-promotion performance/);

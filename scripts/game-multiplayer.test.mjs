@@ -96,7 +96,9 @@ test("developer docs explain browser/PWA scope, limits, trust boundaries, and pr
   assert.match(handbook, /CROSS-DEVICE MULTIPLAYER/);
   assert.match(handbook, /desktop and mobile browsers, including installed PWAs/);
   assert.match(handbook, /native iOS and Android SDKs are not included/);
-  assert.match(handbook, /transport and presence layer—not an authoritative game server/);
+  assert.match(handbook, /It is not an authoritative game server or anti-cheat system/);
+  assert.match(handbook, /onResyncRequired/);
+  assert.match(handbook, /reconnecting/);
   assert.match(handbook, /4 KiB/);
   assert.match(handbook, /20 messages\/second per player/);
   assert.match(handbook, /house-promotion break integration was already updated/);

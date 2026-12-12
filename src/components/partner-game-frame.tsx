@@ -6,14 +6,22 @@ import type { Game } from "@/lib/games";
 import { safeGameLaunchUrl } from "@/lib/game-source";
 import { addUploadedGameBaseHref, readUploadedGameHtml } from "@/lib/uploaded-game-html";
 import { usePlayerSession } from "@/components/player-session";
+import type { PlayerSaveResult } from "@/components/player-session";
 import { usePartnerGameMultiplayerBridge } from "@/components/partner-game-multiplayer";
 import { isGameAdBreakPlacement, type GameAdBreakRequest, type GameAdBreakResult } from "@/lib/game-ad-break";
+import { DEFAULT_PLAYER_SAVE_SLOT, isPlayerSaveSlot } from "@/lib/player-progress";
 
 type PartnerGameFrameProps = {
   game: Game;
   autoStart?: boolean;
   onLoadingChange?: (loading: boolean) => void;
   onAdBreakRequest?: (request: GameAdBreakRequest) => void;
+};
+
+type CachedSaveRequest = {
+  slot: string;
+  expiresAt: number;
+  promise: Promise<PlayerSaveResult | null>;
 };
 
 function createBridgeToken() {
@@ -23,7 +31,7 @@ function createBridgeToken() {
 
 export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onAdBreakRequest }: PartnerGameFrameProps) {
   const source = game.source;
-  const { client, savedSession, sessionLoaded, resumeVersion, saveSession, recordGamePlay, claimCurrentGame } = usePlayerSession();
+  const { client, user, savedSession, sessionLoaded, resumeVersion, saveSession, loadSaveSlot, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const [launchUrl, setLaunchUrl] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [frameLoaded, setFrameLoaded] = useState(false);
@@ -34,6 +42,8 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
   const objectUrlsRef = useRef<string[]>([]);
   const savedSessionRef = useRef(savedSession);
   const lastMessageSaveRef = useRef(0);
+  const lastSlotSaveAtRef = useRef(new Map<string, number>());
+  const saveRequestCacheRef = useRef(new Map<string, CachedSaveRequest>());
   const bridgeTokenRef = useRef<string | null>(null);
   const restoreSentRef = useRef(false);
   const handledResumeVersionRef = useRef(0);
@@ -77,6 +87,8 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
     bridgeTokenRef.current = source.type === "uploaded" ? createBridgeToken() : null;
     restoreSentRef.current = false;
     lastMessageSaveRef.current = 0;
+    lastSlotSaveAtRef.current.clear();
+    saveRequestCacheRef.current.clear();
     for (const objectUrl of objectUrlsRef.current) URL.revokeObjectURL(objectUrl);
     objectUrlsRef.current = [];
     setFrameLoaded(false);
@@ -147,6 +159,8 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
       version: 1,
       gameSlug: game.slug,
       state: session?.state ?? null,
+      stateVersion: session?.stateVersion ?? 1,
+      slot: session?.slot ?? "default",
       updatedAt: session?.updatedAt ?? null,
     };
 
@@ -175,7 +189,84 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
     const sourceType = source.type;
     const expectedOrigin = sourceType === "hosted" && launchUrl ? new URL(launchUrl).origin : "null";
     const frameWindow = frameRef.current?.contentWindow;
+    const frameBridgeToken = bridgeTokenRef.current;
     if (!frameWindow) return;
+
+    function reply(type: string, payload: Record<string, unknown>) {
+      const targetWindow = frameRef.current?.contentWindow;
+      if (!targetWindow || targetWindow !== frameWindow || bridgeTokenRef.current !== frameBridgeToken) return;
+      const response: Record<string, unknown> = { channel: "gamez", type, version: 1, ...payload };
+      if (sourceType === "uploaded" && frameBridgeToken) response.bridgeToken = frameBridgeToken;
+      targetWindow.postMessage(response, sourceType === "hosted" ? expectedOrigin : "*");
+    }
+
+    function getSaveRequest(requestId: string, slot: string, run: () => Promise<PlayerSaveResult | null>) {
+      const cache = saveRequestCacheRef.current;
+      const now = Date.now();
+      for (const [key, entry] of cache) {
+        if (entry.expiresAt <= now) cache.delete(key);
+      }
+      const existing = cache.get(requestId);
+      if (existing) return existing.promise;
+      if (cache.size >= 256) {
+        for (const [key, entry] of cache) {
+          if (entry.expiresAt !== Number.POSITIVE_INFINITY) {
+            cache.delete(key);
+            break;
+          }
+        }
+      }
+      const entry: CachedSaveRequest = {
+        slot,
+        expiresAt: Number.POSITIVE_INFINITY,
+        promise: Promise.resolve(null),
+      };
+      entry.promise = Promise.resolve().then(run).then((result) => {
+        entry.expiresAt = Date.now() + 60_000;
+        return result;
+      }, () => {
+        cache.delete(requestId);
+        return null;
+      });
+      cache.set(requestId, entry);
+      return entry.promise;
+    }
+
+    function saveLocalAchievement(achievementId: string) {
+      const key = `gamez:guest-achievements:${game.slug}`;
+      try {
+        const raw = window.localStorage.getItem(key);
+        const stored: unknown = raw ? JSON.parse(raw) : [];
+        const existing = Array.isArray(stored)
+          ? stored.filter((value): value is string => typeof value === "string" && /^[a-z0-9][a-z0-9._-]{0,47}$/.test(value)).slice(0, 200)
+          : [];
+        if (existing.includes(achievementId)) return "local" as const;
+        if (existing.length >= 200) return "unavailable" as const;
+        existing.push(achievementId);
+        window.localStorage.setItem(key, JSON.stringify(existing));
+        return "local" as const;
+      } catch {
+        return "unavailable" as const;
+      }
+    }
+
+    async function unlockAchievement(achievementId: string) {
+      if (user?.id && user.email_confirmed_at) {
+        try {
+          const response = await fetch("/api/player/achievements", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ gameSlug: game.slug, achievementId }),
+            cache: "no-store",
+          });
+          const body = await response.json().catch(() => ({})) as { status?: string };
+          if (response.ok && (body.status === "unlocked" || body.status === "already-unlocked")) return body.status;
+        } catch {
+          // Keep a private device copy when account sync cannot be reached.
+        }
+      }
+      return saveLocalAchievement(achievementId);
+    }
 
     function onMessage(event: MessageEvent<unknown>) {
       if (event.source !== frameWindow || event.origin !== expectedOrigin || !restoreSentRef.current) return;
@@ -190,17 +281,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
         const respond = (result: GameAdBreakResult) => {
           if (responded || (result !== "shown" && result !== "unavailable")) return;
           responded = true;
-          const target = frameRef.current?.contentWindow;
-          if (!target) return;
-          const response: Record<string, unknown> = {
-            channel: "gamez",
-            type: "gamez:ads:result",
-            version: 1,
-            requestId: message.requestId,
-            status: result,
-          };
-          if (sourceType === "uploaded" && bridgeTokenRef.current) response.bridgeToken = bridgeTokenRef.current;
-          target.postMessage(response, sourceType === "hosted" ? expectedOrigin : "*");
+          reply("gamez:ads:result", { requestId: message.requestId as string, status: result });
         };
         if (!onAdBreakRequest) {
           respond("unavailable");
@@ -216,22 +297,129 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
 
       if (message.type === "gamez:session:ready") {
         claimCurrentGame();
-      } else if (message.type === "gamez:session:request") {
+        return;
+      }
+      if (message.type === "gamez:session:request") {
         const now = Date.now();
         if (now - lastMessageSaveRef.current < 1000) return;
         lastMessageSaveRef.current = now;
         sendSessionToFrame();
-      } else if (message.type === "gamez:session:save") {
+        return;
+      }
+      if (message.type === "gamez:session:save") {
+        if (message.version !== undefined && message.version !== 1) return;
+        if (message.requestId !== undefined
+          && (typeof message.requestId !== "string" || !/^sv-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId))) return;
+        const requestId = typeof message.requestId === "string" ? message.requestId : null;
+        const slot = message.slot === undefined ? DEFAULT_PLAYER_SAVE_SLOT : message.slot;
+        const stateVersion = message.stateVersion === undefined ? 1 : message.stateVersion;
+        if (!isPlayerSaveSlot(slot) || typeof stateVersion !== "number" || !Number.isSafeInteger(stateVersion) || stateVersion < 1 || stateVersion > 2_147_483_647) {
+          if (requestId) reply("gamez:session:save-result", { requestId, status: "unavailable", reason: "invalid-save" });
+          return;
+        }
         const now = Date.now();
-        if (now - lastMessageSaveRef.current < 1000) return;
-        lastMessageSaveRef.current = now;
-        void saveSession(message.state, message.score as number | undefined, message.playedSeconds as number | undefined);
+        if (requestId) {
+          const cached = saveRequestCacheRef.current.get(requestId);
+          if (cached && cached.expiresAt <= now) saveRequestCacheRef.current.delete(requestId);
+          else if (cached) {
+            if (cached.slot !== slot) {
+              reply("gamez:session:save-result", { requestId, slot, status: "unavailable", reason: "invalid-save" });
+              return;
+            }
+            void cached.promise.then((result) => {
+              reply("gamez:session:save-result", result?.ok
+                ? { requestId, slot, status: "saved", storage: result.storage, updatedAt: new Date().toISOString() }
+                : { requestId, slot, status: "unavailable", reason: result?.reason ?? "save-locked" });
+            });
+            return;
+          }
+        }
+        const previousSaveAt = lastSlotSaveAtRef.current.get(slot) ?? 0;
+        if (now - previousSaveAt < 1000) {
+          if (requestId) reply("gamez:session:save-result", {
+            requestId,
+            slot,
+            status: "retry",
+            reason: "rate-limited",
+            retryAfterMs: 1000 - (now - previousSaveAt),
+          });
+          return;
+        }
+        lastSlotSaveAtRef.current.set(slot, now);
+        const savePromise = requestId
+          ? getSaveRequest(requestId, slot, () => saveSession(
+            message.state,
+            message.score as number | undefined,
+            message.playedSeconds as number | undefined,
+            slot,
+            stateVersion,
+          ))
+          : saveSession(
+            message.state,
+            message.score as number | undefined,
+            message.playedSeconds as number | undefined,
+            slot,
+            stateVersion,
+          );
+        void savePromise.then((result) => {
+          if (!requestId) return;
+          reply("gamez:session:save-result", result?.ok
+            ? { requestId, slot, status: "saved", storage: result.storage, updatedAt: new Date().toISOString() }
+            : { requestId, slot, status: "unavailable", reason: result?.reason ?? "save-locked" });
+        });
+        return;
+      }
+      if (message.type === "gamez:session:load-request") {
+        if (message.version !== 1 || typeof message.requestId !== "string" || !/^ld-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId) || !isPlayerSaveSlot(message.slot)) return;
+        void loadSaveSlot(message.slot).then((session) => {
+          if (!session) {
+            reply("gamez:session:load-result", { requestId: message.requestId as string, status: "not-found", slot: message.slot as string });
+            return;
+          }
+          reply("gamez:session:load-result", {
+            requestId: message.requestId as string,
+            status: "loaded",
+            session: {
+              slot: session.slot,
+              state: session.state,
+              stateVersion: session.stateVersion,
+              score: session.score,
+              playedSeconds: session.playedSeconds,
+              updatedAt: session.updatedAt,
+            },
+          });
+        }).catch(() => reply("gamez:session:load-result", { requestId: message.requestId as string, status: "unavailable", slot: message.slot as string }));
+        return;
+      }
+      if (message.type === "gamez:achievements:request") {
+        if (message.version !== 1 || typeof message.requestId !== "string" || !/^ach-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)
+          || typeof message.achievementId !== "string" || !/^[a-z0-9][a-z0-9._-]{0,47}$/.test(message.achievementId)) return;
+        void unlockAchievement(message.achievementId).then((status) => {
+          reply("gamez:achievements:result", { requestId: message.requestId as string, status });
+        });
+        return;
+      }
+      if (message.type === "gamez:analytics:request") {
+        if (message.version !== 1 || typeof message.requestId !== "string" || !/^ev-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)
+          || typeof message.eventName !== "string" || !/^[a-z0-9][a-z0-9._-]{0,47}$/.test(message.eventName)) return;
+        void fetch(`/api/games/${encodeURIComponent(game.slug)}/events`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ eventName: message.eventName }),
+          cache: "no-store",
+        }).then(async (response) => {
+          const body = await response.json().catch(() => ({})) as { status?: string };
+          const status = response.status === 429 || body.status === "limit-reached"
+            ? "limit-reached"
+            : response.ok && body.status === "recorded" ? "recorded" : "unavailable";
+          reply("gamez:analytics:result", { requestId: message.requestId as string, status });
+        }).catch(() => reply("gamez:analytics:result", { requestId: message.requestId as string, status: "unavailable" }));
       }
     }
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [bridgeTokenRef, claimCurrentGame, frameUrl, launchUrl, onAdBreakRequest, saveSession, sendSessionToFrame, source, started]);
+  }, [bridgeTokenRef, claimCurrentGame, frameUrl, game.slug, launchUrl, loadSaveSlot, onAdBreakRequest, saveSession, sendSessionToFrame, source, started, user]);
 
   if (!source || !launchUrl) {
     return (

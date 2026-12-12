@@ -54,7 +54,7 @@ test("player and developer sessions use distinct cookies and their own role-chec
 test("player saves go through the player-role API and cannot be accessed directly with an authenticated browser key", () => {
   assert.match(playerSessionsApi, /requirePlayerAccount\(\)/);
   assert.match(playerSessionsApi, /\.eq\("user_id", player\.user\.id\)/);
-  assert.match(playerProgress, /fetch\(`\/api\/player\/sessions/);
+  assert.match(playerProgress, /fetch\(\s*`\/api\/player\/sessions\?gameSlug=.*&slot=/);
   assert.doesNotMatch(playerProgress, /\.from\(PLAYER_PROGRESS_TABLE\)/);
   assert.match(playerSession, /loadPlayerGameSession\(gameSlug\)/);
 });
