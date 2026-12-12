@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const migration = read("supabase/migrations/20261212050000_add_sdk_v1_save_reliability_and_game_features.sql");
+const migration = read("supabase/migrations/20261212045522_add_sdk_v1_save_reliability_and_game_features.sql");
 const sdk = read("public/sdk/v1.js");
 const frame = read("src/components/partner-game-frame.tsx");
 const accounts = read("src/app/api/player/sessions/route.ts");
@@ -59,7 +59,11 @@ test("achievements and custom events accept bounded IDs without arbitrary player
 });
 
 test("multiplayer reconnect is session-token-only and SQL/API expose a paired rejoin path", () => {
+  const rejoinFunction = migration.match(/CREATE OR REPLACE FUNCTION public\.rejoin_game_multiplayer_member[\s\S]*?END;\s*\$\$;/i)?.[0] ?? "";
   assert.match(migration, /rejoin_game_multiplayer_member/);
+  assert.match(rejoinFunction, /SELECT room\.\* INTO room_row/i);
+  assert.match(rejoinFunction, /SELECT member\.player_id INTO member_player_id/i);
+  assert.doesNotMatch(rejoinFunction, /INTO\s+room_row\s*,\s*member_player_id/i);
   assert.match(rejoinApi, /rejoin_game_multiplayer_member/);
   assert.match(rejoinApi, /requestHasSameOrigin/);
   assert.match(roomFrame, /\/api\/multiplayer\/rooms\/rejoin/);

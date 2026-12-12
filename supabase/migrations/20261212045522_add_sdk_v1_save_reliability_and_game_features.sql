@@ -340,13 +340,21 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  SELECT room, member.player_id INTO room_row, member_player_id
+  SELECT room.* INTO room_row
   FROM public.game_multiplayer_members AS member
   JOIN public.game_multiplayer_rooms AS room ON room.id = member.room_id
   WHERE member.token_hash = p_player_token_hash
     AND room.status = 'open'
     AND room.expires_at > pg_catalog.now()
   FOR UPDATE OF room, member;
+
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT member.player_id INTO member_player_id
+  FROM public.game_multiplayer_members AS member
+  WHERE member.token_hash = p_player_token_hash;
 
   IF NOT FOUND THEN
     RETURN NULL;
