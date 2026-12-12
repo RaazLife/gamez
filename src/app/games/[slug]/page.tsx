@@ -9,7 +9,7 @@ import { GameEngagement } from "@/components/game-engagement";
 import { GameCard } from "@/components/game-card";
 import { SiteHeader } from "@/components/site-header";
 import { getPublicGameReleaseInfo, getPublishedGames } from "@/lib/catalog";
-import { getGame, getRelatedGames, isHousePromotionEligible, type GameMode, siteUrl } from "@/lib/games";
+import { getGame, getRelatedGames, type GameMode, siteUrl } from "@/lib/games";
 
 type GamePageProps = { params: Promise<{ slug: string }> };
 
@@ -70,10 +70,9 @@ export default async function GamePage({ params }: GamePageProps) {
   if (!game) notFound();
 
   const related = getRelatedGames(game.slug, 3, catalogue);
-  const eligiblePromotionTargets = related.filter(isHousePromotionEligible);
-  const currentGameSupportsHousePromotions = isHousePromotionEligible(game);
-  const playerPromotion = currentGameSupportsHousePromotions ? eligiblePromotionTargets[0] ?? null : null;
-  const sidebarPromotion = currentGameSupportsHousePromotions ? eligiblePromotionTargets[1] ?? eligiblePromotionTargets[0] ?? null : null;
+  const playerPromotion = related[0] ?? null;
+  const afterFramePromotion = related[1] ?? related[0] ?? null;
+  const sidebarPromotion = related[2] ?? related[1] ?? related[0] ?? null;
   const steps = getHowToPlay(game.mode, game.title, game.source?.type);
   const releaseInfo = game.source ? await getPublicGameReleaseInfo(game.slug) : null;
   const releaseDate = releaseInfo ? formatReleaseDate(releaseInfo.releasedAt) : null;
@@ -133,6 +132,7 @@ export default async function GamePage({ params }: GamePageProps) {
           <div className="game-layout">
             <div className="game-main-column">
               <GameMobileExperience game={game} promotedGame={playerPromotion} />
+              {afterFramePromotion && <HousePromotion game={afterFramePromotion} placement="after-frame" />}
               <section className="game-description" aria-labelledby="about-game-title">
                 <div className="game-description-header">
                   <span className="article-index">01 / THE GAME</span>

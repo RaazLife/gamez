@@ -49,7 +49,7 @@ export async function POST(request: Request, context: RouteContext) {
     return developerJson({ error: "Confirm that you have authority to submit this version for review." }, 400);
   }
   if (values.adsPolicyConfirmed !== true) {
-    return developerJson({ error: "Confirm that third-party ad code has been removed and that PlayThox house promotions may appear in or around the player." }, 400);
+    return developerJson({ error: "Confirm that this version contains no third-party ad-network code or ad SDKs." }, 400);
   }
   const draftId = typeof values.draftId === "string" ? values.draftId.trim() : "";
   if (draftId && !uuidPattern.test(draftId)) return developerJson({ error: "The saved version draft reference is invalid." }, 400);

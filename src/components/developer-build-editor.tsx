@@ -432,7 +432,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
         <>
           <label className="developer-version-rights">
             <input type="checkbox" checked={adsPolicyConfirmed} onChange={(event) => setAdsPolicyConfirmed(event.currentTarget.checked)} disabled={busy || draftBusy || initializing} />
-            <span>I confirm this version contains no third-party ad-network code or ad SDKs. The exact first-party PlayThox SDK URL (https://gamez-psi.vercel.app/sdk/v1.js) is allowed and preserved for checkpoint saves, multiplayer, and PlayThox house promotions. Uploaded builds are scanned for recognized third-party providers; hosted URLs require manual review. House promotions are not paid ads or developer revenue.</span>
+            <span>I confirm this version contains no third-party ad-network code or ad SDKs. The exact first-party PlayThox SDK URL (https://gamez-psi.vercel.app/sdk/v1.js) is the only first-party SDK URL allowlisted and is preserved for checkpoint saves, multiplayer, and PlayThox house-promotion breaks. Uploaded builds are scanned for recognized third-party providers; hosted URLs require manual review.</span>
           </label>
           <label className="developer-version-rights">
             <input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.currentTarget.checked)} disabled={busy || draftBusy || initializing} />
@@ -440,6 +440,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
           </label>
         </>
       )}
+      <p className="developer-build-editor-note">All signed public listings may display labelled first-party PlayThox promotions; they are not paid ads or developer revenue and do not require per-title opt-in.</p>
       <div className="developer-build-editor-actions">
         {submissionType === "hosted" && (
           <button className="button button-quiet" type="button" onClick={openHostedPreview} disabled={!hostedUrl.trim() || busy || draftBusy || initializing}><Eye size={14} aria-hidden="true" /> {hostedPreviewUrl ? "Refresh preview" : "Preview hosted URL"}</button>

@@ -50,7 +50,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const agreementReference = typeof values.agreementReference === "string" ? values.agreementReference.trim() : "";
   const agreementSignedAt = values.agreementSignedAt;
   const hostingNotes = typeof values.hostingNotes === "string" ? values.hostingNotes.trim() : "";
-  const housePromotionConfirmed = values.housePromotionConfirmed === true;
 
   if (!slugPattern.test(slug) || slug.length > 80) {
     return adminJson({ error: "Choose a URL slug using lowercase letters, numbers, and single hyphens." }, 400);
@@ -79,7 +78,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { data: submission, error: submissionError } = await reviewer.database
     .from("game_submissions")
-    .select("id,title,developer_name,developer_email,developer_user_id,developer_url,genre,kicker,description,controls,cover_url,source_type,source_url,build_object_path,status,ads_policy_confirmed")
+    .select("id,title,developer_name,developer_email,developer_user_id,developer_url,genre,kicker,description,controls,cover_url,source_type,source_url,build_object_path,status")
     .eq("id", id)
     .maybeSingle();
 
@@ -88,10 +87,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (submission.status !== "approved") {
     return adminJson({ error: "Only an approved submission can be published. Approval and publication are separate steps." }, 409);
   }
-  if (housePromotionConfirmed && submission.ads_policy_confirmed !== true) {
-    return adminJson({ error: "The developer has not confirmed the ad-free policy. Do not enable house promotions for this game." }, 409);
-  }
-
   const { data: existing, error: existingError } = await reviewer.database
     .from("published_games")
     .select("slug,is_published,license_status")
@@ -197,9 +192,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       hosting_verified_at: new Date().toISOString(),
       hosting_verified_by: hostingVerifiedBy,
       hosting_notes: hostingNotes,
-      house_promotion_eligible: housePromotionConfirmed,
-      house_promotion_eligibility_reviewed_by: reviewer.user.id,
-      house_promotion_eligibility_review_notes: hostingNotes,
       title: submission.title,
       source_type: submission.source_type,
     },

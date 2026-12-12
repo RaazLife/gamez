@@ -45,7 +45,7 @@ export async function POST(request: Request, context: RouteContext) {
     return developerJson({ error: "Confirm that you have authority to request restoring this previously released build." }, 400);
   }
   if (body.adsPolicyConfirmed !== true) {
-    return developerJson({ error: "Confirm that the restored release contains no third-party ad code and that PlayThox house promotions may appear in or around the player." }, 400);
+    return developerJson({ error: "Confirm that the restored release contains no third-party ad-network code or ad SDKs." }, 400);
   }
 
   const { data: game, error: gameError } = await developer.database
