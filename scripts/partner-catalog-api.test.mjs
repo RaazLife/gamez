@@ -33,6 +33,7 @@ const {
 
 const migration = readFileSync(new URL("../supabase/migrations/20261212064557_add_partner_catalog_api_access.sql", import.meta.url), "utf8");
 const backendOnlyMigration = readFileSync(new URL("../supabase/migrations/20261212064730_allow_server_only_partner_integrations.sql", import.meta.url), "utf8");
+const archiveMigration = readFileSync(new URL("../supabase/migrations/20261210005729_add_game_archiving_and_version_updates.sql", import.meta.url), "utf8");
 const apiRoute = readFileSync(new URL("../src/app/api/v1/games/route.ts", import.meta.url), "utf8");
 const catalogSource = readFileSync(new URL("../src/lib/catalog.ts", import.meta.url), "utf8");
 
@@ -137,10 +138,11 @@ test("migration locks key material behind service_role and provides atomic rotat
   assert.match(migration, /grant execute on function public\.consume_developer_api_rate_limit[\s\S]*?to service_role/i);
 });
 
-test("published catalog excludes archived games before exposing partner links", () => {
+test("published catalog uses public-readable filters while archival unpublishes games", () => {
   assert.match(catalogSource, /url\.searchParams\.set\("is_published", "eq\.true"\)/);
   assert.match(catalogSource, /url\.searchParams\.set\("license_status", "eq\.signed"\)/);
-  assert.match(catalogSource, /url\.searchParams\.set\("archived_at", "is\.null"\)/);
+  assert.doesNotMatch(catalogSource, /archived_at/);
+  assert.match(archiveMigration, /set is_published = false,\s*archived_at = clock_timestamp\(\)/i);
 });
 
 test("public catalog endpoint requires an API key, scopes browser keys by Origin, and rejects secrets from clients", () => {

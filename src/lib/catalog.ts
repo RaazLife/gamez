@@ -77,7 +77,6 @@ export async function getPublishedGamesResult(): Promise<{ ok: true; games: Game
     url.searchParams.set("select", partnerGameColumns);
     url.searchParams.set("is_published", "eq.true");
     url.searchParams.set("license_status", "eq.signed");
-    url.searchParams.set("archived_at", "is.null");
     url.searchParams.set("order", "created_at.desc");
 
     const response = await fetch(url, {
