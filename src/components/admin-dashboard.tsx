@@ -1,10 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { Archive, ArrowUpRight, Check, Clock3, Download, Eye, Image as ImageIcon, LoaderCircle, LogIn, LogOut, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Users, X } from "lucide-react";
+import Link from "next/link";
+import { Archive, ArrowUpRight, Building2, Check, CircleUserRound, ClipboardList, Clock3, Download, Eye, Gamepad2, Home, Image as ImageIcon, LayoutDashboard, LoaderCircle, LogIn, LogOut, Megaphone, Menu, RefreshCw, RotateCcw, ShieldCheck, UserRoundCheck, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { AdminDeveloperApplications, AdminDeveloperList, AdminPlayerList } from "@/components/admin-directories";
+import { BrandLogo } from "@/components/brand-logo";
 import { GameBuildPreview } from "@/components/game-build-preview";
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import type { AdminSection } from "@/lib/admin-navigation";
 
 type SubmissionStatus = "pending" | "reviewing" | "approved" | "rejected" | "takedown";
 type ReviewableStatus = "pending" | "reviewing" | "approved" | "rejected";
@@ -83,7 +88,6 @@ type Submission = {
 };
 
 type PortalView = "checking" | "signed-out" | "forbidden" | "unconfigured" | "error" | "ready";
-type AdminSection = "submissions" | "developers" | "developer-accounts" | "players";
 type AdminAccount = {
   id: string;
   role: "admin";
@@ -122,6 +126,28 @@ const filters: Array<{ label: string; value: string }> = [
   { label: "All", value: "all" },
 ];
 
+const adminNavigation: Array<{ section: AdminSection; label: string; icon: LucideIcon }> = [
+  { section: "overview", label: "Overview", icon: LayoutDashboard },
+  { section: "submissions", label: "Game submissions", icon: ClipboardList },
+  { section: "developers", label: "Developer applicants", icon: UserRoundCheck },
+  { section: "developer-accounts", label: "Developer accounts", icon: Building2 },
+  { section: "players", label: "Player directory", icon: Gamepad2 },
+  { section: "profile", label: "Admin profile", icon: CircleUserRound },
+];
+
+const adminSectionCopy: Record<AdminSection, { title: string; description: string }> = {
+  overview: { title: "Overview", description: "A snapshot of your review queue, published projects, and account tools." },
+  submissions: { title: "Game submissions", description: "Review incoming games, releases, artwork, and publication readiness." },
+  developers: { title: "Developer applicants", description: "Review developer applications and proposed profile changes." },
+  "developer-accounts": { title: "Developer accounts", description: "Inspect developer account status and private sign-in details." },
+  players: { title: "Player directory", description: "Search player accounts and review account activity." },
+  profile: { title: "Admin profile", description: "Review your own allowlisted admin account and sign-in information." },
+};
+
+function adminSectionHref(section: AdminSection) {
+  return section === "overview" ? "/admin" : `/admin?section=${encodeURIComponent(section)}`;
+}
+
 const statusLabels: Record<SubmissionStatus, string> = {
   pending: "Pending",
   reviewing: "Reviewing",
@@ -132,6 +158,24 @@ const statusLabels: Record<SubmissionStatus, string> = {
 
 async function readBody(response: Response): Promise<ApiBody> {
   return await response.json().catch(() => ({})) as ApiBody;
+}
+
+function AdminGateShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="admin-gate-shell">
+      <header className="admin-topbar">
+        <BrandLogo className="admin-brand" />
+        <span className="admin-private-label"><ShieldCheck size={14} aria-hidden="true" /> PRIVATE REVIEW</span>
+      </header>
+      <section className="admin-intro" aria-labelledby="admin-gate-title">
+        <span className="developer-eyebrow"><span /> REVIEW CONSOLE</span>
+        <h1 id="admin-gate-title">PlayThox admin control panel</h1>
+        <p>Private tools for game review, developer approvals, and account operations.</p>
+      </section>
+      {children}
+      <footer className="admin-footer"><Link href="/">Return to the PlayThox lobby</Link><span>Submission details and private builds are restricted to authorized reviewers.</span></footer>
+    </div>
+  );
 }
 
 function formatDate(value: string) {
@@ -162,11 +206,12 @@ function createPublishDraft(submission: Submission): PublishDraft {
   };
 }
 
-export function AdminDashboard() {
+export function AdminDashboard({ initialSection = "overview" }: { initialSection?: AdminSection }) {
   const [view, setView] = useState<PortalView>("checking");
   const [adminAccount, setAdminAccount] = useState<AdminAccount | null>(null);
   const [accountError, setAccountError] = useState("");
-  const [section, setSection] = useState<AdminSection>("submissions");
+  const section = initialSection;
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [games, setGames] = useState<AdminGame[]>([]);
   const [previewSubmissionId, setPreviewSubmissionId] = useState("");
@@ -313,7 +358,8 @@ export function AdminDashboard() {
       setAdInterests([]);
       setReviewNotes({});
       setSuccessMessage("");
-      setSection("submissions");
+      setHousePromotionSummary(emptyHousePromotionSummary);
+      setMobileNavigationOpen(false);
       setView("signed-out");
     } catch {
       setActionError("Could not reach the sign-out service. Please retry.");
@@ -508,12 +554,13 @@ export function AdminDashboard() {
   }
 
   if (view === "checking") {
-    return <div className="admin-state-card" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Checking reviewer access…</div>;
+    return <AdminGateShell><div className="admin-state-card" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Checking reviewer access…</div></AdminGateShell>;
   }
 
   if (view === "signed-out") {
     return (
-      <section className="admin-auth-card" aria-labelledby="admin-login-title">
+      <AdminGateShell>
+        <section className="admin-auth-card" aria-labelledby="admin-login-title">
         <div className="admin-auth-mark"><ShieldCheck size={19} aria-hidden="true" /></div>
         <div className="admin-auth-heading">
           <span className="article-index">AUTHORIZED REVIEWERS</span>
@@ -550,87 +597,155 @@ export function AdminDashboard() {
           </button>
         </form>
         <p className="admin-auth-footnote">No admin sign-up is provided here. Create and confirm an account through the standard PlayThox registration flow using an email already on the server-side reviewer allowlist.</p>
-      </section>
+        </section>
+      </AdminGateShell>
     );
   }
 
   if (view === "forbidden") {
     return (
-      <section className="admin-state-card admin-state-warning" role="alert">
+      <AdminGateShell>
+        <section className="admin-state-card admin-state-warning" role="alert">
         <ShieldCheck size={20} aria-hidden="true" />
         <div><strong>Reviewer access required</strong><p>{loginError || "This account is not on the reviewer allowlist."}</p></div>
         <button className="button button-quiet" type="button" onClick={handleLogout}><LogOut size={15} aria-hidden="true" /> Sign out</button>
-      </section>
+        </section>
+      </AdminGateShell>
     );
   }
 
   if (view === "unconfigured") {
     return (
-      <section className="admin-state-card admin-state-warning" role="status">
+      <AdminGateShell>
+        <section className="admin-state-card admin-state-warning" role="status">
         <ShieldCheck size={20} aria-hidden="true" />
         <div>
           <strong>Admin access needs setup</strong>
           <p>{loginError || "Configure the server-side reviewer allowlist and Supabase service key before using this page."}</p>
           <small>Set <code>GAMEZ_ADMIN_EMAILS</code> to the allowed Supabase Auth email address(es), then redeploy.</small>
         </div>
-      </section>
+        </section>
+      </AdminGateShell>
     );
   }
 
   if (view === "error") {
     return (
-      <section className="admin-state-card admin-state-warning" role="alert">
+      <AdminGateShell>
+        <section className="admin-state-card admin-state-warning" role="alert">
         <div><strong>Review queue unavailable</strong><p>{loginError}</p></div>
         <button className="button button-quiet" type="button" onClick={() => void loadSubmissions()}><RefreshCw size={15} aria-hidden="true" /> Retry</button>
-      </section>
+        </section>
+      </AdminGateShell>
     );
   }
 
+  const activeSection = adminSectionCopy[section];
+  const publishedProjectCount = games.filter((game) => game.is_published).length;
+
   return (
-    <section className="admin-queue" aria-label="PlayThox admin dashboard">
-      <div className="admin-queue-header">
-        <div>
-          <span className="article-index">PRIVATE ADMIN CONSOLE</span>
-          <h2>Review and manage PlayThox accounts</h2>
-          <p>Use the sections below for game submissions, developer approvals, and private player and developer account directories.</p>
+    <div className={`admin-dashboard-layout${mobileNavigationOpen ? " admin-dashboard-navigation-open" : ""}`}>
+      {mobileNavigationOpen && <button className="admin-sidebar-backdrop" type="button" aria-label="Close admin navigation" onClick={() => setMobileNavigationOpen(false)} />}
+      <aside className={`admin-sidebar${mobileNavigationOpen ? " admin-sidebar-open" : ""}`} id="admin-sidebar" aria-label="Admin control panel navigation">
+        <div className="admin-sidebar-brand-row">
+          <BrandLogo className="admin-sidebar-brand" />
+          <button className="admin-sidebar-close" type="button" aria-label="Close admin navigation" onClick={() => setMobileNavigationOpen(false)}><X size={18} aria-hidden="true" /></button>
         </div>
-        <div className="admin-queue-actions">
-          <button className="button button-quiet" type="button" onClick={() => { setRefreshing(true); setActionError(""); void loadSubmissions(); }} disabled={refreshing}>
-            {refreshing ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <RefreshCw size={15} aria-hidden="true" />}
-            Refresh
-          </button>
-          <button className="button button-quiet" type="button" onClick={handleLogout}><LogOut size={15} aria-hidden="true" /> Sign out</button>
+        <span className="admin-sidebar-workspace-mark"><ShieldCheck size={13} aria-hidden="true" /> OPERATIONS</span>
+        <div className="admin-sidebar-section-label">CONTROL PANEL</div>
+        <nav className="admin-sidebar-nav" aria-label="Admin pages">
+          {adminNavigation.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                className={`admin-sidebar-link${section === item.section ? " admin-sidebar-link-active" : ""}`}
+                href={adminSectionHref(item.section)}
+                key={item.section}
+                aria-current={section === item.section ? "page" : undefined}
+                onClick={() => setMobileNavigationOpen(false)}
+              >
+                <span className="admin-sidebar-link-icon"><Icon size={17} aria-hidden="true" /></span>
+                <span>{item.label}</span>
+                {section === item.section && <span className="admin-sidebar-link-active-mark" aria-hidden="true" />}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="admin-sidebar-bottom">
+          <div className="admin-sidebar-session">
+            <span className="admin-sidebar-session-avatar"><CircleUserRound size={18} aria-hidden="true" /></span>
+            <span><strong>Reviewer session</strong><small>{adminAccount?.email ?? accountError ?? "Admin account details unavailable"}</small></span>
+          </div>
+          <Link className="admin-sidebar-utility-link" href="/" onClick={() => setMobileNavigationOpen(false)}><Home size={15} aria-hidden="true" /> View PlayThox</Link>
+          <button className="admin-sidebar-logout" type="button" onClick={() => void handleLogout()}><LogOut size={15} aria-hidden="true" /> Sign out</button>
         </div>
-      </div>
+      </aside>
 
-      <section className="admin-own-account" aria-label="Your admin account details">
-        <span className="admin-own-account-mark"><ShieldCheck size={15} aria-hidden="true" /></span>
-        <div className="admin-own-account-copy">
-          <span className="article-index">YOUR ADMIN ACCOUNT</span>
-          {adminAccount ? <><strong>{adminAccount.email ?? "Admin email unavailable"}</strong><span>Admin · {adminAccount.emailConfirmedAt ? "email confirmed" : "email not confirmed"} · joined {adminAccount.createdAt ? formatDate(adminAccount.createdAt) : "date unavailable"} · last sign-in {adminAccount.lastSignInAt ? formatDate(adminAccount.lastSignInAt) : "not available"}</span></> : <span>{accountError || "Loading your admin account details…"}</span>}
-        </div>
-      </section>
+      <div className="admin-dashboard-main">
+        <header className="admin-workspace-header">
+          <div className="admin-workspace-heading">
+            <button className="admin-mobile-nav-toggle" type="button" aria-label="Open admin navigation" aria-controls="admin-sidebar" aria-expanded={mobileNavigationOpen} onClick={() => setMobileNavigationOpen(true)}><Menu size={19} aria-hidden="true" /><span>Menu</span></button>
+            <div><span className="admin-workspace-kicker">PLAYTHOX · PRIVATE ADMIN</span><h1>{activeSection.title}</h1><p>{activeSection.description}</p></div>
+          </div>
+          <div className="admin-workspace-actions">
+            <span className="admin-workspace-session"><span aria-hidden="true" /> Secure session</span>
+            {(section === "overview" || section === "submissions") && <button className="admin-workspace-refresh" type="button" onClick={() => { setRefreshing(true); setActionError(""); void loadSubmissions(); }} disabled={refreshing}>{refreshing ? <LoaderCircle className="admin-spinner" size={15} aria-hidden="true" /> : <RefreshCw size={15} aria-hidden="true" />}<span>Refresh</span></button>}
+            <Link className="admin-workspace-profile" href={adminSectionHref("profile")} aria-label="Open admin profile" title={adminAccount?.email ?? "Admin profile"}><CircleUserRound size={19} aria-hidden="true" /></Link>
+          </div>
+        </header>
 
-      <div className="admin-review-notice">
-        <ShieldCheck size={17} aria-hidden="true" />
-        <p>Approval records a review decision only. ZIPs remain private during review; public listing requires a separate signed publishing agreement and a safely hosted build.</p>
-      </div>
+        {actionError && <p className="admin-error admin-action-message admin-workspace-message" role="alert">{actionError}</p>}
+        {successMessage && <p className="admin-success-message admin-workspace-message" role="status" aria-live="polite">{successMessage}</p>}
 
-      <div className="admin-console-tabs" role="group" aria-label="Admin dashboard sections">
-        <button className={section === "submissions" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "submissions"} onClick={() => setSection("submissions")}><ShieldCheck size={14} aria-hidden="true" /> Game submissions</button>
-        <button className={section === "developers" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "developers"} onClick={() => setSection("developers")}><ShieldCheck size={14} aria-hidden="true" /> Developer applicants</button>
-        <button className={section === "developer-accounts" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "developer-accounts"} onClick={() => setSection("developer-accounts")}><Users size={14} aria-hidden="true" /> Developer accounts</button>
-        <button className={section === "players" ? "admin-console-tab admin-console-tab-active" : "admin-console-tab"} type="button" aria-pressed={section === "players"} onClick={() => setSection("players")}><Users size={14} aria-hidden="true" /> Player list</button>
-      </div>
-
-      {section === "developers" ? (
-        <AdminDeveloperApplications onSessionExpired={handleDirectorySessionExpired} />
-      ) : section === "developer-accounts" ? (
-        <AdminDeveloperList onSessionExpired={handleDirectorySessionExpired} />
-      ) : section === "players" ? (
-        <AdminPlayerList onSessionExpired={handleDirectorySessionExpired} />
-      ) : (
-        <div className="admin-submissions-panel">
+        <section className={`admin-queue admin-queue-${section}`} aria-label="PlayThox admin workspace">
+          {section === "overview" ? (
+            <section className="admin-overview" aria-labelledby="admin-overview-title">
+              <div className="admin-overview-welcome">
+                <div><span className="article-index">TODAY AT PLAYTHOX</span><h2 id="admin-overview-title">Your review desk, at a glance.</h2><p>Keep submissions, developer approvals, and player accounts moving from one secure workspace.</p></div>
+                <Link className="button button-primary" href={adminSectionHref("submissions")}><ClipboardList size={15} aria-hidden="true" /> Open review queue <ArrowUpRight size={14} aria-hidden="true" /></Link>
+              </div>
+              <div className="admin-overview-metrics" aria-label="Current admin metrics">
+                <article><span className="admin-overview-metric-icon admin-metric-queue"><ClipboardList size={17} aria-hidden="true" /></span><div><small>Loaded submissions</small><strong>{submissions.length}</strong><span>Current filter: {filter}</span></div></article>
+                <article><span className="admin-overview-metric-icon admin-metric-live"><Gamepad2 size={17} aria-hidden="true" /></span><div><small>Published projects</small><strong>{publishedProjectCount}</strong><span>Signed listings in the lobby</span></div></article>
+                <article><span className="admin-overview-metric-icon admin-metric-artwork"><Eye size={17} aria-hidden="true" /></span><div><small>Artwork reviews</small><strong>{artworkRequests.length}</strong><span>Private changes awaiting review</span></div></article>
+                <article><span className="admin-overview-metric-icon admin-metric-promotions"><Megaphone size={17} aria-hidden="true" /></span><div><small>House-promotion clicks</small><strong>{housePromotionSummary.clicks30d}</strong><span>Last 30 days · first-party only</span></div></article>
+              </div>
+              <div className="admin-overview-panels">
+                <section className="admin-overview-panel" aria-labelledby="admin-quick-actions-title">
+                  <div className="admin-overview-panel-heading"><div><span className="article-index">SHORTCUTS</span><h3 id="admin-quick-actions-title">Quick actions</h3></div><span>Control panel</span></div>
+                  <div className="admin-quick-actions">
+                    {adminNavigation.filter((item) => item.section !== "overview").map((item) => { const Icon = item.icon; return <Link href={adminSectionHref(item.section)} key={item.section}><span><Icon size={16} aria-hidden="true" /></span><strong>{item.label}</strong><ArrowUpRight size={14} aria-hidden="true" /></Link>; })}
+                  </div>
+                </section>
+                <section className="admin-overview-panel admin-overview-recent" aria-labelledby="admin-overview-recent-title">
+                  <div className="admin-overview-panel-heading"><div><span className="article-index">REVIEW QUEUE</span><h3 id="admin-overview-recent-title">Recent submissions</h3></div><Link href={adminSectionHref("submissions")}>Open queue <ArrowUpRight size={13} aria-hidden="true" /></Link></div>
+                  {submissions.length === 0 ? <div className="admin-overview-empty">No submissions match the current “{filter}” filter.</div> : <ul>{submissions.slice(0, 5).map((submission) => <li key={submission.id}><span className={`admin-status admin-status-${submission.status}`}>{statusLabels[submission.status]}</span><span><strong>{submission.title}</strong><small>{submission.developer_name} · {submission.genre}</small></span><span>{formatDate(submission.created_at)}</span></li>)}</ul>}
+                </section>
+              </div>
+              <div className="admin-review-notice"><ShieldCheck size={17} aria-hidden="true" /><p>Approval records a review decision only. ZIPs remain private during review; public listing requires a separate signed publishing agreement and a safely hosted build.</p></div>
+            </section>
+          ) : section === "profile" ? (
+            <section className="admin-profile-page" aria-labelledby="admin-profile-title">
+              <div className="admin-profile-hero"><span className="admin-profile-hero-icon"><CircleUserRound size={25} aria-hidden="true" /></span><div><span className="article-index">ALLOWLISTED REVIEWER</span><h2 id="admin-profile-title">Your admin profile</h2><p>Your signed-in identity and account activity for the private PlayThox control panel.</p></div><span className="admin-profile-role-pill"><ShieldCheck size={13} aria-hidden="true" /> Admin access</span></div>
+              <div className="admin-profile-detail-grid">
+                <article><span>Account email</span><strong>{adminAccount?.email ?? "Email unavailable"}</strong><small>{adminAccount?.emailConfirmedAt ? "Email confirmed" : "Confirmation status unavailable"}</small></article>
+                <article><span>Access role</span><strong>Administrator</strong><small>Reviewer access is restricted by the server allowlist.</small></article>
+                <article><span>Joined PlayThox</span><strong>{adminAccount?.createdAt ? formatDate(adminAccount.createdAt) : "Date unavailable"}</strong><small>Supabase Auth account creation date</small></article>
+                <article><span>Last sign-in</span><strong>{adminAccount?.lastSignInAt ? formatDate(adminAccount.lastSignInAt) : "Not available"}</strong><small>Most recent authenticated session</small></article>
+              </div>
+              <section className="admin-profile-security"><span><ShieldCheck size={18} aria-hidden="true" /></span><div><strong>Protected reviewer access</strong><p>Admin access is checked server-side on every protected request. This page is read-only; account credentials are managed through the existing Supabase Auth sign-in.</p></div><button className="button button-quiet" type="button" onClick={() => void handleLogout()}><LogOut size={14} aria-hidden="true" /> Sign out</button></section>
+              {accountError && <p className="admin-error admin-action-message" role="status">{accountError}</p>}
+            </section>
+          ) : section === "developers" ? (
+            <AdminDeveloperApplications onSessionExpired={handleDirectorySessionExpired} />
+          ) : section === "developer-accounts" ? (
+            <AdminDeveloperList onSessionExpired={handleDirectorySessionExpired} />
+          ) : section === "players" ? (
+            <AdminPlayerList onSessionExpired={handleDirectorySessionExpired} />
+          ) : (
+            <>
+              <div className="admin-review-notice"><ShieldCheck size={17} aria-hidden="true" /><p>Approval records a review decision only. ZIPs remain private during review; public listing requires a separate signed publishing agreement and a safely hosted build.</p></div>
+              <div className="admin-submissions-panel">
       {games.length > 0 && (
         <section className="admin-project-queue" aria-labelledby="admin-project-title">
           <div className="admin-project-heading"><div><span className="article-index">PUBLICATION CONTROL</span><h3 id="admin-project-title">Published and archived projects</h3><p>Signed public listings automatically show labelled first-party PlayThox promotions; archived listings do not. Paid third-party ad integrations remain disallowed.</p></div><span>{games.length} projects</span></div>
@@ -734,9 +849,6 @@ export function AdminDashboard() {
           </button>
         ))}
       </div>
-
-      {actionError && <p className="admin-error admin-action-message" role="alert">{actionError}</p>}
-      {successMessage && <p className="admin-success-message" role="status" aria-live="polite">{successMessage}</p>}
 
       {refreshing && submissions.length === 0 ? (
         <div className="admin-state-card" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Loading submissions…</div>
@@ -997,7 +1109,11 @@ export function AdminDashboard() {
         </div>
       )}
         </div>
-      )}
-    </section>
+            </>
+          )}
+        </section>
+        <footer className="admin-workspace-footer"><span>PlayThox private control panel</span><span>Secure reviewer tools · ZIPs remain private during review</span></footer>
+      </div>
+    </div>
   );
 }
