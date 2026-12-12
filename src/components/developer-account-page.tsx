@@ -6,6 +6,7 @@ import type { FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Clock3, LoaderCircle, LogOut, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
 import { AccountAuthActivity } from "@/components/account-auth-activity";
 import { useDeveloperAuth } from "@/components/player-auth";
+import { ACCOUNT_GENDER_OPTIONS } from "@/lib/account-profile-types";
 import type { AccountAuthActivitySummary, AccountProfileDetails } from "@/lib/account-profile-types";
 
 type ProfileStatus = "not_applied" | "pending" | "reviewing" | "approved" | "rejected";
@@ -86,7 +87,7 @@ export function DeveloperAccountPage() {
   const [changeRequest, setChangeRequest] = useState<ProfileChangeRequest | null>(null);
   const [draft, setDraft] = useState<ProfileDraft>(blankDraft);
   const [authActivity, setAuthActivity] = useState<AccountAuthActivitySummary | null>(null);
-  const [personalDraft, setPersonalDraft] = useState<AccountProfileDetails>({ fullName: "", country: null, phone: null });
+  const [personalDraft, setPersonalDraft] = useState<AccountProfileDetails>({ fullName: "", country: null, phone: null, gender: null });
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [personalBusy, setPersonalBusy] = useState(false);
@@ -114,7 +115,7 @@ export function DeveloperAccountPage() {
       }
       const nextProfile = body.profile ?? null;
       const nextChangeRequest = body.changeRequest ?? null;
-      const nextAccountProfile = body.accountProfile ?? { fullName: "", country: null, phone: null };
+      const nextAccountProfile = body.accountProfile ?? { fullName: "", country: null, phone: null, gender: null };
       setAccount(body.account);
       setProfile(nextProfile);
       setPersonalDraft(nextAccountProfile);
@@ -129,7 +130,7 @@ export function DeveloperAccountPage() {
       setAccount(null);
       setProfile(null);
       setAuthActivity(null);
-      setPersonalDraft({ fullName: "", country: null, phone: null });
+      setPersonalDraft({ fullName: "", country: null, phone: null, gender: null });
       setChangeRequest(null);
       setDraft(blankDraft);
       setStatus("error");
@@ -286,11 +287,12 @@ export function DeveloperAccountPage() {
 
       <section className="developer-personal-details" id="developer-personal-details" aria-labelledby="developer-personal-details-title">
         <div className="account-section-heading"><span className="account-panel-icon"><UserRound size={16} aria-hidden="true" /></span><div><span className="article-index">PERSONAL PROFILE</span><h3 id="developer-personal-details-title">Your contact details</h3></div></div>
-        <p className="developer-personal-details-copy">These private account details are separate from your public developer or studio profile and can be edited at any time.</p>
+        <p className="developer-personal-details-copy">These private account details are separate from your public developer or studio profile and can be edited at any time. Your gender selection is never displayed publicly.</p>
         <form className="account-personal-form developer-personal-form" onSubmit={(event) => void savePersonalProfile(event)}>
           <label className="form-field"><span>Full name <i>*</i></span><input type="text" required minLength={2} maxLength={100} autoComplete="name" value={personalDraft.fullName ?? ""} onChange={(event) => { const fullName = event.currentTarget.value; setPersonalDraft((current) => ({ ...current, fullName })); }} placeholder="Your full name" disabled={personalBusy} /></label>
           <label className="form-field"><span>Country</span><input type="text" maxLength={100} autoComplete="country-name" value={personalDraft.country ?? ""} onChange={(event) => { const country = event.currentTarget.value; setPersonalDraft((current) => ({ ...current, country })); }} placeholder="e.g. India" disabled={personalBusy} /></label>
           <label className="form-field"><span>Phone number</span><input type="tel" maxLength={32} autoComplete="tel" value={personalDraft.phone ?? ""} onChange={(event) => { const phone = event.currentTarget.value; setPersonalDraft((current) => ({ ...current, phone })); }} placeholder="+91 98765 43210" disabled={personalBusy} /><small>Use an international prefix and 7–15 digits.</small></label>
+          <label className="form-field"><span>Gender <small>Optional</small></span><select value={personalDraft.gender ?? ""} onChange={(event) => { const gender = event.currentTarget.value; setPersonalDraft((current) => ({ ...current, gender: gender ? gender as AccountProfileDetails["gender"] : null })); }} disabled={personalBusy}><option value="">Not specified</option>{ACCOUNT_GENDER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><small>Private to your account; never shown publicly.</small></label>
           <button className="button button-primary" type="submit" disabled={personalBusy}>{personalBusy ? <LoaderCircle className="account-spinner" size={14} aria-hidden="true" /> : <ShieldCheck size={14} aria-hidden="true" />}{personalBusy ? "Saving…" : "Save contact details"}</button>
         </form>
       </section>

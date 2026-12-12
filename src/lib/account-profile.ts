@@ -1,5 +1,6 @@
-import type { AccountProfileDetails } from "@/lib/account-profile-types";
-export type { AccountProfileDetails } from "@/lib/account-profile-types";
+import { isAccountGender } from "@/lib/account-profile-types";
+import type { AccountGender, AccountProfileDetails } from "@/lib/account-profile-types";
+export type { AccountGender, AccountProfileDetails } from "@/lib/account-profile-types";
 
 export const MAX_ACCOUNT_FULL_NAME_LENGTH = 100;
 export const MAX_ACCOUNT_COUNTRY_LENGTH = 100;
@@ -41,12 +42,19 @@ export function validateAccountProfile(input: unknown): AccountProfileValidation
     return { ok: false, error: "Enter a phone number with 7–15 digits." };
   }
 
+  const genderValue = values.gender;
+  if (genderValue !== undefined && genderValue !== null && genderValue !== "" && !isAccountGender(genderValue)) {
+    return { ok: false, error: "Choose one of the available gender options or leave it blank." };
+  }
+  const gender: AccountGender | null = isAccountGender(genderValue) ? genderValue : null;
+
   return {
     ok: true,
     profile: {
       fullName,
       country: country || null,
       phone: phone || null,
+      gender,
     },
   };
 }

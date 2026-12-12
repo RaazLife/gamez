@@ -10,6 +10,7 @@ function shapeProfile(row: Record<string, unknown> | null) {
     fullName: row.full_name,
     country: row.country,
     phone: row.phone,
+    gender: row.gender,
   } : null;
 }
 
@@ -39,9 +40,10 @@ export async function PATCH(request: Request) {
       full_name: validation.profile.fullName,
       country: validation.profile.country,
       phone: validation.profile.phone,
+      gender: validation.profile.gender,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" })
-    .select("full_name,country,phone")
+    .select("full_name,country,phone,gender")
     .single();
 
   if (error || !data) {

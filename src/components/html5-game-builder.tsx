@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { AlertCircle, Archive, CheckCircle2, Code2, Copy, ExternalLink, Eye, FileCode2, FileUp, FolderOpen, ImagePlus, Info, ListChecks, LoaderCircle, Pencil, Plus, RotateCcw, Share2, Trash2, X } from "lucide-react";
 import { useDeveloperAuth } from "@/components/player-auth";
@@ -29,6 +29,13 @@ import type { BuildFiles } from "@/lib/game-build-preview";
 const MAX_FOLDER_FILES = MAX_BUILDER_FILES;
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+
+type PreviewShareSummary = {
+  id: string;
+  title: string;
+  createdAt: string;
+  expiresAt: string;
+};
 
 type Html5GameBuilderProps = {
   title: string;
@@ -62,7 +69,13 @@ export function Html5GameBuilder({
   const [shareBusy, setShareBusy] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
   const [shareExpiresAt, setShareExpiresAt] = useState("");
+  const [shareId, setShareId] = useState("");
+  const [shareOwnerId, setShareOwnerId] = useState("");
   const [copied, setCopied] = useState(false);
+  const [previewShares, setPreviewShares] = useState<PreviewShareSummary[]>([]);
+  const [previewSharesOwnerId, setPreviewSharesOwnerId] = useState("");
+  const [shareListLoading, setShareListLoading] = useState(false);
+  const [revokingShareId, setRevokingShareId] = useState("");
   const [newFilePath, setNewFilePath] = useState("");
   const [renamePath, setRenamePath] = useState("");
   const [renameValue, setRenameValue] = useState("");
@@ -81,6 +94,40 @@ export function Html5GameBuilder({
   const orderedPaths = useMemo(() => Object.keys(editorFiles).sort((left, right) => left.localeCompare(right)), [editorFiles]);
   const activePath = Object.hasOwn(editorFiles, selectedPath) ? selectedPath : orderedPaths.includes("index.html") ? "index.html" : orderedPaths[0] ?? "";
   const selectedFile = activePath ? editorFiles[activePath] : undefined;
+  const userId = user?.id ?? "";
+  const visiblePreviewShares = previewSharesOwnerId === userId ? previewShares : [];
+  const currentShare = visiblePreviewShares.find((preview) => preview.id === shareId);
+  const currentShareVisible = Boolean(shareUrl && shareId && shareOwnerId === userId && currentShare);
+  const otherPreviewShares = visiblePreviewShares.filter((preview) => !currentShareVisible || preview.id !== shareId);
+
+  const loadPreviewShares = useCallback(async () => {
+    if (!client || !userId) return;
+    setShareListLoading(true);
+    try {
+      const { response, body: rawBody } = await fetchJsonWithTimeout(
+        "/api/developers/previews",
+        { cache: "no-store" },
+        { timeoutMs: 15_000, timeoutMessage: "Your active preview links could not be loaded in time." },
+      );
+      const body = (rawBody ?? {}) as { error?: string; previews?: PreviewShareSummary[] };
+      if (!response.ok) throw new Error(body.error || "Could not load your active preview links.");
+      setPreviewSharesOwnerId(userId);
+      setPreviewShares(Array.isArray(body.previews) ? body.previews : []);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not load your active preview links.");
+    } finally {
+      setShareListLoading(false);
+    }
+  }, [client, userId]);
+
+  useEffect(() => {
+    if (!client || !userId) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return loadPreviewShares();
+    });
+    return () => { active = false; };
+  }, [client, loadPreviewShares, userId]);
 
   function applyFiles(nextFiles: BuildEditorFiles, message: string, replacesBuild = false) {
     const { files: buildFiles, removed } = removeRecognizedExternalAdScripts(toBuildFiles(nextFiles));
@@ -415,9 +462,19 @@ export function Html5GameBuilder({
       if (!finalizeResponse.ok || !result.expiresAt) throw new Error(result.error || "The preview could not be validated. Please retry.");
 
       const nextUrl = new URL(`/preview/${ticket.previewToken}`, window.location.origin).toString();
+      const previewId = ticket.id;
+      const expiresAt = result.expiresAt;
+      const previewTitle = title.trim().replace(/\s+/g, " ").slice(0, 80) || "Game preview";
+      const createdAt = new Date().toISOString();
       setShareUrl(nextUrl);
+      setShareId(previewId);
+      setShareOwnerId(user.id);
       setShareExpiresAt(result.expiresAt);
-      setStatusMessage("Shareable preview ready. Anyone with the link can play it until it expires.");
+      setCopied(false);
+      setPreviewSharesOwnerId(user.id);
+      setPreviewShares((current) => [{ id: previewId, title: previewTitle, createdAt, expiresAt }, ...(previewSharesOwnerId === user.id ? current.filter((preview) => preview.id !== previewId) : [])]);
+      setStatusMessage("Shareable preview ready. Anyone with the link can play it until it expires. Revoke it below whenever you need to close access.");
+      void loadPreviewShares();
     } catch (error) {
       setShareUrl("");
       setShareExpiresAt("");
@@ -436,6 +493,35 @@ export function Html5GameBuilder({
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       window.prompt("Copy this preview link:", shareUrl);
+    }
+  }
+
+  async function revokeShareLink(preview: PreviewShareSummary) {
+    if (revokingShareId) return;
+    if (!window.confirm(`Revoke the preview link for “${preview.title}”? New visits and build downloads will be denied immediately.`)) return;
+
+    setRevokingShareId(preview.id);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const { response, body: rawBody } = await fetchJsonWithTimeout(
+        `/api/developers/previews/${encodeURIComponent(preview.id)}`,
+        { method: "DELETE", cache: "no-store" },
+        { timeoutMs: 15_000, timeoutMessage: "The preview link could not be revoked in time. Please retry." },
+      );
+      const body = (rawBody ?? {}) as { error?: string };
+      if (!response.ok) throw new Error(body.error || "Could not revoke this preview link.");
+      setPreviewShares((current) => current.filter((item) => item.id !== preview.id));
+      if (preview.id === shareId) {
+        setShareUrl("");
+        setShareExpiresAt("");
+        setCopied(false);
+      }
+      setStatusMessage(`The preview link for “${preview.title}” was revoked. New page and archive requests are blocked immediately.`);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not revoke this preview link.");
+    } finally {
+      setRevokingShareId("");
     }
   }
 
@@ -632,15 +718,53 @@ export function Html5GameBuilder({
         </button>
         {previewOpen && <a className="html5-builder-preview-link" href={`#${previewId}`}>Jump to sandbox preview <span aria-hidden="true">↗</span></a>}
       </div>
-      {shareUrl && (
+      {currentShareVisible && currentShare && (
         <div className="html5-builder-share-link" role="status">
           <label><span>Shareable preview link</span><input type="url" readOnly value={shareUrl} onFocus={(event) => event.currentTarget.select()} /></label>
           <div>
             <a href={shareUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><ExternalLink size={13} aria-hidden="true" /> Open</a>
             <button type="button" onClick={() => void copyShareLink()}><Copy size={13} aria-hidden="true" /> {copied ? "Copied" : "Copy link"}</button>
+            <button className="html5-builder-share-revoke" type="button" onClick={() => void revokeShareLink(currentShare)} disabled={Boolean(revokingShareId)}>
+              {revokingShareId === shareId ? <LoaderCircle className="admin-spinner" size={12} aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
+              {revokingShareId === shareId ? "Revoking…" : "Revoke link"}
+            </button>
           </div>
           {shareExpiresAt && <small>Anyone with this link can view the draft until {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(shareExpiresAt))}.</small>}
         </div>
+      )}
+      {client && user && (
+        <section className="html5-builder-share-manager" aria-labelledby={`${previewId}-share-links-title`}>
+          <div className="html5-builder-share-manager-heading">
+            <div><strong id={`${previewId}-share-links-title`}>Active share links</strong><small>Previously created links remain manageable here. Revoking one blocks new page and archive requests immediately.</small></div>
+            <button type="button" onClick={() => void loadPreviewShares()} disabled={shareListLoading} aria-label="Refresh active preview links">
+              {shareListLoading ? <LoaderCircle className="admin-spinner" size={12} aria-hidden="true" /> : <RotateCcw size={12} aria-hidden="true" />}
+              {shareListLoading ? "Loading…" : "Refresh"}
+            </button>
+          </div>
+          {shareListLoading && otherPreviewShares.length === 0 ? (
+            <p className="html5-builder-share-empty" role="status">Loading your active preview links…</p>
+          ) : otherPreviewShares.length === 0 ? (
+            <p className="html5-builder-share-empty">No other active preview links. Create a share link above when you&apos;re ready to share a draft.</p>
+          ) : (
+            <ul className="html5-builder-share-list">
+              {otherPreviewShares.map((preview) => (
+                <li className="html5-builder-share-card" key={preview.id}>
+                  <div className="html5-builder-share-card-heading">
+                    <strong>{preview.title}</strong>
+                    <small>Created {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(preview.createdAt))} · expires {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(preview.expiresAt))}</small>
+                  </div>
+                  <div className="html5-builder-share-actions">
+                    <span className="html5-builder-share-url-note">The original URL isn&apos;t stored. Use your saved copy to open it; you can still revoke it here.</span>
+                    <button className="html5-builder-share-revoke" type="button" onClick={() => void revokeShareLink(preview)} disabled={Boolean(revokingShareId)} aria-label={`Revoke preview link for ${preview.title}`}>
+                      {revokingShareId === preview.id ? <LoaderCircle className="admin-spinner" size={12} aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
+                      {revokingShareId === preview.id ? "Revoking…" : "Revoke link"}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
       <p className="html5-builder-note">The sandbox has no PlayThox account credentials and cannot access the parent page. Share links expire after 30 days. Text editing is limited to 2 MiB per file; new JPG, PNG, and WebP assets are checked by file signature. ZIP size is capped at 50 MiB and extracted files at 120 MiB total.</p>
 
