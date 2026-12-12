@@ -2,6 +2,14 @@
 
 Players can always start games as guests. Guest checkpoints stay in the current browser; signing in with a PlayThox account syncs supported sessions through Supabase. The same verified PlayThox account can open `/developers/dashboard` to manage its own approved titles. Account email/password authentication is handled by Supabase Auth; PlayThox never receives or stores the password itself.
 
+## Player dashboard, streaks, and leaderboard
+
+`/account` is the player dashboard for profile details, authentication activity, game history, and cloud checkpoints. Its responsive sidebar links to the public `/leaderboard` and private `/streaks` pages, as well as activity, saved progress, profile settings, security, and sign-out.
+
+A streak day is recorded when a confirmed player account launches a game. Guest play is not attached to an account and does not count. Days use the server-recorded UTC date, with one active day per account per UTC calendar day; current and best streaks are computed from those distinct dates. New daily tracking starts when `20261212032501_add_player_streaks_and_public_leaderboard.sql` is applied; older aggregate activity is not backfilled into invented daily history.
+
+The public leaderboard ranks opted-in players by distinct tracked active days (ties share a rank). Visibility is off by default. A player must enable “Show me on the public leaderboard” and save the profile. Only the selected public handle, preset avatar, active-day total, and rank are returned; email, full name, country, phone, account ID, and sign-in metadata remain private. The board is an activity summary, not a verified competitive score or prize ranking.
+
 ## Supabase setup
 
 1. Apply the migrations in `supabase/migrations/`, including the player-session and developer-artwork migrations.

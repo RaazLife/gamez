@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ACCOUNT_AUTH_ACTIVITY_FIELDS, shapeAccountAuthActivity } from "@/lib/account-auth-activity";
 import { requirePlayerAccount, playerResponseHeaders } from "@/lib/player-auth-server";
 import { shapePlayerProfile } from "@/lib/player-profile";
+import { parsePlayerStreakSummary } from "@/lib/player-streaks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export async function GET() {
   const player = await requirePlayerAccount();
   if (!player.ok) return json({ error: player.error }, player.status);
 
-  const [sessionsResult, gameActivityResult, profileResult, authActivityResult] = await Promise.all([
+  const [sessionsResult, gameActivityResult, profileResult, authActivityResult, streakResult] = await Promise.all([
     player.database
       .from("player_game_sessions")
       .select("game_slug,score,played_seconds,updated_at")
@@ -33,7 +34,7 @@ export async function GET() {
       .limit(500),
     player.database
       .from("account_profiles")
-      .select("full_name,country,phone,username,avatar_id,cover_id")
+      .select("full_name,country,phone,username,avatar_id,cover_id,leaderboard_opt_in")
       .eq("user_id", player.user.id)
       .eq("role", "player")
       .maybeSingle(),
@@ -42,9 +43,10 @@ export async function GET() {
       .select(ACCOUNT_AUTH_ACTIVITY_FIELDS)
       .eq("user_id", player.user.id)
       .eq("role", "player"),
+    player.database.rpc("get_player_streak_summary", { p_user_id: player.user.id }),
   ]);
 
-  if (sessionsResult.error || gameActivityResult.error || profileResult.error || authActivityResult.error) {
+  if (sessionsResult.error || gameActivityResult.error || profileResult.error || authActivityResult.error || streakResult.error) {
     return json({ error: "Could not load your player account details. Apply the latest PlayThox database migration and retry." }, 503);
   }
 
@@ -53,6 +55,8 @@ export async function GET() {
   const accountProfile = profileResult.data;
   const authActivity = shapeAccountAuthActivity(authActivityResult.data ?? []);
   const profile = shapePlayerProfile(accountProfile as Record<string, unknown> | null, player.user.id);
+  const streak = parsePlayerStreakSummary(streakResult.data);
+  if (!streak) return json({ error: "Could not verify your play streak details. Apply the latest PlayThox database migration and retry." }, 503);
   const gameSlugs = Array.from(new Set([
     ...sessions.map((session) => session.game_slug),
     ...activity.map((item) => item.game_slug),
@@ -105,6 +109,7 @@ export async function GET() {
     },
     profile,
     authActivity,
+    streak,
     stats: {
       gamesPlayed: playedGames.length,
       playSessions: totalPlaySessions,

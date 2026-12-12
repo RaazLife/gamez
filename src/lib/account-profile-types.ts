@@ -8,6 +8,7 @@ export type PlayerProfileDetails = AccountProfileDetails & {
   username: string;
   avatarId: string;
   coverId: string;
+  showOnLeaderboard: boolean;
 };
 
 export type AccountAuthActivityEvent = {

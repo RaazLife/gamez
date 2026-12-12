@@ -30,6 +30,7 @@ const { DEFAULT_PLAYER_PROFILE, createDefaultPlayerUsername, shapePlayerProfile,
 const { captureAccountRequestDetails } = require(join(temporaryDirectory, "account-activity-parser.cjs"));
 const migration = read("supabase/migrations/20261211021037_add_account_profiles_and_auth_activity.sql");
 const playerProfileMigration = read("supabase/migrations/20261212021634_add_player_profile_identity.sql");
+const playerStreakMigration = read("supabase/migrations/20261212032501_add_player_streaks_and_public_leaderboard.sql");
 const signup = read("src/lib/account-signup.ts");
 const activityApi = read("src/app/api/account/activity/route.ts");
 const playerProfileApi = read("src/app/api/account/profile/route.ts");
@@ -39,6 +40,8 @@ const developerAccountApi = read("src/app/api/developers/profile/route.ts");
 const adminPlayerApi = read("src/app/api/admin/players/route.ts");
 const adminDeveloperApi = read("src/app/api/admin/developers/accounts/route.ts");
 const playerPage = read("src/components/player-account-page.tsx");
+const playerRoute = read("src/app/account/page.tsx");
+const playerDashboard = read("src/components/player-dashboard-frame.tsx");
 const developerPage = read("src/components/developer-account-page.tsx");
 const adminDirectories = read("src/components/admin-directories.tsx");
 const authProvider = read("src/components/player-auth.tsx");
@@ -58,6 +61,7 @@ test("account profile validation normalizes names and validates optional develop
 test("player profile handles are normalized, validated, and backed by fixed avatar and cover presets", () => {
   assert.equal(DEFAULT_PLAYER_PROFILE.avatarId, "spark");
   assert.equal(DEFAULT_PLAYER_PROFILE.coverId, "aurora");
+  assert.equal(DEFAULT_PLAYER_PROFILE.showOnLeaderboard, false);
   assert.match(createDefaultPlayerUsername("A12b3456-c789-4abc-a123-123456789012"), /^player_[a-f0-9]{12}$/);
 
   const result = validatePlayerProfile({
@@ -67,6 +71,7 @@ test("player profile handles are normalized, validated, and backed by fixed avat
     phone: "+91 (98765) 43210",
     avatarId: "fox",
     coverId: "sunset",
+    showOnLeaderboard: true,
   });
   assert.equal(result.ok, true);
   assert.deepEqual(result.profile, {
@@ -76,7 +81,10 @@ test("player profile handles are normalized, validated, and backed by fixed avat
     username: "arcade_fox",
     avatarId: "fox",
     coverId: "sunset",
+    showOnLeaderboard: true,
   });
+  assert.equal(validatePlayerProfile({ username: "valid_handle", avatarId: "fox", coverId: "sunset" }).profile.showOnLeaderboard, false);
+  assert.match(validatePlayerProfile({ username: "valid_handle", avatarId: "fox", coverId: "sunset", showOnLeaderboard: "yes" }).error, /public leaderboard/i);
   assert.match(validatePlayerProfile({ username: "ab", avatarId: "fox", coverId: "sunset" }).error, /3–20/i);
   assert.match(validatePlayerProfile({ username: "player one", avatarId: "fox", coverId: "sunset" }).error, /3–20/i);
   assert.match(validatePlayerProfile({ username: "valid_handle", avatarId: "external-url", coverId: "sunset" }).error, /avatars/i);
@@ -89,6 +97,7 @@ test("player profile handles are normalized, validated, and backed by fixed avat
     username: "player_abc123",
     avatarId: "spark",
     coverId: "aurora",
+    showOnLeaderboard: false,
   });
 });
 
@@ -104,6 +113,21 @@ test("player profile schema backfills unique handles and restricts editable pres
   assert.match(playerProfileMigration, /role = 'developer' and username is null/i);
   assert.match(playerProfileMigration, /'spark', 'fox', 'owl', 'bot', 'cat', 'trophy', 'rocket', 'gamepad'/i);
   assert.match(playerProfileMigration, /'aurora', 'sunset', 'summit', 'arcade', 'forest', 'moonlit'/i);
+});
+
+test("public leaderboard visibility is opt-in and streak activity days stay private", () => {
+  assert.match(playerStreakMigration, /leaderboard_opt_in boolean not null default false/i);
+  assert.match(playerStreakMigration, /create table if not exists public\.player_play_days/i);
+  assert.match(playerStreakMigration, /revoke all on public\.player_play_days from public, anon, authenticated/i);
+  assert.match(playerStreakMigration, /activity\.play_date - pg_catalog\.row_number\(\) over/i);
+  assert.match(playerStreakMigration, /at time zone 'UTC'/i);
+  assert.match(playerStreakMigration, /profile\.leaderboard_opt_in = true/i);
+  assert.match(playerStreakMigration, /'username', top_players\.username/i);
+  assert.match(playerStreakMigration, /'avatarId', top_players\.avatar_id/i);
+  assert.match(playerStreakMigration, /'activeDays', top_players\.active_days/i);
+  assert.match(playerStreakMigration, /grant execute on function public\.get_public_player_leaderboard\(\) to anon, authenticated, service_role/i);
+  assert.match(playerStreakMigration, /grant execute on function public\.get_player_streak_summary\(uuid\) to service_role/i);
+  assert.match(playerStreakMigration, /on conflict \(user_id, play_date\) do nothing/i);
 });
 
 test("request metadata parser stores validated network and browser details without trusting an arbitrary forwarded prefix", () => {
@@ -176,6 +200,8 @@ test("players and developers can edit account profiles and see their own authent
   assert.match(playerProfileApi, /username: validation\.profile\.username/);
   assert.match(playerProfileApi, /avatar_id: validation\.profile\.avatarId/);
   assert.match(playerProfileApi, /cover_id: validation\.profile\.coverId/);
+  assert.match(playerProfileApi, /leaderboard_opt_in: validation\.profile\.showOnLeaderboard/);
+  assert.match(playerProfileApi, /leaderboard_opt_in"\)/);
   assert.match(developerProfileApi, /requireDeveloperAccount\(\)/);
   assert.match(developerProfileApi, /validateAccountProfile\(body\)/);
   assert.match(developerProfileApi, /role: "developer"/);
@@ -187,8 +213,15 @@ test("players and developers can edit account profiles and see their own authent
   assert.match(playerPage, /Username/);
   assert.match(playerPage, /Choose your avatar/);
   assert.match(playerPage, /Choose a profile cover/);
-  assert.match(playerPage, /player-account-menu/);
+  assert.match(playerPage, /Show me on the public leaderboard/);
   assert.match(playerPage, /\/api\/account\/profile/);
+  assert.match(playerDashboard, /player-dashboard-nav/);
+  assert.match(playerDashboard, /\/leaderboard/);
+  assert.match(playerDashboard, /\/streaks/);
+  assert.match(playerDashboard, /\/account#player-profile-editor/);
+  assert.match(playerDashboard, /signOut\(\)/);
+  assert.match(playerRoute, /PlayerDashboardFrame/);
+  assert.doesNotMatch(playerRoute, /breadcrumb/);
   assert.match(developerPage, /Country/);
   assert.match(developerPage, /Phone number/);
   assert.match(developerPage, /\/api\/developers\/account-details/);

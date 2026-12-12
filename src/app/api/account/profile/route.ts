@@ -39,9 +39,10 @@ export async function PUT(request: Request) {
       username: validation.profile.username,
       avatar_id: validation.profile.avatarId,
       cover_id: validation.profile.coverId,
+      leaderboard_opt_in: validation.profile.showOnLeaderboard,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" })
-    .select("full_name,country,phone,username,avatar_id,cover_id")
+    .select("full_name,country,phone,username,avatar_id,cover_id,leaderboard_opt_in")
     .single();
 
   if (error || !data) {
