@@ -27,8 +27,8 @@ export default function DevelopersPage() {
             <h1>Independent games.<br /><em>Thoughtfully played.</em></h1>
             <p>Independent developers can start in the browser code studio, import a ZIP or folder to edit, or submit a hosted HTTPS game. First, apply with a complete profile and verified email; a PlayThox admin must approve your developer account before game uploads or submissions open. Game approval and publication remain separate safeguards.</p>
             <div className="developer-hero-actions">
-              <Link className="button button-primary" href="/submit-game">Submit a game <ArrowRight size={16} aria-hidden="true" /></Link>
-              <Link className="button button-quiet" href="/developers/dashboard">Developer dashboard <ArrowRight size={15} aria-hidden="true" /></Link>
+              <Link className="button button-primary" href="/developers/dashboard">Open developer dashboard <ArrowRight size={16} aria-hidden="true" /></Link>
+              <Link className="button button-quiet" href="/submit-game">Submit a game <ArrowRight size={15} aria-hidden="true" /></Link>
               <Link className="button button-quiet" href="/developers/docs">Integration handbook <ArrowRight size={15} aria-hidden="true" /></Link>
               <span><ShieldCheck size={15} aria-hidden="true" /> Review and written rights required</span>
             </div>
@@ -110,7 +110,7 @@ function saveCheckpoint() {
 
           <section className="developer-bottom-cta">
             <div><span className="article-index">READY WHEN YOU ARE</span><h2>Let&apos;s make a good break.</h2></div>
-            <Link className="button button-primary" href="/submit-game">Start a submission <ArrowRight size={16} aria-hidden="true" /></Link>
+            <Link className="button button-primary" href="/developers/dashboard">Open developer dashboard <ArrowRight size={16} aria-hidden="true" /></Link>
           </section>
         </div>
         <footer className="site-footer game-footer">
