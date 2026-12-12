@@ -9,6 +9,7 @@ import {
   BookOpenText,
   Check,
   Clipboard,
+  Clock3,
   Code2,
   ExternalLink,
   Gamepad2,
@@ -42,8 +43,13 @@ type AffiliateApiKey = {
   revokedAt: string | null;
 };
 
+type AffiliateAccountStatus = "pending" | "reviewing" | "active" | "rejected" | "suspended";
+
 type AffiliateApiBody = {
   error?: string;
+  status?: AffiliateAccountStatus;
+  reviewerNotes?: string | null;
+  submittedAt?: string;
   games?: unknown;
   keys?: unknown;
   limits?: { activeKeys?: number; requestsPerMinute?: number };
@@ -109,6 +115,9 @@ export function AffiliateDashboard() {
   const { client, user, authReady, openAuthDialog, signOut } = useAffiliateAuth();
   const [games, setGames] = useState<AffiliateGame[]>([]);
   const [keys, setKeys] = useState<AffiliateApiKey[]>([]);
+  const [accountStatus, setAccountStatus] = useState<AffiliateAccountStatus | null>(null);
+  const [reviewerNotes, setReviewerNotes] = useState("");
+  const [submittedAt, setSubmittedAt] = useState("");
   const [loadedUserId, setLoadedUserId] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState("");
@@ -117,8 +126,8 @@ export function AffiliateDashboard() {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const affiliateUserId = user?.id;
-  const dashboardDataReady = Boolean(affiliateUserId && loadedUserId === affiliateUserId);
-  const dashboardLoading = Boolean(user && (!dashboardDataReady || loading));
+  const dashboardDataReady = Boolean(affiliateUserId && loadedUserId === affiliateUserId && accountStatus);
+  const dashboardLoading = Boolean(user && (loadedUserId !== affiliateUserId || loading));
   const visibleGames = dashboardDataReady ? games : [];
   const visibleKeys = dashboardDataReady ? keys : [];
   const activeKeys = visibleKeys.filter((key) => !key.revokedAt).length;
@@ -127,7 +136,25 @@ export function AffiliateDashboard() {
   const loadDashboard = useCallback(async (userId: string, signal?: AbortSignal) => {
     setLoading(true);
     setError("");
+    setAccountStatus(null);
     try {
+      const accountResponse = await fetch("/api/affiliates/status", { cache: "no-store", signal });
+      const accountBody = await accountResponse.json().catch(() => ({})) as AffiliateApiBody;
+      if (!accountResponse.ok) throw new Error(accountBody.error || "Could not load affiliate approval status.");
+      if (accountBody.status !== "pending" && accountBody.status !== "reviewing" && accountBody.status !== "active" && accountBody.status !== "rejected" && accountBody.status !== "suspended") {
+        throw new Error("Affiliate approval status is unavailable. Please retry.");
+      }
+      setAccountStatus(accountBody.status);
+      setReviewerNotes(typeof accountBody.reviewerNotes === "string" ? accountBody.reviewerNotes : "");
+      setSubmittedAt(typeof accountBody.submittedAt === "string" ? accountBody.submittedAt : "");
+      if (accountBody.status !== "active") {
+        setGames([]);
+        setKeys([]);
+        setOneTimeSecret(null);
+        setLoadedUserId(userId);
+        return;
+      }
+
       const [gamesResponse, keysResponse] = await Promise.all([
         fetch("/api/affiliates/games", { cache: "no-store", signal }),
         fetch("/api/affiliates/keys", { cache: "no-store", signal }),
@@ -143,6 +170,9 @@ export function AffiliateDashboard() {
       setLoadedUserId(userId);
     } catch (loadError) {
       if (signal?.aborted) return;
+      setAccountStatus(null);
+      setReviewerNotes("");
+      setSubmittedAt("");
       setGames([]);
       setKeys([]);
       setLoadedUserId(userId);
@@ -269,6 +299,33 @@ export function AffiliateDashboard() {
         </section>
         <p className="affiliate-separation-note">Ad-network partnerships are separate from this game-affiliate program and are not enabled here.</p>
       </>
+    );
+  }
+
+  if (dashboardLoading) {
+    return <div className="affiliate-loading" role="status"><LoaderCircle className="admin-spinner" size={18} aria-hidden="true" /> Checking your application status…</div>;
+  }
+
+  if (!accountStatus) {
+    return (
+      <section className="affiliate-review-gate" role="alert">
+        <span className="affiliate-review-gate-icon"><TriangleAlert size={22} aria-hidden="true" /></span>
+        <div><span className="article-index">ACCOUNT STATUS</span><h1>Dashboard access is unavailable.</h1><p>{error || "Your affiliate approval status could not be confirmed. Dashboard and API access remain locked until the status check succeeds."}</p></div>
+        <div className="affiliate-review-gate-actions"><button className="button button-primary" type="button" onClick={() => void loadDashboard(user.id)}><RefreshCw size={14} aria-hidden="true" /> Retry status check</button><button className="button button-quiet" type="button" onClick={() => void handleSignOut()}><LogOut size={14} aria-hidden="true" /> Sign out</button></div>
+      </section>
+    );
+  }
+
+  if (accountStatus !== "active") {
+    const rejected = accountStatus === "rejected";
+    const suspended = accountStatus === "suspended";
+    const reviewing = accountStatus === "reviewing";
+    return (
+      <section className="affiliate-review-gate" role="status">
+        <span className="affiliate-review-gate-icon">{rejected || suspended ? <ShieldCheck size={22} aria-hidden="true" /> : <Clock3 size={22} aria-hidden="true" />}</span>
+        <div><span className="article-index">AFFILIATE ACCOUNT REVIEW</span><h1>{suspended ? "Affiliate access is paused." : rejected ? "Your application needs attention." : reviewing ? "Your application is under review." : "Your application is awaiting review."}</h1><p>{suspended ? "An administrator has paused your affiliate access. Contact PlayThox support if you need help." : rejected ? "Your dashboard and API remain locked until an administrator approves the application. Review the admin note or contact PlayThox support." : "Affiliate applications are reviewed by a PlayThox administrator to reduce spam and verify the intended platform. Your dashboard, eligible-game list, and API keys stay unavailable until approval."}</p>{submittedAt && <small>Submitted {formatDate(submittedAt)}</small>}{reviewerNotes && <div className="affiliate-reviewer-note"><strong>Admin note</strong><p>{reviewerNotes}</p></div>}</div>
+        <div className="affiliate-review-gate-actions"><button className="button button-quiet" type="button" onClick={() => void loadDashboard(user.id)} disabled={loading}>{loading ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />} Check status</button><button className="button button-quiet" type="button" onClick={() => void handleSignOut()}><LogOut size={14} aria-hidden="true" /> Sign out</button></div>
+      </section>
     );
   }
 

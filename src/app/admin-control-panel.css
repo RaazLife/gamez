@@ -244,6 +244,12 @@
 .admin-applicant-card .admin-review-notes textarea { font-size: 8px; }
 .admin-profile-current summary, .admin-account-activity-details > summary { font-size: 8px; }
 .admin-directory .admin-state-card { box-shadow: none; }
+.admin-affiliate-activity-grid { margin-top: 9px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.admin-affiliate-activity-grid span { min-width: 0; display: grid; gap: 3px; color: #71806b; font-size: 8px; }
+.admin-affiliate-activity-grid strong { color: #8b9587; font-size: 7px; text-transform: uppercase; letter-spacing: .45px; }
+.admin-affiliate-activity-details { margin-top: 10px; padding: 8px; background: #f8f9f5; border: 1px solid #e9ece4; border-radius: 7px; }
+.admin-affiliate-actions { justify-content: flex-start; }
+.admin-affiliate-actions .button[aria-pressed="true"] { outline: 1px solid #cbd9bb; outline-offset: 1px; }
 
 @media (max-width: 1180px) {
   .admin-dashboard-layout { grid-template-columns: 238px minmax(0, 1fr); }
