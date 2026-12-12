@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { recordAccountAuthActivity } from "@/lib/account-auth-activity";
 import type { SelfServiceRole } from "@/lib/account-types";
 import { requireDeveloperAccount } from "@/lib/developer-auth";
+import { requireAffiliateAccount } from "@/lib/affiliate-auth";
 import { requirePlayerAccount, playerResponseHeaders } from "@/lib/player-auth-server";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
@@ -28,11 +29,15 @@ export async function POST(request: Request) {
   }
 
   const role = (body as Record<string, unknown>).role;
-  if (role !== "player" && role !== "developer") {
+  if (role !== "player" && role !== "developer" && role !== "affiliate") {
     return json({ error: "Choose the account type to record this sign-in." }, 400);
   }
 
-  const account = role === "player" ? await requirePlayerAccount() : await requireDeveloperAccount();
+  const account = role === "player"
+    ? await requirePlayerAccount()
+    : role === "developer"
+      ? await requireDeveloperAccount()
+      : await requireAffiliateAccount();
   if (!account.ok) return json({ error: account.error }, account.status);
 
   const lastSignInAt = account.user.last_sign_in_at ?? null;

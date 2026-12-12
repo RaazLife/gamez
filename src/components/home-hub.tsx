@@ -440,6 +440,7 @@ export function HomeHub({ catalogue, discoveryStats }: HomeHubProps) {
           <div className="footer-inner">
             <BrandLogo className="footer-brand" />
             <p>Good games for the gaps in your day.</p>
+            <Link className="footer-made footer-developer-link" href="/affiliates">FOR AFFILIATES <span>✳</span></Link>
             <Link className="footer-made footer-developer-link" href="/developers">FOR DEVELOPERS <span>✳</span></Link>
           </div>
         </footer>

@@ -22,6 +22,7 @@ import {
 type PartnerGameFrameProps = {
   game: Game;
   autoStart?: boolean;
+  playerFeaturesEnabled?: boolean;
   onLoadingChange?: (loading: boolean) => void;
   onAdBreakRequest?: (request: GameAdBreakRequest) => void;
 };
@@ -37,7 +38,7 @@ function createBridgeToken() {
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
-export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onAdBreakRequest }: PartnerGameFrameProps) {
+export function PartnerGameFrame({ game, autoStart = false, playerFeaturesEnabled = true, onLoadingChange, onAdBreakRequest }: PartnerGameFrameProps) {
   const source = game.source;
   const { client, user, savedSession, sessionLoaded, resumeVersion, saveSession, loadSaveSlot, recordGamePlay, claimCurrentGame } = usePlayerSession();
   const [launchUrl, setLaunchUrl] = useState<string | null>(null);
@@ -160,7 +161,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
   }, [launchUrl, resumeVersion, source, started, startGame]);
 
   const sendSessionToFrame = useCallback(() => {
-    if (!source || !sessionLoaded) return;
+    if (!playerFeaturesEnabled || !source || !sessionLoaded) return;
     const frameWindow = frameRef.current?.contentWindow;
     if (!frameWindow) return;
     const session = savedSessionRef.current;
@@ -196,7 +197,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
       restoreSentRef.current = true;
       postRestore("*", bridgeToken);
     }
-  }, [game.slug, launchUrl, sessionLoaded, source]);
+  }, [game.slug, launchUrl, playerFeaturesEnabled, sessionLoaded, source]);
 
   useEffect(() => {
     if (!started || !frameLoaded || !sessionLoaded) return;
@@ -275,6 +276,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
     }
 
     async function unlockAchievement(achievementId: string) {
+      if (!playerFeaturesEnabled) return "unavailable";
       if (user?.id && user.email_confirmed_at) {
         try {
           const response = await fetch("/api/player/achievements", {
@@ -300,7 +302,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
       if (!isPlayThoxBridgeChannel(channel) || message.version !== 1) return;
       if (sourceType === "uploaded" && (!bridgeTokenRef.current || message.bridgeToken !== bridgeTokenRef.current)) return;
       const messageType = normalizePlayThoxBridgeMessageType(message.type, channel);
-      if (!messageType) return;
+      if (!messageType || (!playerFeaturesEnabled && messageType.startsWith("playthox:session:"))) return;
       bridgeChannelRef.current = channel;
       const replyToMessage = (type: string, payload: Record<string, unknown>) => reply(type, payload, channel);
 
@@ -448,7 +450,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [bridgeTokenRef, claimCurrentGame, frameUrl, game.slug, launchUrl, loadSaveSlot, onAdBreakRequest, saveSession, sendSessionToFrame, source, started, user]);
+  }, [bridgeTokenRef, claimCurrentGame, frameUrl, game.slug, launchUrl, loadSaveSlot, onAdBreakRequest, playerFeaturesEnabled, saveSession, sendSessionToFrame, source, started, user]);
 
   if (!source || !launchUrl) {
     return (

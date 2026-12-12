@@ -76,8 +76,8 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
   const mobileSearchPanelRef = useRef<HTMLDivElement | null>(null);
   const mobileSearchTriggerRef = useRef<HTMLButtonElement | null>(null);
   const notificationsRef = useRef<HTMLDivElement | null>(null);
-  const accountLabel = role === "developer" ? "Developer" : "Player";
-  const accountHref = role === "developer" ? "/developers/account" : "/account";
+  const accountLabel = role === "developer" ? "Developer" : role === "affiliate" ? "Affiliate" : "Player";
+  const accountHref = role === "developer" ? "/developers/account" : role === "affiliate" ? "/affiliates/dashboard" : "/account";
   const isPlayerDashboardPath = pathname === "/account" || pathname === "/leaderboard" || pathname === "/streaks";
   const showMobileNav = pathname === "/" || pathname.startsWith("/games/") || isPlayerDashboardPath;
   const value = currentSearch ?? localSearch;

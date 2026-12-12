@@ -30,7 +30,7 @@ function text(value: unknown, maxLength: number, fallback = "") {
     : fallback;
 }
 
-function parsePartnerGame(value: unknown): Game | null {
+export function parsePublishedPartnerGame(value: unknown): Game | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Row;
   const slug = text(row.slug, 80);
@@ -91,7 +91,7 @@ export async function getPublishedGamesResult(): Promise<{ ok: true; games: Game
     return {
       ok: true,
       games: rows
-        .map(parsePartnerGame)
+        .map(parsePublishedPartnerGame)
         .filter((game): game is Game => game !== null),
     };
   } catch {

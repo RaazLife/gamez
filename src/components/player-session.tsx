@@ -29,6 +29,7 @@ type PlayerSessionValue = {
   gameSlug: string;
   gameMode: GameMode | null;
   supportsProgress: boolean;
+  playerFeaturesEnabled: boolean;
   sessionLoaded: boolean;
   savedSession: PlayerGameSession | null;
   saveLocation: "device" | "account" | null;
@@ -50,6 +51,7 @@ type PlayerSessionProviderProps = {
   gameSlug: string;
   gameMode: GameMode | null;
   supportsProgress: boolean;
+  playerFeaturesEnabled?: boolean;
   children: ReactNode;
 };
 
@@ -100,8 +102,11 @@ function preferNewerSave(cloudSession: PlayerGameSession | null, deviceSession: 
     : cloudSession;
 }
 
-export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, children }: PlayerSessionProviderProps) {
-  const { client, user, authReady } = usePlayerAuth();
+export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, playerFeaturesEnabled = true, children }: PlayerSessionProviderProps) {
+  const accountAuth = usePlayerAuth();
+  const client = playerFeaturesEnabled ? accountAuth.client : null;
+  const user = playerFeaturesEnabled ? accountAuth.user : null;
+  const authReady = playerFeaturesEnabled ? accountAuth.authReady : true;
   const [storedSession, setStoredSession] = useState<PlayerGameSession | null>(null);
   const [storedLocation, setStoredLocation] = useState<"device" | "account" | null>(null);
   const [loadedIdentity, setLoadedIdentity] = useState("");
@@ -113,15 +118,15 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
   const [statusMessage, setStatusMessage] = useState<StatusMessage | null>(null);
   const userId = user?.id ?? null;
   const identity = `${gameSlug}:${userId ?? "guest"}`;
-  const sessionLoaded = authReady && loadedIdentity === identity;
-  const savedSession = sessionLoaded ? storedSession : null;
-  const saveLocation = sessionLoaded ? storedLocation : null;
+  const sessionLoaded = !playerFeaturesEnabled || (authReady && loadedIdentity === identity);
+  const savedSession = playerFeaturesEnabled && sessionLoaded ? storedSession : null;
+  const saveLocation = playerFeaturesEnabled && sessionLoaded ? storedLocation : null;
   const canResume = Boolean(
     supportsProgress && savedSession && (gameMode === null || savedSession.state.gamezMode === gameMode),
   );
 
   useEffect(() => {
-    if (!authReady) return;
+    if (!playerFeaturesEnabled || !authReady) return;
     let active = true;
 
     async function loadSession() {
@@ -157,7 +162,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
 
     void loadSession();
     return () => { active = false; };
-  }, [authReady, client, gameSlug, identity, userId]);
+  }, [authReady, client, gameSlug, identity, playerFeaturesEnabled, userId]);
 
   const claimCurrentGame = useCallback(() => {
     saveLockedRef.current = false;
@@ -165,14 +170,14 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
   }, []);
 
   const recordGamePlay = useCallback(() => {
-    if (!authReady || !userId || !user?.email_confirmed_at) return;
+    if (!playerFeaturesEnabled || !authReady || !userId || !user?.email_confirmed_at) return;
     void fetch("/api/player/plays", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ gameSlug }),
       cache: "no-store",
     }).catch(() => undefined);
-  }, [authReady, gameSlug, user?.email_confirmed_at, userId]);
+  }, [authReady, gameSlug, playerFeaturesEnabled, user?.email_confirmed_at, userId]);
 
   const loadSaveSlot = useCallback(async (slot: string) => {
     if (!supportsProgress || !sessionLoaded || !isPlayerSaveSlot(slot)) return null;
@@ -290,6 +295,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
     gameSlug,
     gameMode,
     supportsProgress,
+    playerFeaturesEnabled,
     sessionLoaded,
     savedSession,
     saveLocation,
@@ -329,6 +335,7 @@ export function PlayerSessionProvider({ gameSlug, gameMode, supportsProgress, ch
     sessionLoaded,
     statusMessage,
     supportsProgress,
+    playerFeaturesEnabled,
     user,
   ]);
 

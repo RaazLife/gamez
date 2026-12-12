@@ -7,8 +7,9 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
 import { getAccountSupabaseClient } from "@/lib/supabase-browser";
+import type { SelfServiceRole } from "@/lib/account-types";
 
-export type AccountRole = "player" | "developer";
+export type AccountRole = SelfServiceRole;
 type AuthMode = "signin" | "signup";
 type AuthMessage = { tone: "error" | "success"; text: string; href?: string; linkLabel?: string };
 
@@ -194,7 +195,11 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
     setMessage(null);
     try {
       if (mode === "signup") {
-        const endpoint = role === "developer" ? "/api/developers/signup" : "/api/player/signup";
+        const endpoint = role === "developer"
+          ? "/api/developers/signup"
+          : role === "affiliate"
+            ? "/api/affiliates/signup"
+            : "/api/player/signup";
         const response = await fetch(endpoint, {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -243,7 +248,9 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
             tone: "success",
             text: role === "developer"
               ? "Check your inbox for a confirmation link, then sign in here. Your developer profile will still need admin approval."
-              : "Check your inbox for a confirmation link, then sign in as a player. Developer and admin access use separate accounts.",
+              : role === "affiliate"
+                ? "Check your inbox for a confirmation link, then sign in to your separate affiliate dashboard. Player, developer, and admin access use separate accounts."
+                : "Check your inbox for a confirmation link, then sign in as a player. Developer and admin access use separate accounts.",
           });
         }
       } else {
@@ -283,6 +290,8 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
   }
 
   const isDeveloper = role === "developer";
+  const isAffiliate = role === "affiliate";
+  const accountLabel = isDeveloper ? "Developer" : isAffiliate ? "Affiliate" : "Player";
   const value = useMemo<AccountAuthContextValue>(() => ({ role, client, user, authReady, openAuthDialog, signOut }), [
     authReady,
     client,
@@ -306,11 +315,13 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
             <button className="player-auth-close" type="button" onClick={() => setDialogOpen(false)} disabled={busy} aria-label="Close sign-in dialog">
               <X size={18} aria-hidden="true" />
             </button>
-            <span className="player-auth-kicker">{isDeveloper ? "DEVELOPER ACCOUNT" : "PLAYER ACCOUNT"}</span>
-            <h2 id="account-auth-title">{mode === "signin" ? "Welcome back." : isDeveloper ? "Create your developer account." : "Make it yours."}</h2>
+            <span className="player-auth-kicker">{accountLabel.toUpperCase()} ACCOUNT</span>
+            <h2 id="account-auth-title">{mode === "signin" ? "Welcome back." : isDeveloper ? "Create your developer account." : isAffiliate ? "Create your affiliate account." : "Make it yours."}</h2>
             <p>{isDeveloper
               ? "Use this separate account for developer applications and game tools. Admin approval is still required before submitting games."
-              : "Sync supported game saves with a player account. Developer and admin access use separate accounts; guest play stays available."}</p>
+              : isAffiliate
+                ? "Use this separate account to discover eligible PlayThox games and manage API keys. Player, developer, and admin access use separate accounts."
+                : "Sync supported game saves with a player account. Developer and admin access use separate accounts; guest play stays available."}</p>
             <form className="player-auth-form" onSubmit={submitAccount}>
               <label>
                 Email address
@@ -332,7 +343,7 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
               </label>
               {message && <p className={`player-auth-message player-auth-message-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>{message.text}{message.href && <> <Link href={message.href}>{message.linkLabel ?? "Continue"}</Link></>}</p>}
               <button className="player-auth-submit" type="submit" disabled={busy || !authReady}>
-                {busy ? "Please wait…" : mode === "signin" ? "Sign in" : isDeveloper ? "Create developer account" : "Create player account"}
+                {busy ? "Please wait…" : mode === "signin" ? "Sign in" : isDeveloper ? "Create developer account" : isAffiliate ? "Create affiliate account" : "Create player account"}
               </button>
               <button
                 className="player-auth-switch"
@@ -345,7 +356,9 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
                   setCanResendConfirmation(false);
                 }}
               >
-                {mode === "signin" ? `New ${isDeveloper ? "to developer tools" : "to PlayThox"}? Create an account` : "Already have an account? Sign in"}
+                {mode === "signin"
+                  ? `New ${isDeveloper ? "to developer tools" : isAffiliate ? "to PlayThox affiliates" : "to PlayThox"}? Create an account`
+                  : "Already have an account? Sign in"}
               </button>
               {canResendConfirmation && (
                 <button
@@ -358,7 +371,7 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
                 </button>
               )}
             </form>
-            <p className="player-auth-privacy">PlayThox does not store your password. Supabase handles authentication. We record sign-up and sign-in IP, approximate location, and browser details for account security; you and PlayThox admins can view them.</p>
+            <p className="player-auth-privacy">PlayThox does not store your password. Supabase handles authentication. {isAffiliate ? "We record sign-up and sign-in IP, approximate location, and browser details for account security; PlayThox admins can view these records." : "We record sign-up and sign-in IP, approximate location, and browser details for account security; you and PlayThox admins can view them."}</p>
           </section>
         </div>
       )}
@@ -372,6 +385,10 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
 
 export function DeveloperAuthProvider({ children }: { children: ReactNode }) {
   return <AccountAuthProvider role="developer">{children}</AccountAuthProvider>;
+}
+
+export function AffiliateAuthProvider({ children }: { children: ReactNode }) {
+  return <AccountAuthProvider role="affiliate">{children}</AccountAuthProvider>;
 }
 
 export function useAccountAuth(expectedRole?: AccountRole) {
@@ -389,4 +406,8 @@ export function usePlayerAuth() {
 
 export function useDeveloperAuth() {
   return useAccountAuth("developer");
+}
+
+export function useAffiliateAuth() {
+  return useAccountAuth("affiliate");
 }
