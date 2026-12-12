@@ -19,6 +19,9 @@ const simulator = read("examples/playthox-sdk-v1-starter/simulator.js");
 const simulatorServer = read("scripts/sdk-bridge-simulator.mjs");
 const sdkPackage = read("packages/playthox-sdk/index.d.ts");
 const packageSdk = read("packages/playthox-sdk/v1.js");
+const packageEntry = read("packages/playthox-sdk/index.js");
+const packageReadme = read("packages/playthox-sdk/README.md");
+const bridgeProtocol = read("src/lib/playthox-sdk-bridge.ts");
 
 
 test("save slots, versions, and acknowledgement APIs stay wired through the frame bridge", () => {
@@ -85,4 +88,25 @@ test("starter and local bridge simulator include every SDK asset and keep data o
   assert.match(simulatorServer, /game\.html/);
   assert.match(simulatorServer, /public\/sdk\/v1\.js/);
   assert.match(simulatorServer, /server\.listen\(port, "0\.0\.0\.0"/);
+});
+
+test("PlayThox branding is primary while the legacy Gamez v1 bridge remains supported", () => {
+  assert.match(sdk, /global\.PlayThoxSDK = sdk/);
+  assert.match(sdk, /global\.GamezSDK = sdk/);
+  assert.match(sdk, /playthoxOrigin/);
+  assert.match(sdk, /LEGACY_CHANNEL = "gamez"/);
+  assert.match(frame, /PLAYTHOX_BRIDGE_CHANNEL/);
+  assert.match(frame, /LEGACY_GAMEZ_BRIDGE_CHANNEL/);
+  assert.match(frame, /normalizePlayThoxBridgeMessageType/);
+  assert.match(roomFrame, /normalizePlayThoxBridgeMessageType/);
+  assert.match(bridgeProtocol, /"playthox"/);
+  assert.match(bridgeProtocol, /"gamez"/);
+  assert.match(sdkPackage, /playthoxOrigin\?: string/);
+  assert.match(sdkPackage, /GamezSDK\?: PlayThoxSDKGlobal/);
+  assert.match(sdkPackage, /export declare const PlayThoxSDK/);
+  assert.match(packageEntry, /export const PlayThoxSDK/);
+  assert.match(packageEntry, /export const GamezSDK = PlayThoxSDK/);
+  assert.match(packageReadme, /npm package has not been published/i);
+  assert.match(docs, /window\.PlayThoxSDK/);
+  assert.match(starter, /window\.PlayThoxSDK/);
 });

@@ -1,9 +1,12 @@
-(function attachGamezSdk(global) {
+(function attachPlayThoxSdk(global) {
   "use strict";
 
   var VERSION = 1;
-  var CHANNEL = "gamez";
-  var DEFAULT_GAMEZ_ORIGIN = "https://gamez-psi.vercel.app";
+  var CHANNEL = "playthox";
+  var LEGACY_CHANNEL = "gamez";
+  var MESSAGE_PREFIX = CHANNEL + ":";
+  var LEGACY_MESSAGE_PREFIX = LEGACY_CHANNEL + ":";
+  var DEFAULT_PLAYTHOX_ORIGIN = "https://gamez-psi.vercel.app";
   var MAX_STATE_BYTES = 48 * 1024;
   var MIN_SAVE_INTERVAL_MS = 1000;
   var SAVE_ACK_TIMEOUT_MS = 5000;
@@ -23,23 +26,43 @@
   var PLAYER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   var SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+  function isBridgeChannel(value) {
+    return value === CHANNEL || value === LEGACY_CHANNEL;
+  }
+
+  function normalizeMessageType(value, channel) {
+    if (typeof value !== "string") return "";
+    if (channel === CHANNEL && value.indexOf(MESSAGE_PREFIX) === 0) return value;
+    if (channel === LEGACY_CHANNEL && value.indexOf(LEGACY_MESSAGE_PREFIX) === 0) {
+      return MESSAGE_PREFIX + value.slice(LEGACY_MESSAGE_PREFIX.length);
+    }
+    return "";
+  }
+
+  function formatMessageType(value, channel) {
+    if (channel === LEGACY_CHANNEL && typeof value === "string" && value.indexOf(MESSAGE_PREFIX) === 0) {
+      return LEGACY_MESSAGE_PREFIX + value.slice(MESSAGE_PREFIX.length);
+    }
+    return value;
+  }
+
   function normalizeOrigin(value) {
     if (typeof value !== "string" || !value.trim()) {
-      throw new TypeError("Provide the exact PlayThox site origin in gamezOrigin.");
+      throw new TypeError("Provide the exact PlayThox site origin in playthoxOrigin.");
     }
 
     var url;
     try {
       url = new URL(value.trim());
     } catch {
-      throw new TypeError("gamezOrigin must be an origin such as https://gamez-psi.vercel.app.");
+      throw new TypeError("playthoxOrigin must be an origin such as https://gamez-psi.vercel.app.");
     }
 
     var isLocalHttp = url.protocol === "http:" &&
       (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]");
     if ((url.protocol !== "https:" && !isLocalHttp) || url.username || url.password ||
         (url.pathname !== "/" && url.pathname !== "") || url.search || url.hash) {
-      throw new TypeError("gamezOrigin must be an HTTPS origin without a path, query, or credentials. HTTP is allowed only for localhost testing.");
+      throw new TypeError("playthoxOrigin must be an HTTPS origin without a path, query, or credentials. HTTP is allowed only for localhost testing.");
     }
     return url.origin;
   }
@@ -93,7 +116,7 @@
 
   function connect(options) {
     var settings = options || {};
-    if (!isPlainObject(settings)) throw new TypeError("GamezSDK.connect expects an options object.");
+    if (!isPlainObject(settings)) throw new TypeError("PlayThoxSDK.connect expects an options object.");
     if (settings.onRestore !== undefined && typeof settings.onRestore !== "function") {
       throw new TypeError("onRestore must be a function when provided.");
     }
@@ -110,12 +133,18 @@
       }
     });
 
-    var gamezOrigin = normalizeOrigin(settings.gamezOrigin || DEFAULT_GAMEZ_ORIGIN);
+    if (settings.playthoxOrigin !== undefined && settings.gamezOrigin !== undefined
+        && normalizeOrigin(settings.playthoxOrigin) !== normalizeOrigin(settings.gamezOrigin)) {
+      throw new TypeError("playthoxOrigin and the deprecated gamezOrigin option cannot point to different origins.");
+    }
+    var configuredOrigin = settings.playthoxOrigin !== undefined ? settings.playthoxOrigin : settings.gamezOrigin;
+    var playthoxOrigin = normalizeOrigin(configuredOrigin === undefined ? DEFAULT_PLAYTHOX_ORIGIN : configuredOrigin);
     var embedded = Boolean(global.parent && global.parent !== global);
     var autoReady = settings.autoReady !== false;
     var onRestore = settings.onRestore;
     var onError = settings.onError;
     var parentOrigin = "";
+    var bridgeChannel = null;
     var bridgeToken = null;
     var hasTokenMode = false;
     var hasReceivedRestore = false;
@@ -165,10 +194,10 @@
     }
 
     function post(type, payload) {
-      if (!embedded || destroyed || !hasReceivedRestore || !parentOrigin) return false;
+      if (!embedded || destroyed || !hasReceivedRestore || !parentOrigin || !bridgeChannel) return false;
       var message = Object.assign({
-        channel: CHANNEL,
-        type: type,
+        channel: bridgeChannel,
+        type: formatMessageType(type, bridgeChannel),
         version: VERSION,
       }, payload || {});
       if (bridgeToken) message.bridgeToken = bridgeToken;
@@ -179,7 +208,7 @@
     function sendReady() {
       if (!hasReceivedRestore) return false;
       if (readyGeneration === restoreGeneration) return true;
-      if (!post("gamez:session:ready")) return false;
+      if (!post("playthox:session:ready")) return false;
       readyGeneration = restoreGeneration;
       return true;
     }
@@ -257,7 +286,7 @@
           || destroyed) return;
       clearSaveTimer(item);
       item.attempts += 1;
-      var posted = post("gamez:session:save", {
+      var posted = post("playthox:session:save", {
         requestId: item.requestId,
         slot: item.slot,
         stateVersion: item.stateVersion,
@@ -331,7 +360,7 @@
 
     function flushSaves(options) {
       var settings = options === undefined ? {} : options;
-      if (!isPlainObject(settings)) throw new TypeError("gamez.flush expects an options object.");
+      if (!isPlainObject(settings)) throw new TypeError("playthox.flush expects an options object.");
       var timeoutMs = settings.timeoutMs === undefined ? 10000 : settings.timeoutMs;
       if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs < 0) {
         throw new RangeError("timeoutMs must be a non-negative number.");
@@ -396,7 +425,7 @@
 
     function requestSaveSlotLoad(options) {
       var requestOptions = options === undefined ? {} : options;
-      if (!isPlainObject(requestOptions)) throw new TypeError("gamez.sessions.load expects an options object.");
+      if (!isPlainObject(requestOptions)) throw new TypeError("playthox.sessions.load expects an options object.");
       var slot = normalizeSaveSlot(requestOptions.slot);
       if (!embedded || destroyed || !hasReceivedRestore || readyGeneration !== restoreGeneration || !parentOrigin) {
         return Promise.resolve({ status: "unavailable", reason: "not-ready" });
@@ -407,7 +436,7 @@
           settleSessionLoad(requestId, { status: "unavailable", reason: "timeout" });
         }, MULTIPLAYER_TIMEOUT_MS);
         pendingSessionLoads.set(requestId, { resolve: resolve, timeout: timeout, slot: slot });
-        if (!post("gamez:session:load-request", { requestId: requestId, slot: slot })) {
+        if (!post("playthox:session:load-request", { requestId: requestId, slot: slot })) {
           settleSessionLoad(requestId, { status: "unavailable", reason: "not-ready" });
         }
       });
@@ -429,7 +458,7 @@
           pending.resolve({ status: "unavailable" });
         }, MULTIPLAYER_TIMEOUT_MS);
         pendingAchievements.set(requestId, { resolve: resolve, timeout: timeout });
-        if (!post("gamez:achievements:request", { requestId: requestId, achievementId: achievementId })) {
+        if (!post("playthox:achievements:request", { requestId: requestId, achievementId: achievementId })) {
           global.clearTimeout(timeout);
           pendingAchievements.delete(requestId);
           resolve({ status: "unavailable" });
@@ -462,7 +491,7 @@
           pending.resolve({ status: "unavailable" });
         }, MULTIPLAYER_TIMEOUT_MS);
         pendingAnalytics.set(requestId, { resolve: resolve, timeout: timeout });
-        if (!post("gamez:analytics:request", { requestId: requestId, eventName: eventName })) {
+        if (!post("playthox:analytics:request", { requestId: requestId, eventName: eventName })) {
           global.clearTimeout(timeout);
           pendingAnalytics.delete(requestId);
           resolve({ status: "unavailable" });
@@ -557,7 +586,7 @@
           settleMultiplayerRequest(requestId, { status: "unavailable", reason: "timeout" });
         }, MULTIPLAYER_TIMEOUT_MS);
         pendingMultiplayerRequests.set(requestId, { action: action, resolve: resolve, timeout: timeout });
-        if (!post("gamez:multiplayer:request", { requestId: requestId, action: action, payload: payload || {} })) {
+        if (!post("playthox:multiplayer:request", { requestId: requestId, action: action, payload: payload || {} })) {
           settleMultiplayerRequest(requestId, { status: "unavailable" });
         }
       });
@@ -565,7 +594,7 @@
 
     function requestAdBreak(options) {
       var requestOptions = options === undefined ? {} : options;
-      if (!isPlainObject(requestOptions)) throw new TypeError("gamez.ads.requestBreak expects an options object.");
+      if (!isPlainObject(requestOptions)) throw new TypeError("playthox.ads.requestBreak expects an options object.");
       var placement = requestOptions.placement === undefined ? "level-end" : requestOptions.placement;
       if (typeof placement !== "string" || !Object.prototype.hasOwnProperty.call(AD_BREAK_PLACEMENTS, placement)) {
         throw new TypeError("placement must be level-end, pause, or user-requested.");
@@ -580,20 +609,23 @@
           settleAdBreak(requestId, "unavailable");
         }, AD_BREAK_TIMEOUT_MS);
         pendingAdBreaks.set(requestId, { resolve: resolve, timeout: timeout });
-        if (!post("gamez:ads:request", { requestId: requestId, placement: placement })) {
+        if (!post("playthox:ads:request", { requestId: requestId, placement: placement })) {
           settleAdBreak(requestId, "unavailable");
         }
       });
     }
 
     function handleMessage(event) {
-      if (destroyed || !embedded || event.source !== global.parent || event.origin !== gamezOrigin) return;
+      if (destroyed || !embedded || event.source !== global.parent || event.origin !== playthoxOrigin) return;
       if (!isPlainObject(event.data)) return;
 
       var message = event.data;
-      if (message.channel !== CHANNEL || message.version !== VERSION) return;
+      if (!isBridgeChannel(message.channel) || message.version !== VERSION) return;
+      if (bridgeChannel && message.channel !== bridgeChannel) return;
+      var messageType = normalizeMessageType(message.type, message.channel);
+      if (!messageType) return;
 
-      if (message.type === "gamez:session:save-result") {
+      if (messageType === "playthox:session:save-result") {
         if (!hasExpectedBridgeToken(message)
             || typeof message.requestId !== "string"
             || !/^sv-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)) return;
@@ -614,7 +646,7 @@
         return;
       }
 
-      if (message.type === "gamez:session:load-result") {
+      if (messageType === "playthox:session:load-result") {
         if (!hasExpectedBridgeToken(message)
             || typeof message.requestId !== "string"
             || !/^ld-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)) return;
@@ -651,7 +683,7 @@
         return;
       }
 
-      if (message.type === "gamez:achievements:result") {
+      if (messageType === "playthox:achievements:result") {
         if (!hasExpectedBridgeToken(message)
             || typeof message.requestId !== "string"
             || !/^ach-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)) return;
@@ -664,7 +696,7 @@
         return;
       }
 
-      if (message.type === "gamez:analytics:result") {
+      if (messageType === "playthox:analytics:result") {
         if (!hasExpectedBridgeToken(message)
             || typeof message.requestId !== "string"
             || !/^ev-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)) return;
@@ -677,7 +709,7 @@
         return;
       }
 
-      if (message.type === "gamez:ads:result") {
+      if (messageType === "playthox:ads:result") {
         if (!hasExpectedBridgeToken(message)) return;
         if (typeof message.requestId !== "string" || message.requestId.length > 64 || !/^[a-z0-9_-]+$/i.test(message.requestId)) return;
         if (message.status !== "shown" && message.status !== "unavailable") return;
@@ -685,7 +717,7 @@
         return;
       }
 
-      if (message.type === "gamez:multiplayer:result") {
+      if (messageType === "playthox:multiplayer:result") {
         if (!hasExpectedBridgeToken(message)
             || typeof message.requestId !== "string"
             || !/^mp-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)) return;
@@ -714,7 +746,7 @@
         return;
       }
 
-      if (message.type === "gamez:multiplayer:event") {
+      if (messageType === "playthox:multiplayer:event") {
         if (!hasExpectedBridgeToken(message)) return;
         if (message.event === "lifecycle" && (message.status === "visible" || message.status === "hidden")) {
           multiplayerLifecycleListeners.forEach(function notifyLifecycle(listener) {
@@ -781,7 +813,7 @@
         return;
       }
 
-      if (message.type !== "gamez:session:restore") return;
+      if (messageType !== "playthox:session:restore") return;
       if (message.gameSlug !== undefined && (typeof message.gameSlug !== "string" || !SLUG_PATTERN.test(message.gameSlug))) return;
       if (message.updatedAt !== undefined && message.updatedAt !== null && typeof message.updatedAt !== "string") return;
       if (message.slot !== undefined && (typeof message.slot !== "string" || !SAVE_SLOT_PATTERN.test(message.slot))) return;
@@ -808,6 +840,7 @@
         bridgeToken = nextToken;
         hasTokenMode = true;
       }
+      bridgeChannel = message.channel;
       parentOrigin = event.origin;
       currentGameSlug = typeof message.gameSlug === "string" ? message.gameSlug : null;
       hasReceivedRestore = true;
@@ -859,7 +892,7 @@
 
     function createMultiplayerRoom(options) {
       var requestOptions = options === undefined ? {} : options;
-      if (!isPlainObject(requestOptions)) throw new TypeError("gamez.multiplayer.createRoom expects an options object.");
+      if (!isPlainObject(requestOptions)) throw new TypeError("playthox.multiplayer.createRoom expects an options object.");
       var maxPlayers = requestOptions.maxPlayers === undefined ? 4 : requestOptions.maxPlayers;
       if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 8) {
         throw new RangeError("maxPlayers must be a whole number from 2 to 8.");
@@ -875,7 +908,7 @@
 
     function joinMultiplayerRoom(options) {
       if (!isPlainObject(options) || typeof options.code !== "string") {
-        throw new TypeError("gamez.multiplayer.joinRoom expects an options object with a room code.");
+        throw new TypeError("playthox.multiplayer.joinRoom expects an options object with a room code.");
       }
       if (options.displayName !== undefined && typeof options.displayName !== "string") {
         throw new TypeError("displayName must be a string.");
@@ -961,7 +994,7 @@
       ready: sendReady,
       requestRestore: function requestRestore() {
         if (readyGeneration !== restoreGeneration) return false;
-        return post("gamez:session:request");
+        return post("playthox:session:request");
       },
       ads: Object.freeze({ requestBreak: requestAdBreak }),
       sessions: Object.freeze({ load: requestSaveSlotLoad, maxSlots: MAX_SAVE_SLOTS }),
@@ -979,7 +1012,7 @@
       destroy: function destroy() {
         if (destroyed) return;
         if (currentMultiplayerRoom && embedded && hasReceivedRestore) {
-          post("gamez:multiplayer:request", {
+          post("playthox:multiplayer:request", {
             requestId: "mp-" + Date.now().toString(36) + "-" + (++nextMultiplayerRequestId).toString(36),
             action: "leave",
             payload: {},
@@ -1027,9 +1060,13 @@
     };
   }
 
-  global.GamezSDK = Object.freeze({
+  var sdk = Object.freeze({
     version: VERSION,
     maxStateBytes: MAX_STATE_BYTES,
     connect: connect,
   });
+
+  global.PlayThoxSDK = sdk;
+  // Preserve the former global name so existing v1 games continue to run.
+  global.GamezSDK = sdk;
 })(typeof window !== "undefined" ? window : globalThis);

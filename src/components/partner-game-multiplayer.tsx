@@ -13,6 +13,12 @@ import {
   type GameMultiplayerPlayer,
   type GameMultiplayerRoomSummary,
 } from "@/lib/game-multiplayer";
+import {
+  formatPlayThoxBridgeMessageType,
+  isPlayThoxBridgeChannel,
+  normalizePlayThoxBridgeMessageType,
+  type PlayThoxBridgeChannel,
+} from "@/lib/playthox-sdk-bridge";
 
 const playerIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -25,6 +31,7 @@ type SourceType = "hosted" | "uploaded";
 type FrameWindowRef = { current: HTMLIFrameElement | null };
 type StringRef = { current: string | null };
 type BooleanRef = { current: boolean };
+type BridgeChannelRef = { current: PlayThoxBridgeChannel };
 
 type MultiplayerTicket = {
   token: string;
@@ -61,6 +68,7 @@ type HookProps = {
   client: SupabaseClient | null;
   frameRef: FrameWindowRef;
   bridgeTokenRef: StringRef;
+  bridgeChannelRef: BridgeChannelRef;
   restoreSentRef: BooleanRef;
 };
 
@@ -128,6 +136,7 @@ export function usePartnerGameMultiplayerBridge({
   client,
   frameRef,
   bridgeTokenRef,
+  bridgeChannelRef,
   restoreSentRef,
 }: HookProps) {
   const activeRoomRef = useRef<ActiveRoom | null>(null);
@@ -136,29 +145,37 @@ export function usePartnerGameMultiplayerBridge({
   useEffect(() => {
     if (!started || !sourceType || !launchUrl || !frameUrl) return;
     const expectedOrigin = sourceType === "hosted" ? new URL(launchUrl).origin : "null";
+    const requestChannelById = new Map<string, PlayThoxBridgeChannel>();
 
     function getActiveRoom() {
       return activeRoomRef.current;
     }
 
-    function postToGame(payload: Record<string, unknown>) {
+    function postToGame(payload: Record<string, unknown>, channel = bridgeChannelRef.current) {
       const target = frameRef.current?.contentWindow;
       if (!target) return false;
-      const message: Record<string, unknown> = { channel: "gamez", version: 1, ...payload };
+      const message: Record<string, unknown> = {
+        channel,
+        version: 1,
+        ...payload,
+        type: typeof payload.type === "string" ? formatPlayThoxBridgeMessageType(payload.type, channel) : payload.type,
+      };
       if (sourceType === "uploaded" && bridgeTokenRef.current) message.bridgeToken = bridgeTokenRef.current;
       target.postMessage(message, sourceType === "hosted" ? expectedOrigin : "*");
       return true;
     }
 
     function reply(requestId: string, action: string, status: string, options: { reason?: string; room?: GameMultiplayerRoomSummary } = {}) {
+      const channel = requestChannelById.get(requestId) ?? bridgeChannelRef.current;
+      requestChannelById.delete(requestId);
       postToGame({
-        type: "gamez:multiplayer:result",
+        type: "playthox:multiplayer:result",
         requestId,
         action,
         status,
         ...(options.reason ? { reason: options.reason } : {}),
         ...(options.room ? { room: options.room } : {}),
-      });
+      }, channel);
     }
 
     function getPlayers(active: ActiveRoom): GameMultiplayerPlayer[] {
@@ -192,7 +209,7 @@ export function usePartnerGameMultiplayerBridge({
     function emitPlayers(active: ActiveRoom) {
       if (!active.ready || activeRoomRef.current !== active) return;
       postToGame({
-        type: "gamez:multiplayer:event",
+        type: "playthox:multiplayer:event",
         event: "players",
         code: active.ticket.code,
         players: getPlayers(active),
@@ -209,7 +226,7 @@ export function usePartnerGameMultiplayerBridge({
           || typeof message.sequence !== "number" || !Number.isSafeInteger(message.sequence) || message.sequence < 1
           || !isGameMultiplayerPayload(message.payload)) return;
         postToGame({
-          type: "gamez:multiplayer:event",
+          type: "playthox:multiplayer:event",
           event: "message",
           code: active.ticket.code,
           message: {
@@ -233,7 +250,7 @@ export function usePartnerGameMultiplayerBridge({
       if (activeRoomRef.current === active) activeRoomRef.current = null;
       if (notifyGame) {
         postToGame({
-          type: "gamez:multiplayer:event",
+          type: "playthox:multiplayer:event",
           event: "connection",
           code: active.ticket.code,
           status: "disconnected",
@@ -255,7 +272,7 @@ export function usePartnerGameMultiplayerBridge({
     function publishConnection(active: ActiveRoom, status: "connected" | "reconnecting" | "disconnected") {
       if (activeRoomRef.current !== active) return;
       postToGame({
-        type: "gamez:multiplayer:event",
+        type: "playthox:multiplayer:event",
         event: "connection",
         code: active.ticket.code,
         status,
@@ -582,25 +599,31 @@ export function usePartnerGameMultiplayerBridge({
 
     function onMessage(event: MessageEvent<unknown>) {
       if (event.source !== frameRef.current?.contentWindow || event.origin !== expectedOrigin || !restoreSentRef.current) return;
-      if (!isRecord(event.data) || event.data.channel !== "gamez" || event.data.version !== 1) return;
+      if (!isRecord(event.data)) return;
+      const channel = event.data.channel;
+      if (!isPlayThoxBridgeChannel(channel) || event.data.version !== 1) return;
       if (sourceType === "uploaded" && (!bridgeTokenRef.current || event.data.bridgeToken !== bridgeTokenRef.current)) return;
-      if (event.data.type !== "gamez:multiplayer:request") return;
 
       const message = event.data;
-      if (typeof message.requestId !== "string" || message.requestId.length > 64) return;
-      if (!requestIdPattern.test(message.requestId) || !isRecord(message.payload)) return;
+      if (normalizePlayThoxBridgeMessageType(message.type, channel) !== "playthox:multiplayer:request") return;
+      if (typeof message.requestId !== "string" || message.requestId.length > 64
+        || !requestIdPattern.test(message.requestId) || !isRecord(message.payload)) return;
+      if (message.action !== "create" && message.action !== "join" && message.action !== "send" && message.action !== "leave") return;
+
+      bridgeChannelRef.current = channel;
+      requestChannelById.set(message.requestId, channel);
       if (message.action === "create" || message.action === "join") {
         void createOrJoinRoom(message.requestId, message.action, message.payload);
       } else if (message.action === "send") {
         void sendRoomMessage(message.requestId, message.payload);
-      } else if (message.action === "leave") {
+      } else {
         void leaveRoom(message.requestId);
       }
     }
 
     function publishLifecycle() {
       postToGame({
-        type: "gamez:multiplayer:event",
+        type: "playthox:multiplayer:event",
         event: "lifecycle",
         status: document.visibilityState === "hidden" ? "hidden" : "visible",
       });
@@ -614,5 +637,5 @@ export function usePartnerGameMultiplayerBridge({
       const active = activeRoomRef.current;
       if (active) stopRoom(active, false, true);
     };
-  }, [client, frameRef, frameUrl, gameSlug, launchUrl, restoreSentRef, sourceType, bridgeTokenRef, started]);
+  }, [client, frameRef, frameUrl, gameSlug, launchUrl, restoreSentRef, sourceType, bridgeTokenRef, bridgeChannelRef, started]);
 }

@@ -10,6 +10,14 @@ import type { PlayerSaveResult } from "@/components/player-session";
 import { usePartnerGameMultiplayerBridge } from "@/components/partner-game-multiplayer";
 import { isGameAdBreakPlacement, type GameAdBreakRequest, type GameAdBreakResult } from "@/lib/game-ad-break";
 import { DEFAULT_PLAYER_SAVE_SLOT, isPlayerSaveSlot } from "@/lib/player-progress";
+import {
+  LEGACY_GAMEZ_BRIDGE_CHANNEL,
+  PLAYTHOX_BRIDGE_CHANNEL,
+  formatPlayThoxBridgeMessageType,
+  isPlayThoxBridgeChannel,
+  normalizePlayThoxBridgeMessageType,
+  type PlayThoxBridgeChannel,
+} from "@/lib/playthox-sdk-bridge";
 
 type PartnerGameFrameProps = {
   game: Game;
@@ -45,6 +53,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
   const lastSlotSaveAtRef = useRef(new Map<string, number>());
   const saveRequestCacheRef = useRef(new Map<string, CachedSaveRequest>());
   const bridgeTokenRef = useRef<string | null>(null);
+  const bridgeChannelRef = useRef<PlayThoxBridgeChannel>(PLAYTHOX_BRIDGE_CHANNEL);
   const restoreSentRef = useRef(false);
   const handledResumeVersionRef = useRef(0);
   const autoStartHandledRef = useRef(false);
@@ -58,6 +67,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
     client,
     frameRef,
     bridgeTokenRef,
+    bridgeChannelRef,
     restoreSentRef,
   });
 
@@ -85,6 +95,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
     launchAbortControllerRef.current?.abort();
     launchAbortControllerRef.current = null;
     bridgeTokenRef.current = source.type === "uploaded" ? createBridgeToken() : null;
+    bridgeChannelRef.current = PLAYTHOX_BRIDGE_CHANNEL;
     restoreSentRef.current = false;
     lastMessageSaveRef.current = 0;
     lastSlotSaveAtRef.current.clear();
@@ -153,9 +164,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
     const frameWindow = frameRef.current?.contentWindow;
     if (!frameWindow) return;
     const session = savedSessionRef.current;
-    const restoreMessage = {
-      channel: "gamez",
-      type: "gamez:session:restore",
+    const restorePayload = {
       version: 1,
       gameSlug: game.slug,
       state: session?.state ?? null,
@@ -163,10 +172,20 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
       slot: session?.slot ?? "default",
       updatedAt: session?.updatedAt ?? null,
     };
+    const postRestore = (targetOrigin: string, bridgeToken?: string) => {
+      for (const channel of [PLAYTHOX_BRIDGE_CHANNEL, LEGACY_GAMEZ_BRIDGE_CHANNEL]) {
+        frameWindow.postMessage({
+          channel,
+          type: formatPlayThoxBridgeMessageType("playthox:session:restore", channel),
+          ...restorePayload,
+          ...(bridgeToken ? { bridgeToken } : {}),
+        }, targetOrigin);
+      }
+    };
 
     if (source.type === "hosted" && launchUrl) {
       restoreSentRef.current = true;
-      frameWindow.postMessage(restoreMessage, new URL(launchUrl).origin);
+      postRestore(new URL(launchUrl).origin);
       return;
     }
 
@@ -175,7 +194,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
       // An opaque-origin sandbox has no stable targetOrigin. The random per-frame
       // token plus exact WindowProxy and origin="null" checks scope this bridge.
       restoreSentRef.current = true;
-      frameWindow.postMessage({ ...restoreMessage, bridgeToken }, "*");
+      postRestore("*", bridgeToken);
     }
   }, [game.slug, launchUrl, sessionLoaded, source]);
 
@@ -192,10 +211,15 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
     const frameBridgeToken = bridgeTokenRef.current;
     if (!frameWindow) return;
 
-    function reply(type: string, payload: Record<string, unknown>) {
+    function reply(type: string, payload: Record<string, unknown>, channel = bridgeChannelRef.current) {
       const targetWindow = frameRef.current?.contentWindow;
       if (!targetWindow || targetWindow !== frameWindow || bridgeTokenRef.current !== frameBridgeToken) return;
-      const response: Record<string, unknown> = { channel: "gamez", type, version: 1, ...payload };
+      const response: Record<string, unknown> = {
+        channel,
+        type: formatPlayThoxBridgeMessageType(type, channel),
+        version: 1,
+        ...payload,
+      };
       if (sourceType === "uploaded" && frameBridgeToken) response.bridgeToken = frameBridgeToken;
       targetWindow.postMessage(response, sourceType === "hosted" ? expectedOrigin : "*");
     }
@@ -272,16 +296,21 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
       if (event.source !== frameWindow || event.origin !== expectedOrigin || !restoreSentRef.current) return;
       if (!event.data || typeof event.data !== "object" || Array.isArray(event.data)) return;
       const message = event.data as Record<string, unknown>;
-      if (message.channel !== "gamez") return;
+      const channel = message.channel;
+      if (!isPlayThoxBridgeChannel(channel) || message.version !== 1) return;
       if (sourceType === "uploaded" && (!bridgeTokenRef.current || message.bridgeToken !== bridgeTokenRef.current)) return;
+      const messageType = normalizePlayThoxBridgeMessageType(message.type, channel);
+      if (!messageType) return;
+      bridgeChannelRef.current = channel;
+      const replyToMessage = (type: string, payload: Record<string, unknown>) => reply(type, payload, channel);
 
-      if (message.type === "gamez:ads:request") {
+      if (messageType === "playthox:ads:request") {
         if (message.version !== 1 || typeof message.requestId !== "string" || !/^[a-z0-9_-]{1,64}$/i.test(message.requestId) || !isGameAdBreakPlacement(message.placement)) return;
         let responded = false;
         const respond = (result: GameAdBreakResult) => {
           if (responded || (result !== "shown" && result !== "unavailable")) return;
           responded = true;
-          reply("gamez:ads:result", { requestId: message.requestId as string, status: result });
+          replyToMessage("playthox:ads:result", { requestId: message.requestId as string, status: result });
         };
         if (!onAdBreakRequest) {
           respond("unavailable");
@@ -295,18 +324,18 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
         return;
       }
 
-      if (message.type === "gamez:session:ready") {
+      if (messageType === "playthox:session:ready") {
         claimCurrentGame();
         return;
       }
-      if (message.type === "gamez:session:request") {
+      if (messageType === "playthox:session:request") {
         const now = Date.now();
         if (now - lastMessageSaveRef.current < 1000) return;
         lastMessageSaveRef.current = now;
         sendSessionToFrame();
         return;
       }
-      if (message.type === "gamez:session:save") {
+      if (messageType === "playthox:session:save") {
         if (message.version !== undefined && message.version !== 1) return;
         if (message.requestId !== undefined
           && (typeof message.requestId !== "string" || !/^sv-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId))) return;
@@ -314,7 +343,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
         const slot = message.slot === undefined ? DEFAULT_PLAYER_SAVE_SLOT : message.slot;
         const stateVersion = message.stateVersion === undefined ? 1 : message.stateVersion;
         if (!isPlayerSaveSlot(slot) || typeof stateVersion !== "number" || !Number.isSafeInteger(stateVersion) || stateVersion < 1 || stateVersion > 2_147_483_647) {
-          if (requestId) reply("gamez:session:save-result", { requestId, status: "unavailable", reason: "invalid-save" });
+          if (requestId) replyToMessage("playthox:session:save-result", { requestId, status: "unavailable", reason: "invalid-save" });
           return;
         }
         const now = Date.now();
@@ -323,11 +352,11 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
           if (cached && cached.expiresAt <= now) saveRequestCacheRef.current.delete(requestId);
           else if (cached) {
             if (cached.slot !== slot) {
-              reply("gamez:session:save-result", { requestId, slot, status: "unavailable", reason: "invalid-save" });
+              replyToMessage("playthox:session:save-result", { requestId, slot, status: "unavailable", reason: "invalid-save" });
               return;
             }
             void cached.promise.then((result) => {
-              reply("gamez:session:save-result", result?.ok
+              replyToMessage("playthox:session:save-result", result?.ok
                 ? { requestId, slot, status: "saved", storage: result.storage, updatedAt: new Date().toISOString() }
                 : { requestId, slot, status: "unavailable", reason: result?.reason ?? "save-locked" });
             });
@@ -336,7 +365,7 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
         }
         const previousSaveAt = lastSlotSaveAtRef.current.get(slot) ?? 0;
         if (now - previousSaveAt < 1000) {
-          if (requestId) reply("gamez:session:save-result", {
+          if (requestId) replyToMessage("playthox:session:save-result", {
             requestId,
             slot,
             status: "retry",
@@ -363,20 +392,20 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
           );
         void savePromise.then((result) => {
           if (!requestId) return;
-          reply("gamez:session:save-result", result?.ok
+          replyToMessage("playthox:session:save-result", result?.ok
             ? { requestId, slot, status: "saved", storage: result.storage, updatedAt: new Date().toISOString() }
             : { requestId, slot, status: "unavailable", reason: result?.reason ?? "save-locked" });
         });
         return;
       }
-      if (message.type === "gamez:session:load-request") {
+      if (messageType === "playthox:session:load-request") {
         if (message.version !== 1 || typeof message.requestId !== "string" || !/^ld-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId) || !isPlayerSaveSlot(message.slot)) return;
         void loadSaveSlot(message.slot).then((session) => {
           if (!session) {
-            reply("gamez:session:load-result", { requestId: message.requestId as string, status: "not-found", slot: message.slot as string });
+            replyToMessage("playthox:session:load-result", { requestId: message.requestId as string, status: "not-found", slot: message.slot as string });
             return;
           }
-          reply("gamez:session:load-result", {
+          replyToMessage("playthox:session:load-result", {
             requestId: message.requestId as string,
             status: "loaded",
             session: {
@@ -388,18 +417,18 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
               updatedAt: session.updatedAt,
             },
           });
-        }).catch(() => reply("gamez:session:load-result", { requestId: message.requestId as string, status: "unavailable", slot: message.slot as string }));
+        }).catch(() => replyToMessage("playthox:session:load-result", { requestId: message.requestId as string, status: "unavailable", slot: message.slot as string }));
         return;
       }
-      if (message.type === "gamez:achievements:request") {
+      if (messageType === "playthox:achievements:request") {
         if (message.version !== 1 || typeof message.requestId !== "string" || !/^ach-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)
           || typeof message.achievementId !== "string" || !/^[a-z0-9][a-z0-9._-]{0,47}$/.test(message.achievementId)) return;
         void unlockAchievement(message.achievementId).then((status) => {
-          reply("gamez:achievements:result", { requestId: message.requestId as string, status });
+          replyToMessage("playthox:achievements:result", { requestId: message.requestId as string, status });
         });
         return;
       }
-      if (message.type === "gamez:analytics:request") {
+      if (messageType === "playthox:analytics:request") {
         if (message.version !== 1 || typeof message.requestId !== "string" || !/^ev-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)
           || typeof message.eventName !== "string" || !/^[a-z0-9][a-z0-9._-]{0,47}$/.test(message.eventName)) return;
         void fetch(`/api/games/${encodeURIComponent(game.slug)}/events`, {
@@ -412,8 +441,8 @@ export function PartnerGameFrame({ game, autoStart = false, onLoadingChange, onA
           const status = response.status === 429 || body.status === "limit-reached"
             ? "limit-reached"
             : response.ok && body.status === "recorded" ? "recorded" : "unavailable";
-          reply("gamez:analytics:result", { requestId: message.requestId as string, status });
-        }).catch(() => reply("gamez:analytics:result", { requestId: message.requestId as string, status: "unavailable" }));
+          replyToMessage("playthox:analytics:result", { requestId: message.requestId as string, status });
+        }).catch(() => replyToMessage("playthox:analytics:result", { requestId: message.requestId as string, status: "unavailable" }));
       }
     }
 

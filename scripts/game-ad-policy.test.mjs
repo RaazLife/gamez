@@ -73,10 +73,10 @@ test("keeps the exact PlayThox SDK URL while removing standalone third-party ad 
     "</head><body><main>Play</main></body></html>",
   ].join("\n");
   const gameScript = [
-    "const gamez = window.GamezSDK?.connect({ onRestore({ state }) { if (state) game.restoreProgress(state); } });",
-    "gamez?.save({ level: 3, coins: 125 });",
-    "gamez?.multiplayer?.createRoom({ displayName: 'Player' });",
-    "gamez?.ads?.requestBreak({ placement: 'level-end' });",
+    "const playthox = window.PlayThoxSDK?.connect({ onRestore({ state }) { if (state) game.restoreProgress(state); } });",
+    "playthox?.save({ level: 3, coins: 125 });",
+    "playthox?.multiplayer?.createRoom({ displayName: 'Player' });",
+    "playthox?.ads?.requestBreak({ placement: 'level-end' });",
   ].join("\n");
   const source = {
     "index.html": encode(html),
@@ -94,7 +94,7 @@ test("keeps the exact PlayThox SDK URL while removing standalone third-party ad 
   assert.doesNotMatch(outputHtml, /pagead2\.googlesyndication\.com/i);
   assert.match(outputHtml, /<script src="\/assets\/game\.js"><\/script>/i);
   assert.equal(outputGameScript, gameScript);
-  assert.match(outputGameScript, /GamezSDK/);
+  assert.match(outputGameScript, /PlayThoxSDK/);
   assert.match(outputGameScript, /\.save\(/);
   assert.match(outputGameScript, /\.multiplayer/);
   assert.match(outputGameScript, /\.ads\?\.requestBreak/);
@@ -130,10 +130,10 @@ test("does not mistake data-src or script tags with inline bodies for removable 
 
 test("repackages a sanitized archive while retaining the SDK and its supported game integrations", async () => {
   const archiveGameScript = [
-    "const gamez = window.GamezSDK.connect({ onRestore({ state }) { if (state) game.restoreProgress(state); } });",
-    "gamez.save({ level: 3 });",
-    "gamez.multiplayer.createRoom({ displayName: 'Player' });",
-    "gamez.ads.requestBreak({ placement: 'level-end' });",
+    "const playthox = window.PlayThoxSDK.connect({ onRestore({ state }) { if (state) game.restoreProgress(state); } });",
+    "playthox.save({ level: 3 });",
+    "playthox.multiplayer.createRoom({ displayName: 'Player' });",
+    "playthox.ads.requestBreak({ placement: 'level-end' });",
   ].join("\n");
   const originalArchive = makeArchive({
     "index.html": `<main>Game</main><script src="${playThoxSdkUrl}"></script><script src="https://www.google-analytics.com/analytics.js"></script><script src="https://securepubads.g.doubleclick.net/tag/js/gpt.js"></script>`,
@@ -152,10 +152,10 @@ test("repackages a sanitized archive while retaining the SDK and its supported g
   assert.doesNotMatch(outputHtml, /securepubads\.g\.doubleclick\.net/i);
   assert.match(outputHtml, /google-analytics\.com\/analytics\.js/i);
   assert.equal(decode(sanitizedFiles["assets/game.js"]), archiveGameScript);
-  assert.match(archiveGameScript, /GamezSDK/);
-  assert.match(archiveGameScript, /gamez\.save/);
-  assert.match(archiveGameScript, /gamez\.multiplayer/);
-  assert.match(archiveGameScript, /gamez\.ads\.requestBreak/);
+  assert.match(archiveGameScript, /PlayThoxSDK/);
+  assert.match(archiveGameScript, /playthox\.save/);
+  assert.match(archiveGameScript, /playthox\.multiplayer/);
+  assert.match(archiveGameScript, /playthox\.ads\.requestBreak/);
   assert.equal(decode(sanitizedFiles["assets/note.txt"]), "keep this file");
   assert.notDeepEqual([...scanned.archiveBytes], [...originalArchive]);
 });

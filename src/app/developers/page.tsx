@@ -75,7 +75,7 @@ export default function DevelopersPage() {
             <div className="developer-save-guide-copy">
               <span className="article-index">OPTIONAL · PLAYER PROGRESS</span>
               <h2 id="checkpoint-sync-title">Let players sync a checkpoint.</h2>
-              <p>Load the versioned <code>/sdk/v1.js</code> script and call <code>GamezSDK.connect</code>. SDK v1 verifies the parent origin and handles the uploaded-build token; your game only restores and saves its own JSON state.</p>
+              <p>Load the versioned <code>/sdk/v1.js</code> script and call <code>PlayThoxSDK.connect</code>. SDK v1 verifies the parent origin and handles the uploaded-build token; your game only restores and saves its own JSON state.</p>
               <ul>
                 <li>Guest checkpoints stay on this device; signed-in players can sync supported saves across devices.</li>
                 <li>Save small JSON objects at meaningful points. Never send emails, account IDs, passwords, or credentials.</li>
@@ -85,15 +85,15 @@ export default function DevelopersPage() {
               <p className="developer-save-guide-note">State limit: 48 KiB per save. Example: <code>{'{ level: 3, bestScore: 840 }'}</code>. The full guide covers restore timing, metrics, message limits, and manual restore acknowledgements.</p>
               <Link className="button button-quiet" href="/developers/docs#save-sync"><FileArchive size={15} aria-hidden="true" /> Read the SDK integration guide</Link>
             </div>
-            <pre aria-label="PlayThox SDK save bridge example"><code>{`const gamez = window.GamezSDK?.connect({
-  gamezOrigin: "https://gamez-psi.vercel.app",
+            <pre aria-label="PlayThox SDK save bridge example"><code>{`const playthox = window.PlayThoxSDK?.connect({
+  playthoxOrigin: "https://gamez-psi.vercel.app",
   onRestore({ state }) {
     if (state) game.restoreProgress(state);
   },
 });
 
 function saveCheckpoint() {
-  gamez?.save(
+  playthox?.save(
     { level: game.level, coins: game.coins },
     { score: game.score, playedSeconds: game.playedSeconds }
   );

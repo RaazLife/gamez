@@ -45,13 +45,13 @@ For a new game, load the versioned PlayThox SDK from your game HTML:
 <script src="./game.js" defer></script>
 ```
 
-This exact first-party SDK URL is explicitly allowlisted and preserved by uploaded-build ad scanning. The exception is limited to this versioned PlayThox URL; third-party ad-network scripts remain disallowed. It provides optional checkpoint saves, cross-device multiplayer, and cooperative PlayThox house-promotion breaks.
+This exact first-party SDK URL is explicitly allowlisted and preserved by uploaded-build ad scanning. The exception is limited to this versioned PlayThox URL; third-party ad-network scripts remain disallowed. It provides optional checkpoint saves, cross-device multiplayer, and cooperative PlayThox house-promotion breaks. Loading the browser script is sufficient; installing the optional typed npm package is not required.
 
 Then connect after your game engine is ready. Replace `restoreProgress`, `level`, `coins`, `score`, and `playedSeconds` with your own game's functions and fields:
 
 ```js
-const gamez = window.GamezSDK?.connect({
-  gamezOrigin: "https://gamez-psi.vercel.app",
+const playthox = window.PlayThoxSDK?.connect({
+  playthoxOrigin: "https://gamez-psi.vercel.app",
   stateVersion: 2,
   migrations: {
     1: (oldState) => ({ ...oldState, unlocked: oldState.unlocked ?? [] }),
@@ -62,16 +62,16 @@ const gamez = window.GamezSDK?.connect({
 });
 
 async function saveCheckpoint(slot = "default") {
-  const result = await gamez?.saveAsync(
+  const result = await playthox?.saveAsync(
     { level: game.level, coins: game.coins },
     { score: game.score, playedSeconds: game.playedSeconds, slot, stateVersion: 2 }
   );
-  if (result?.status === "queued") await gamez?.flush();
+  if (result?.status === "queued") await playthox?.flush();
 }
 
 async function offerHouseBreakAtLevelEnd() {
   game.pause();
-  await gamez?.ads?.requestBreak({ placement: "level-end" });
+  await playthox?.ads?.requestBreak({ placement: "level-end" });
   game.resume();
 }
 ```
@@ -91,34 +91,34 @@ The ad-break request is optional and cooperative: pause only at a natural stoppi
 
 ### Hosted-game message protocol, version 1
 
-For hosted games, the parent accepts messages only from that game's configured frame window and exact HTTPS origin. The iframe receives a `gamez:session:restore` message after it loads and again when a player explicitly resumes a checkpoint. Use the production PlayThox origin (and explicitly allow a separate test origin when testing); never use `"*"` as the hosted game's reply target.
+For hosted games, the parent accepts messages only from that game's configured frame window and exact HTTPS origin. The iframe receives a `playthox:session:restore` message after it loads and again when a player explicitly resumes a checkpoint. Use the production PlayThox origin (and explicitly allow a separate test origin when testing); never use `"*"` as the hosted game's reply target. New integrations use the `playthox` channel and `playthox:` message types. During the v1 compatibility period, the platform sends restore envelopes for both the new protocol and the former `gamez` channel/message prefix so existing game builds keep working, and it accepts either protocol for replies. The current browser SDK selects the channel from its first valid restore and ignores the other envelope; manual integrations should listen for only one channel.
 
 ```js
-const allowedGamezOrigin = "https://gamez-psi.vercel.app";
-let gamezOrigin = "";
+const allowedPlayThoxOrigin = "https://gamez-psi.vercel.app";
+let playthoxOrigin = "";
 let nextSaveId = 0;
 const pendingSaves = new Map();
 
 window.addEventListener("message", (event) => {
-  if (event.source !== window.parent || event.origin !== allowedGamezOrigin) return;
+  if (event.source !== window.parent || event.origin !== allowedPlayThoxOrigin) return;
   const message = event.data;
-  if (!message || message.channel !== "gamez" || message.version !== 1) return;
+  if (!message || message.channel !== "playthox" || message.version !== 1) return;
 
-  if (message.type === "gamez:session:restore") {
-    gamezOrigin = event.origin;
+  if (message.type === "playthox:session:restore") {
+    playthoxOrigin = event.origin;
     const savedState = message.state; // null when there is no prior save
     const slot = message.slot ?? "default";
     const stateVersion = message.stateVersion ?? 1;
     // Restore only state fields your game recognizes and migrate before ready.
     applyGameState(savedState, { slot, stateVersion });
     window.parent.postMessage(
-      { channel: "gamez", type: "gamez:session:ready", version: 1 },
-      gamezOrigin,
+      { channel: "playthox", type: "playthox:session:ready", version: 1 },
+      playthoxOrigin,
     );
     return;
   }
 
-  if (message.type === "gamez:session:save-result") {
+  if (message.type === "playthox:session:save-result") {
     const pending = pendingSaves.get(message.requestId);
     if (!pending) return;
     if (message.status === "retry") {
@@ -131,23 +131,23 @@ window.addEventListener("message", (event) => {
 });
 
 function requestSavedSession() {
-  if (!gamezOrigin) return;
+  if (!playthoxOrigin) return;
   window.parent.postMessage(
-    { channel: "gamez", type: "gamez:session:request", version: 1 },
-    gamezOrigin,
+    { channel: "playthox", type: "playthox:session:request", version: 1 },
+    playthoxOrigin,
   );
 }
 
 function postSave(requestId) {
   const pending = pendingSaves.get(requestId);
-  if (pending && gamezOrigin) window.parent.postMessage(pending.message, gamezOrigin);
+  if (pending && playthoxOrigin) window.parent.postMessage(pending.message, playthoxOrigin);
 }
 
-function saveGamezSession(state, score, playedSeconds, { slot = "default", stateVersion = 2 } = {}) {
-  if (!gamezOrigin) return Promise.resolve({ status: "unavailable" });
+function savePlayThoxSession(state, score, playedSeconds, { slot = "default", stateVersion = 2 } = {}) {
+  if (!playthoxOrigin) return Promise.resolve({ status: "unavailable" });
   const requestId = `sv-${Date.now().toString(36)}-${(++nextSaveId).toString(36)}`;
   const message = {
-    channel: "gamez", type: "gamez:session:save", version: 1, requestId,
+    channel: "playthox", type: "playthox:session:save", version: 1, requestId,
     slot, stateVersion, state, score, playedSeconds,
   };
   return new Promise((resolve) => {
@@ -158,7 +158,7 @@ function saveGamezSession(state, score, playedSeconds, { slot = "default", state
 
 // Example game-specific state; wait for the persistence acknowledgement.
 async function checkpointCampaign() {
-  const result = await saveGamezSession(
+  const result = await savePlayThoxSession(
     { level: 4, coins: 125, unlockedItems: ["blue-key"] },
     980,
     420,
@@ -168,7 +168,7 @@ async function checkpointCampaign() {
 }
 ```
 
-For low-level named-slot reads, send `gamez:session:load-request` with `version: 1`, a unique `ld-${time}-${counter}` request ID, and a valid `slot`; handle `gamez:session:load-result` with `loaded`, `not-found`, or `unavailable`. A loaded result includes the slot, state, state version, metrics, and timestamp. The SDK's `sessions.load()` handles request IDs, validation, migrations, and timeouts for you. Save acknowledgements use `saved` with `storage: "cloud" | "device"`, `retry` with `retryAfterMs`, or `unavailable`; retry the same request ID and payload after a `retry` result.
+For low-level named-slot reads, send `playthox:session:load-request` with `version: 1`, a unique `ld-${time}-${counter}` request ID, and a valid `slot`; handle `playthox:session:load-result` with `loaded`, `not-found`, or `unavailable`. A loaded result includes the slot, state, state version, metrics, and timestamp. The SDK's `sessions.load()` handles request IDs, validation, migrations, and timeouts for you. Save acknowledgements use `saved` with `storage: "cloud" | "device"`, `retry` with `retryAfterMs`, or `unavailable`; retry the same request ID and payload after a `retry` result.
 
 ### Uploaded ZIP bridge
 
@@ -177,20 +177,20 @@ Uploaded builds retain the stricter sandbox: no `allow-same-origin`, top-navigat
 The child still sees the real PlayThox origin on messages it receives from the parent. Check that origin against the production PlayThox origin before accepting the restore. Echo the token with each uploaded-game bridge message, but do not store it or send it to another origin.
 
 ```js
-const allowedGamezOrigin = "https://gamez-psi.vercel.app";
-let gamezOrigin = "";
+const allowedPlayThoxOrigin = "https://gamez-psi.vercel.app";
+let playthoxOrigin = "";
 let bridgeToken = "";
 let nextSaveId = 0;
 const pendingSaves = new Map();
 
 window.addEventListener("message", (event) => {
-  if (event.source !== window.parent || event.origin !== allowedGamezOrigin) return;
+  if (event.source !== window.parent || event.origin !== allowedPlayThoxOrigin) return;
   const message = event.data;
-  if (!message || message.channel !== "gamez" || message.version !== 1) return;
+  if (!message || message.channel !== "playthox" || message.version !== 1) return;
   if (typeof message.bridgeToken !== "string" || message.bridgeToken.length < 32) return;
 
-  if (message.type === "gamez:session:restore") {
-    gamezOrigin = event.origin;
+  if (message.type === "playthox:session:restore") {
+    playthoxOrigin = event.origin;
     bridgeToken = message.bridgeToken;
     const savedState = message.state; // null when there is no prior save
     const slot = message.slot ?? "default";
@@ -198,13 +198,13 @@ window.addEventListener("message", (event) => {
     // Validate and restore level, currency, inventory, etc. before acknowledging.
     applyGameState(savedState, { slot, stateVersion });
     window.parent.postMessage(
-      { channel: "gamez", type: "gamez:session:ready", version: 1, bridgeToken },
-      gamezOrigin,
+      { channel: "playthox", type: "playthox:session:ready", version: 1, bridgeToken },
+      playthoxOrigin,
     );
     return;
   }
 
-  if (message.type === "gamez:session:save-result") {
+  if (message.type === "playthox:session:save-result") {
     const pending = pendingSaves.get(message.requestId);
     if (!pending) return;
     if (message.status === "retry") {
@@ -218,16 +218,16 @@ window.addEventListener("message", (event) => {
 
 function postUploadedSave(requestId) {
   const pending = pendingSaves.get(requestId);
-  if (pending && gamezOrigin && bridgeToken) {
-    window.parent.postMessage({ ...pending.message, bridgeToken }, gamezOrigin);
+  if (pending && playthoxOrigin && bridgeToken) {
+    window.parent.postMessage({ ...pending.message, bridgeToken }, playthoxOrigin);
   }
 }
 
-function saveUploadedGamezSession(state, score, playedSeconds, { slot = "default", stateVersion = 2 } = {}) {
-  if (!gamezOrigin || !bridgeToken) return Promise.resolve({ status: "unavailable" });
+function saveUploadedPlayThoxSession(state, score, playedSeconds, { slot = "default", stateVersion = 2 } = {}) {
+  if (!playthoxOrigin || !bridgeToken) return Promise.resolve({ status: "unavailable" });
   const requestId = `sv-${Date.now().toString(36)}-${(++nextSaveId).toString(36)}`;
   const message = {
-    channel: "gamez", type: "gamez:session:save", version: 1, requestId,
+    channel: "playthox", type: "playthox:session:save", version: 1, requestId,
     slot, stateVersion, state, score, playedSeconds,
   };
   return new Promise((resolve) => {
@@ -237,7 +237,7 @@ function saveUploadedGamezSession(state, score, playedSeconds, { slot = "default
 }
 
 async function checkpointCampaign() {
-  const result = await saveUploadedGamezSession(
+  const result = await saveUploadedPlayThoxSession(
     { level: 4, coins: 125, unlockedItems: ["blue-key"] },
     980,
     420,
