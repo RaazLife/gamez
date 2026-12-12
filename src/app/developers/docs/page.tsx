@@ -166,7 +166,7 @@ export default function DeveloperDocsPage() {
             <div className="developer-doc-section-heading">
               <span className="article-index">03 / OPTIONAL PLAYER PROGRESS</span>
               <h2 id="save-sync-title">Use the PlayThox SDK for checkpoint saves.</h2>
-              <p>The SDK is a small browser script for the version 1 message bridge. It keeps the public <code>GamezSDK</code> global backward-compatible and adds an optional, user-safe request for a PlayThox house-promotion break; it does not add a backend dependency to your game.</p>
+              <p>The SDK is a small browser script for the version 1 message bridge. The exact first-party URL <code>https://gamez-psi.vercel.app/sdk/v1.js</code> is allowlisted and preserved during uploaded-build scanning, so checkpoint saves, cross-device multiplayer, and PlayThox house-promotion requests keep working. It is the only first-party SDK URL exception; third-party ad SDKs remain disallowed.</p>
             </div>
             <div className="developer-doc-sdk-layout">
               <div className="developer-doc-copy">

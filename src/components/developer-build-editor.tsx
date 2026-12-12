@@ -432,7 +432,7 @@ export function DeveloperBuildEditor({ game, onComplete, onCancel }: DeveloperBu
         <>
           <label className="developer-version-rights">
             <input type="checkbox" checked={adsPolicyConfirmed} onChange={(event) => setAdsPolicyConfirmed(event.currentTarget.checked)} disabled={busy || draftBusy || initializing} />
-            <span>I confirm this version contains no third-party ad-network code or ad SDKs. Uploaded builds are statically scanned for recognized providers; hosted URLs require manual review. PlayThox house promotions may appear in or around the player and are not paid ads or developer revenue.</span>
+            <span>I confirm this version contains no third-party ad-network code or ad SDKs. The exact first-party PlayThox SDK URL (https://gamez-psi.vercel.app/sdk/v1.js) is allowed and preserved for checkpoint saves, multiplayer, and PlayThox house promotions. Uploaded builds are scanned for recognized third-party providers; hosted URLs require manual review. House promotions are not paid ads or developer revenue.</span>
           </label>
           <label className="developer-version-rights">
             <input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.currentTarget.checked)} disabled={busy || draftBusy || initializing} />

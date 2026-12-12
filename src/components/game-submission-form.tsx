@@ -827,7 +827,7 @@ export function GameSubmissionForm({ enabled }: GameSubmissionFormProps) {
 
           <label className="rights-confirmation">
             <input name="adsPolicyConfirmed" type="checkbox" required checked={adsPolicyConfirmed} onChange={(event) => setAdsPolicyConfirmed(event.currentTarget.checked)} />
-            <span>I confirm this game contains no third-party ad-network code or ad SDKs. Uploaded builds are scanned for recognized providers; hosted URLs are not fetched for static scanning and remain subject to manual review. PlayThox may show labelled first-party house promotions inside or around the player; those are not paid ads or developer revenue.</span>
+            <span>I confirm this game contains no third-party ad-network code or ad SDKs. The exact first-party PlayThox SDK URL (https://gamez-psi.vercel.app/sdk/v1.js) is allowed and preserved for checkpoint saves, multiplayer, and PlayThox house promotions. Uploaded builds are scanned for recognized third-party providers; hosted URLs are reviewed manually. PlayThox house promotions are not paid ads or developer revenue.</span>
           </label>
 
           <label className="rights-confirmation">

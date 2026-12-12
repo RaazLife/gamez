@@ -48,6 +48,7 @@ const adScriptHosts: Array<{ provider: string; hosts: string[] }> = [
   { provider: "Outbrain / Taboola", hosts: ["outbrain.com", "taboola.com"] },
   { provider: "a recognized third-party ad SDK", hosts: ["adform.net", "adnxs.com", "smartadserver.com", "revcontent.com", "exoclick.com", "clickadu.com", "playwire.com"] },
 ];
+const PLAYTHOX_SDK_V1_URL = "https://gamez-psi.vercel.app/sdk/v1.js";
 const forbiddenExtensions = /\.(?:exe|com|dll|so|dylib|bat|cmd|ps1|sh|bash|php\d*|cgi|py|rb|pl|jar|war|ear|class|msi|msix|appx|apk|ipa|app|dmg|pkg|scr|sys|pif|hta|vbs|vbe|deb|rpm|zip|zipx|7z|rar|tar|tgz|tbz2|txz|gz|bz2|xz|zst|lzma|lz4|cab|iso)$/i;
 
 export type BuildEditorFile = { bytes: Uint8Array; text: string | null };
@@ -78,8 +79,10 @@ export function findThirdPartyAdCode(files: BuildFiles): GameBuildCheck[] {
     const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
     if (!adScanExtensions.has(extension) || bytes.byteLength === 0) continue;
     const source = decoder.decode(bytes);
+    // Exempt only the exact SDK reference while still scanning the rest of the file.
+    const sourceForAdScan = source.replaceAll(PLAYTHOX_SDK_V1_URL, " ");
     for (const signature of thirdPartyAdSignatures) {
-      if (!signature.pattern.test(source)) continue;
+      if (!signature.pattern.test(sourceForAdScan)) continue;
       findings.push({
         id: `external-ad:${path}:${signature.id}`,
         severity: "error",
@@ -94,7 +97,19 @@ export function findThirdPartyAdCode(files: BuildFiles): GameBuildCheck[] {
 
 export type RemovedAdScript = { path: string; provider: string };
 
+export function isAllowlistedPlayThoxSdkUrl(source: string) {
+  try {
+    return new URL(source.trim()).href === PLAYTHOX_SDK_V1_URL;
+  } catch {
+    return false;
+  }
+}
+
 function getRecognizedAdScriptProvider(source: string) {
+  // This exact, first-party SDK powers developer checkpoint saves, multiplayer,
+  // and cooperative PlayThox house promotions. Never sanitize it as ad code.
+  if (isAllowlistedPlayThoxSdkUrl(source)) return null;
+
   let url: URL;
   try {
     url = new URL(source.trim(), "https://ad-script-placeholder.invalid");
