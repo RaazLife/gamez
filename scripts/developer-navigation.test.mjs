@@ -32,5 +32,5 @@ test("developer workspace keeps approval gates, removes dashboard breadcrumbs, a
   assert.match(dashboard, /onClick=\{\(\) => void handleSignOut\(\)\}/);
   assert.match(publicGuide, /href="\/developers\/dashboard"/);
   assert.match(styles, /@media \(max-width: 900px\)[\s\S]*?\.developer-control-sidebar \{ position: fixed/);
-  assert.match(styles, /\.developer-control-sidebar-open \{ transform: translateX\(0\); \}/);
+  assert.match(styles, /\.developer-control-sidebar-open \{ visibility: visible; transform: translateX\(0\); transition-delay: 0s; \}/);
 });

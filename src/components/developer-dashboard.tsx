@@ -163,6 +163,7 @@ export function DeveloperDashboard({ initialSection = "overview" }: { initialSec
   const { client, user, authReady, openAuthDialog, signOut } = useDeveloperAuth();
   const section = initialSection;
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const mobileNavigationToggleRef = useRef<HTMLButtonElement>(null);
   const [games, setGames] = useState<DeveloperGame[]>([]);
   const [archivedGames, setArchivedGames] = useState<ArchivedDeveloperGame[]>([]);
   const [submissions, setSubmissions] = useState<DeveloperSubmission[]>([]);
@@ -259,6 +260,44 @@ export function DeveloperDashboard({ initialSection = "overview" }: { initialSec
 
   const userId = user?.id ?? "";
   const userEmailConfirmed = Boolean(user?.email_confirmed_at);
+
+  useEffect(() => {
+    if (!mobileNavigationOpen) return;
+    const mobileBreakpoint = window.matchMedia("(max-width: 900px)");
+    if (!mobileBreakpoint.matches) return;
+    const navigationToggle = mobileNavigationToggleRef.current;
+    const sidebar = document.getElementById("developer-control-sidebar");
+    const focusableElements = () => Array.from(sidebar?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? []);
+    focusableElements()[0]?.focus();
+    const handleNavigationKeydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMobileNavigationOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = focusableElements();
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    const handleBreakpointChange = (event: MediaQueryListEvent) => {
+      if (!event.matches) setMobileNavigationOpen(false);
+    };
+    document.addEventListener("keydown", handleNavigationKeydown);
+    mobileBreakpoint.addEventListener("change", handleBreakpointChange);
+    return () => {
+      document.removeEventListener("keydown", handleNavigationKeydown);
+      mobileBreakpoint.removeEventListener("change", handleBreakpointChange);
+      if (sidebar?.contains(document.activeElement)) navigationToggle?.focus();
+    };
+  }, [mobileNavigationOpen]);
 
   useEffect(() => {
     if (userId || !profileLoadedUserId) return;
@@ -459,6 +498,7 @@ export function DeveloperDashboard({ initialSection = "overview" }: { initialSec
   }
 
   async function handleSignOut() {
+    setMobileNavigationOpen(false);
     const success = await signOut();
     if (success) {
       setGames([]);
@@ -627,7 +667,7 @@ export function DeveloperDashboard({ initialSection = "overview" }: { initialSec
       <div className="developer-control-main">
         <header className="developer-control-header">
           <div className="developer-control-heading">
-            <button className="developer-control-menu-toggle" type="button" aria-label="Open developer navigation" aria-controls="developer-control-sidebar" aria-expanded={mobileNavigationOpen} onClick={() => setMobileNavigationOpen(true)}><Menu size={19} aria-hidden="true" /><span>Menu</span></button>
+            <button ref={mobileNavigationToggleRef} className="developer-control-menu-toggle" type="button" aria-label="Open developer navigation" aria-controls="developer-control-sidebar" aria-expanded={mobileNavigationOpen} onClick={() => setMobileNavigationOpen(true)}><Menu size={19} aria-hidden="true" /><span>Menu</span></button>
             <div><span className="developer-control-kicker">PLAYTHOX · CREATOR WORKSPACE</span><h1>{activeSection.title}</h1><p>{activeSection.description}</p></div>
           </div>
           <div className="developer-control-header-actions">
