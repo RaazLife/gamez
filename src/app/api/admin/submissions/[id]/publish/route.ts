@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { revalidateTag } from "next/cache";
 import { adminJson, requireAdmin } from "@/lib/admin-auth";
-import { extractGameBuild, GameBuildArchiveError } from "@/lib/game-build-archive";
 import { isPublicGameBuildBucket, removeStaticGameObjects, uploadStaticGameBuild } from "@/lib/game-build-deploy";
+import { scanAndSanitizeGameArchive } from "@/lib/game-ad-policy";
 import { isGamezOrigin, safeGameLaunchUrl, safeHttpsUrl } from "@/lib/game-source";
 import { getGameBuildBucket, getMaximumZipBytes, getSubmissionBucket } from "@/lib/supabase-admin";
 import { scheduleDeveloperNotice } from "@/lib/email-notifications";
@@ -50,6 +50,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const agreementReference = typeof values.agreementReference === "string" ? values.agreementReference.trim() : "";
   const agreementSignedAt = values.agreementSignedAt;
   const hostingNotes = typeof values.hostingNotes === "string" ? values.hostingNotes.trim() : "";
+  const housePromotionConfirmed = values.housePromotionConfirmed === true;
 
   if (!slugPattern.test(slug) || slug.length > 80) {
     return adminJson({ error: "Choose a URL slug using lowercase letters, numbers, and single hyphens." }, 400);
@@ -78,7 +79,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { data: submission, error: submissionError } = await reviewer.database
     .from("game_submissions")
-    .select("id,title,developer_name,developer_email,developer_user_id,developer_url,genre,kicker,description,controls,cover_url,source_type,source_url,build_object_path,status")
+    .select("id,title,developer_name,developer_email,developer_user_id,developer_url,genre,kicker,description,controls,cover_url,source_type,source_url,build_object_path,status,ads_policy_confirmed")
     .eq("id", id)
     .maybeSingle();
 
@@ -86,6 +87,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!submission) return adminJson({ error: "This submission could not be found." }, 404);
   if (submission.status !== "approved") {
     return adminJson({ error: "Only an approved submission can be published. Approval and publication are separate steps." }, 409);
+  }
+  if (housePromotionConfirmed && submission.ads_policy_confirmed !== true) {
+    return adminJson({ error: "The developer has not confirmed the ad-free policy. Do not enable house promotions for this game." }, 409);
   }
 
   const { data: existing, error: existingError } = await reviewer.database
@@ -111,6 +115,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return adminJson({ error: "The stored artwork URL is not a valid public HTTPS URL." }, 400);
   }
   let launchUrl: string;
+  let removedAdScripts = 0;
   let uploadedBuild: { bucket: string; objectPaths: string[] } | null = null;
 
   if (submission.source_type === "hosted") {
@@ -140,17 +145,29 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return adminJson({ error: "The uploaded ZIP is empty or exceeds the configured upload limit." }, 400);
     }
 
-    let files: ReturnType<typeof extractGameBuild>;
+    let scannedArchive: Awaited<ReturnType<typeof scanAndSanitizeGameArchive>>;
     try {
-      files = extractGameBuild(new Uint8Array(await zipBlob.arrayBuffer()));
-    } catch (error) {
-      if (error instanceof GameBuildArchiveError) return adminJson({ error: error.message }, 400);
+      scannedArchive = await scanAndSanitizeGameArchive(new Uint8Array(await zipBlob.arrayBuffer()));
+    } catch {
       return adminJson({ error: "The ZIP could not be validated. Download it and replace it with a clean HTML5 archive." }, 400);
+    }
+    if (scannedArchive.findings.length > 0) {
+      const detectedPaths = [...new Set(scannedArchive.findings.map((finding) => finding.path).filter((path): path is string => Boolean(path)))];
+      return adminJson({ error: `Potential ad code remains in ${detectedPaths.join(", ")}. Remove the bundled, inline, or dynamic integration before publishing.` }, 409);
+    }
+    removedAdScripts = scannedArchive.removedScripts.length;
+    if (removedAdScripts > 0) {
+      const { error: sanitizeError } = await reviewer.database.storage.from(getSubmissionBucket()).upload(
+        submission.build_object_path,
+        Buffer.from(scannedArchive.archiveBytes),
+        { contentType: "application/zip", upsert: true },
+      );
+      if (sanitizeError) return adminJson({ error: "A recognized ad script was found, but its sanitized ZIP could not be saved safely. Retry publishing after checking storage." }, 503);
     }
 
     const releasePrefix = `releases/${randomUUID()}`;
     try {
-      const deployed = await uploadStaticGameBuild(reviewer.database, buildBucket, releasePrefix, files);
+      const deployed = await uploadStaticGameBuild(reviewer.database, buildBucket, releasePrefix, scannedArchive.files);
       const safeLaunchUrl = safeGameLaunchUrl(deployed.launchUrl, siteOrigin);
       if (!safeLaunchUrl || isGamezOrigin(safeLaunchUrl, [siteOrigin, requestOrigin])) {
         await removeStaticGameObjects(reviewer.database, deployed.bucket, deployed.objectPaths);
@@ -180,6 +197,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       hosting_verified_at: new Date().toISOString(),
       hosting_verified_by: hostingVerifiedBy,
       hosting_notes: hostingNotes,
+      house_promotion_eligible: housePromotionConfirmed,
+      house_promotion_eligibility_reviewed_by: reviewer.user.id,
+      house_promotion_eligibility_review_notes: hostingNotes,
       title: submission.title,
       source_type: submission.source_type,
     },
@@ -206,5 +226,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     actionLabel: "Open your developer dashboard",
     actionPath: "/developers/dashboard",
   });
-  return adminJson({ publishedGame });
+  return adminJson({ publishedGame, removedAdScripts });
 }

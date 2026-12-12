@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { extractGameBuild, GameBuildArchiveError } from "@/lib/game-build-archive";
 import { developerJson, requireApprovedDeveloperAccount } from "@/lib/developer-auth";
 import { scheduleAdminNotice, scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { isGamezOrigin, safeGameLaunchUrl } from "@/lib/game-source";
 import { siteUrl } from "@/lib/games";
 import { getMaximumZipBytes, getSubmissionBucket } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
+import { scanAndSanitizeGameArchive } from "@/lib/game-ad-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ const incomingZipPattern = /^incoming\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-type RollbackBody = { versionNumber?: unknown; rightsConfirmed?: unknown };
+type RollbackBody = { versionNumber?: unknown; rightsConfirmed?: unknown; adsPolicyConfirmed?: unknown };
 
 export async function POST(request: Request, context: RouteContext) {
   if (!requestHasSameOrigin(request)) return developerJson({ error: "Request origin could not be verified." }, 403);
@@ -43,6 +43,9 @@ export async function POST(request: Request, context: RouteContext) {
   }
   if (body.rightsConfirmed !== true) {
     return developerJson({ error: "Confirm that you have authority to request restoring this previously released build." }, 400);
+  }
+  if (body.adsPolicyConfirmed !== true) {
+    return developerJson({ error: "Confirm that the restored release contains no third-party ad code and that PlayThox house promotions may appear in or around the player." }, 400);
   }
 
   const { data: game, error: gameError } = await developer.database
@@ -109,6 +112,7 @@ export async function POST(request: Request, context: RouteContext) {
   let buildObjectPath: string | null = null;
   let uploadedFileName: string | null = null;
   const submissionBucket = getSubmissionBucket();
+  let removedAdScripts = 0;
 
   if (version.source_type === "hosted") {
     sourceUrl = safeGameLaunchUrl(version.launch_url, siteOrigin);
@@ -129,15 +133,19 @@ export async function POST(request: Request, context: RouteContext) {
       return developerJson({ error: "The selected source ZIP is empty or exceeds the current upload limit." }, 409);
     }
 
-    const archiveBytes = new Uint8Array(await archive.arrayBuffer());
+    let scannedArchive: Awaited<ReturnType<typeof scanAndSanitizeGameArchive>>;
     try {
-      extractGameBuild(archiveBytes);
-    } catch (error) {
-      if (error instanceof GameBuildArchiveError) {
-        return developerJson({ error: "The saved version's source archive is no longer valid for release review." }, 409);
-      }
-      return developerJson({ error: "The saved version's source archive could not be validated." }, 409);
+      scannedArchive = await scanAndSanitizeGameArchive(new Uint8Array(await archive.arrayBuffer()));
+    } catch {
+      return developerJson({ error: "The saved version's source archive could not be validated for release review." }, 409);
     }
+    if (scannedArchive.findings.length > 0) {
+      const detectedPaths = [...new Set(scannedArchive.findings.map((finding) => finding.path).filter((path): path is string => Boolean(path)))];
+      return developerJson({
+        error: `Potential ad code remains in ${detectedPaths.join(", ")}. Recognized standalone provider script tags were removed automatically, but this older release cannot be rolled back until bundled, inline, or dynamic ad code is removed.`,
+      }, 409);
+    }
+    removedAdScripts = scannedArchive.removedScripts.length;
 
     buildObjectPath = `incoming/${randomUUID()}.zip`;
     uploadedFileName = typeof originalSubmission.uploaded_file_name === "string" && originalSubmission.uploaded_file_name.trim()
@@ -145,7 +153,7 @@ export async function POST(request: Request, context: RouteContext) {
       : `rollback-version-${version.version_number}.zip`;
     const { error: copyError } = await developer.database.storage
       .from(submissionBucket)
-      .upload(buildObjectPath, archiveBytes, { contentType: "application/zip", upsert: false });
+      .upload(buildObjectPath, Buffer.from(scannedArchive.archiveBytes), { contentType: "application/zip", upsert: false });
     if (copyError) return developerJson({ error: "The previous version could not be copied into a private review submission." }, 503);
   } else {
     return developerJson({ error: "The selected version uses an unsupported source type." }, 409);
@@ -172,6 +180,7 @@ export async function POST(request: Request, context: RouteContext) {
       build_object_path: buildObjectPath,
       uploaded_file_name: uploadedFileName,
       rights_confirmed: true,
+      ads_policy_confirmed: body.adsPolicyConfirmed === true,
       status: "pending",
     })
     .select("id")
@@ -204,5 +213,5 @@ export async function POST(request: Request, context: RouteContext) {
     actionPath: "/admin",
   });
 
-  return developerJson({ id: submission.id, status: "pending", rollbackTargetVersionNumber: version.version_number }, 201);
+  return developerJson({ id: submission.id, status: "pending", rollbackTargetVersionNumber: version.version_number, removedAdScripts }, 201);
 }

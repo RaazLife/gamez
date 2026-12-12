@@ -6,6 +6,8 @@ import { isCompleteDeveloperProfile } from "@/lib/developer-profile";
 import { getSubmissionBucket, submissionsAreEnabled } from "@/lib/supabase-admin";
 import { scheduleAdminNotice, scheduleDeveloperNotice } from "@/lib/email-notifications";
 import { requestHasSameOrigin, verifyTurnstileToken } from "@/lib/turnstile-server";
+import { MAX_BUILDER_ZIP_BYTES } from "@/lib/game-builder";
+import { scanAndSanitizeGameArchive } from "@/lib/game-ad-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -75,6 +77,7 @@ export async function POST(request: Request) {
   const sourceUrlInput = cleanText(body.sourceUrl, 2048);
   const buildObjectPath = cleanText(body.buildObjectPath, 160);
   const rightsConfirmed = body.rightsConfirmed === true;
+  const adsPolicyConfirmed = body.adsPolicyConfirmed === true;
 
   if (!title || !developerName || description.length < 20 || !allowedGenres.has(genre)) {
     return jsonError("Please complete the required game details.", 400);
@@ -84,6 +87,9 @@ export async function POST(request: Request) {
   }
   if (!rightsConfirmed) {
     return jsonError("Please confirm that you have the right to submit this game.", 400);
+  }
+  if (!adsPolicyConfirmed) {
+    return jsonError("Confirm that third-party ad code has been removed and that PlayThox house promotions may appear in or around the player.", 400);
   }
   if (sourceType !== "hosted" && sourceType !== "uploaded") {
     return jsonError("Choose a hosted URL or an HTML5 ZIP build.", 400);
@@ -117,6 +123,7 @@ export async function POST(request: Request) {
   let sourceUrl: string | null = null;
   let ticketId: string | null = null;
   let uploadedFileName: string | null = null;
+  let removedAdScriptsCount = 0;
 
   if (sourceType === "hosted") {
     sourceUrl = safeGameLaunchUrl(sourceUrlInput, parentOrigin);
@@ -144,6 +151,39 @@ export async function POST(request: Request) {
     const { data: objects, error: listError } = await supabase.storage.from(bucket).list(folder, { search: fileName });
     if (listError || !objects?.some((object) => object.name === fileName)) {
       return jsonError("The ZIP build has not finished uploading. Please try again.", 400);
+    }
+
+    const { data: uploadedArchive, error: downloadError } = await supabase.storage.from(bucket).download(buildObjectPath);
+    if (downloadError || !uploadedArchive || uploadedArchive.size < 1 || uploadedArchive.size > MAX_BUILDER_ZIP_BYTES) {
+      return jsonError("The uploaded ZIP could not be downloaded or exceeds the private build limit. Please upload it again.", 400);
+    }
+
+    let scannedArchive: Awaited<ReturnType<typeof scanAndSanitizeGameArchive>>;
+    try {
+      scannedArchive = await scanAndSanitizeGameArchive(new Uint8Array(await uploadedArchive.arrayBuffer()));
+    } catch {
+      return jsonError("The uploaded ZIP could not be validated. Check that it contains a safe root index.html and try again.", 400);
+    }
+    removedAdScriptsCount = scannedArchive.removedScripts.length;
+    if (scannedArchive.findings.length > 0) {
+      const detectedPaths = [...new Set(scannedArchive.findings.map((finding) => finding.path).filter((path): path is string => Boolean(path)))];
+      await supabase.storage.from(bucket).remove([buildObjectPath]);
+      await supabase
+        .from("game_submission_upload_tickets")
+        .delete()
+        .eq("id", ticket.id)
+        .eq("developer_user_id", developer.user.id);
+      return jsonError(
+        `Potential ad code remains in ${detectedPaths.join(", ")}. Recognized standalone provider script tags were removed automatically; remove the remaining bundled, inline, or dynamic integration and upload a fresh ZIP.`,
+        422,
+      );
+    }
+    if (removedAdScriptsCount > 0) {
+      const { error: sanitizeError } = await supabase.storage.from(bucket).upload(buildObjectPath, Buffer.from(scannedArchive.archiveBytes), {
+        contentType: "application/zip",
+        upsert: true,
+      });
+      if (sanitizeError) return jsonError("A recognized ad script was found, but the sanitized ZIP could not be saved safely. Please upload the build again.", 503);
     }
 
     const now = new Date().toISOString();
@@ -181,6 +221,7 @@ export async function POST(request: Request) {
       build_object_path: sourceType === "uploaded" ? buildObjectPath : null,
       uploaded_file_name: uploadedFileName,
       rights_confirmed: true,
+      ads_policy_confirmed: adsPolicyConfirmed,
       status: "pending",
     })
     .select("id")
@@ -228,5 +269,5 @@ export async function POST(request: Request) {
     actionPath: "/admin",
   });
 
-  return NextResponse.json({ id: submission.id, status: "pending" }, { status: 201 });
+  return NextResponse.json({ id: submission.id, status: "pending", removedAdScripts: removedAdScriptsCount }, { status: 201 });
 }

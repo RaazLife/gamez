@@ -5,7 +5,6 @@ import { Clock3, Gamepad2, Play, Share2, Star, X } from "lucide-react";
 import type { Game } from "@/lib/games";
 import { ArcadeGame } from "@/components/arcade-game";
 import { BrandWatermark } from "@/components/brand-watermark";
-import { HousePromotion } from "@/components/house-promotion";
 
 type RatingSummary = { ratingCount: number; averageRating: number };
 type EngagementResponse = { summary?: RatingSummary | null };
@@ -194,7 +193,6 @@ export function GameMobileExperience({ game, promotedGame }: { game: Game; promo
           </button>
         )}
       </div>
-      {promotedGame && <HousePromotion game={promotedGame} placement="after-frame" />}
     </div>
   );
 }

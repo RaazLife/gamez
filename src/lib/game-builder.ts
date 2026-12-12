@@ -8,6 +8,46 @@ export const MAX_BUILDER_FILES = 300;
 export const MAX_EDITABLE_TEXT_BYTES = 2 * 1024 * 1024;
 
 const editableExtensions = new Set(["html", "htm", "css", "js", "mjs", "json", "txt", "md", "xml", "svg", "webmanifest"]);
+const adScanExtensions = new Set(["html", "htm", "css", "js", "mjs", "json", "xml", "svg", "webmanifest"]);
+const rawTextHtmlElements = new Set(["style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript"]);
+const thirdPartyAdSignatures: { id: string; provider: string; pattern: RegExp }[] = [
+  {
+    id: "google-ads",
+    provider: "Google AdSense / Google Ad Manager",
+    pattern: /(?:adsbygoogle|ca-pub-\d{6,}|googletag\.(?:pubads|defineSlot|display)|googlesyndication\.com|doubleclick\.net|googleadservices\.com|adservice\.google\.com|googletagservices\.com|imasdk\.googleapis\.com)/i,
+  },
+  { id: "amazon-ads", provider: "Amazon Publisher Services", pattern: /(?:amazon-adsystem\.com|amazonpublisherservices|aax\.amazon)/i },
+  { id: "meta-audience-network", provider: "Meta Audience Network", pattern: /(?:facebook\.com\/audiencenetwork|audiencenetwork|audience_network|fb[a-z]*adnw)/i },
+  { id: "startio", provider: "Start.io / StartApp", pattern: /(?:start\.io|startapp(?:\.com|sdk)?|com\.startapp)/i },
+  { id: "unity-ads", provider: "Unity Ads", pattern: /(?:unityads|unity3d\.com\/ads|unity\.com\/ads)/i },
+  { id: "ironsource", provider: "ironSource / LevelPlay", pattern: /(?:ironsource|levelplay|supersonicads)/i },
+  { id: "applovin", provider: "AppLovin / MoPub", pattern: /(?:applovin|applvn\.com|mopub)/i },
+  { id: "chartboost", provider: "Chartboost", pattern: /chartboost/i },
+  { id: "adcolony", provider: "AdColony", pattern: /adcolony/i },
+  { id: "vungle", provider: "Vungle / Liftoff Monetize", pattern: /(?:vungle|liftoff\.io\/monetize)/i },
+  { id: "inmobi", provider: "InMobi", pattern: /inmobi/i },
+  { id: "mintegral", provider: "Mintegral", pattern: /mintegral/i },
+  { id: "adsterra", provider: "Adsterra / PropellerAds / PopAds", pattern: /(?:adsterra|propellerads|popads|onclicka)/i },
+  { id: "outbrain-taboola", provider: "Outbrain / Taboola", pattern: /(?:outbrain|taboola)/i },
+  { id: "other-ad-sdk", provider: "a recognized third-party ad SDK", pattern: /(?:admob\.com|adform\.net|adnxs\.com|smartadserver\.com|revcontent\.com|exoclick\.com|clickadu\.com|playwire\.com)/i },
+];
+
+const adScriptHosts: Array<{ provider: string; hosts: string[] }> = [
+  { provider: "Google AdSense / Google Ad Manager", hosts: ["googlesyndication.com", "doubleclick.net", "googleadservices.com", "adservice.google.com", "googletagservices.com", "imasdk.googleapis.com", "admob.com"] },
+  { provider: "Amazon Publisher Services", hosts: ["amazon-adsystem.com", "amazonpublisherservices.com"] },
+  { provider: "Start.io / StartApp", hosts: ["start.io", "startapp.com"] },
+  { provider: "Unity Ads", hosts: ["unityads.unity3d.com"] },
+  { provider: "ironSource / LevelPlay", hosts: ["ironsrc.com", "supersonicads.com", "levelplay.com"] },
+  { provider: "AppLovin / MoPub", hosts: ["applovin.com", "applvn.com", "mopub.com"] },
+  { provider: "Chartboost", hosts: ["chartboost.com"] },
+  { provider: "AdColony", hosts: ["adcolony.com"] },
+  { provider: "Vungle / Liftoff Monetize", hosts: ["vungle.com", "liftoff.io"] },
+  { provider: "InMobi", hosts: ["inmobi.com"] },
+  { provider: "Mintegral", hosts: ["mintegral.com"] },
+  { provider: "Adsterra / PropellerAds / PopAds", hosts: ["adsterra.com", "propellerads.com", "popads.net", "onclicka.com"] },
+  { provider: "Outbrain / Taboola", hosts: ["outbrain.com", "taboola.com"] },
+  { provider: "a recognized third-party ad SDK", hosts: ["adform.net", "adnxs.com", "smartadserver.com", "revcontent.com", "exoclick.com", "clickadu.com", "playwire.com"] },
+];
 const forbiddenExtensions = /\.(?:exe|com|dll|so|dylib|bat|cmd|ps1|sh|bash|php\d*|cgi|py|rb|pl|jar|war|ear|class|msi|msix|appx|apk|ipa|app|dmg|pkg|scr|sys|pif|hta|vbs|vbe|deb|rpm|zip|zipx|7z|rar|tar|tgz|tbz2|txz|gz|bz2|xz|zst|lzma|lz4|cab|iso)$/i;
 
 export type BuildEditorFile = { bytes: Uint8Array; text: string | null };
@@ -29,6 +69,185 @@ export function isEditableGameText(path: string, bytes: Uint8Array) {
 export type GameBuildCheckSeverity = "error" | "warning" | "info";
 export type GameBuildCheck = { id: string; severity: GameBuildCheckSeverity; message: string; path?: string };
 export type UploadedGameImage = { name: string; bytes: Uint8Array };
+
+export function findThirdPartyAdCode(files: BuildFiles): GameBuildCheck[] {
+  const findings: GameBuildCheck[] = [];
+  const decoder = new TextDecoder();
+
+  for (const [path, bytes] of Object.entries(files)) {
+    const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+    if (!adScanExtensions.has(extension) || bytes.byteLength === 0) continue;
+    const source = decoder.decode(bytes);
+    for (const signature of thirdPartyAdSignatures) {
+      if (!signature.pattern.test(source)) continue;
+      findings.push({
+        id: `external-ad:${path}:${signature.id}`,
+        severity: "error",
+        message: `Potential third-party ad integration detected (${signature.provider}). Remove any remaining provider code before submission.`,
+        path,
+      });
+    }
+  }
+
+  return findings;
+}
+
+export type RemovedAdScript = { path: string; provider: string };
+
+function getRecognizedAdScriptProvider(source: string) {
+  let url: URL;
+  try {
+    url = new URL(source.trim(), "https://ad-script-placeholder.invalid");
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase();
+  if (host === "ad-script-placeholder.invalid") return null;
+
+  for (const provider of adScriptHosts) {
+    if (provider.hosts.some((domain) => host === domain || host.endsWith(`.${domain}`))) return provider.provider;
+  }
+  if ((host === "connect.facebook.net" || host === "facebook.com" || host.endsWith(".facebook.com")) && /(?:audiencenetwork|audience_network|fb[a-z]*adnw)/i.test(url.pathname)) {
+    return "Meta Audience Network";
+  }
+  if ((host === "unity3d.com" || host.endsWith(".unity3d.com") || host === "unity.com" || host.endsWith(".unity.com")) && /(?:^|\/)ads?(?:\/|$)/i.test(url.pathname)) {
+    return "Unity Ads";
+  }
+  if (host === "liftoff.io" || host.endsWith(".liftoff.io")) {
+    if (/(?:^|\/)monetize(?:\/|$)/i.test(url.pathname)) return "Vungle / Liftoff Monetize";
+  }
+  if (host === "adsterra.com" || host.endsWith(".adsterra.com")) return "Adsterra / PropellerAds / PopAds";
+  return null;
+}
+
+function getHtmlAttributeValue(tag: string, attributeName: string) {
+  const tagName = tag.match(/^<[A-Za-z][A-Za-z0-9:-]*/)?.[0];
+  if (!tagName) return null;
+
+  let cursor = tagName.length;
+  while (cursor < tag.length) {
+    while (/\s/.test(tag[cursor] ?? "")) cursor += 1;
+    if (tag[cursor] === ">" || tag[cursor] === "/") break;
+
+    const nameStart = cursor;
+    while (cursor < tag.length && !/[\s=/>]/.test(tag[cursor])) cursor += 1;
+    if (cursor === nameStart) {
+      cursor += 1;
+      continue;
+    }
+    const name = tag.slice(nameStart, cursor).toLowerCase();
+    while (/\s/.test(tag[cursor] ?? "")) cursor += 1;
+
+    if (tag[cursor] !== "=") {
+      if (name === attributeName.toLowerCase()) return "";
+      continue;
+    }
+    cursor += 1;
+    while (/\s/.test(tag[cursor] ?? "")) cursor += 1;
+
+    const quote = tag[cursor];
+    let value = "";
+    if (quote === "\"" || quote === "'") {
+      cursor += 1;
+      const valueStart = cursor;
+      while (cursor < tag.length && tag[cursor] !== quote) cursor += 1;
+      if (tag[cursor] !== quote) return null;
+      value = tag.slice(valueStart, cursor);
+      cursor += 1;
+    } else {
+      const valueStart = cursor;
+      while (cursor < tag.length && !/[\s>]/.test(tag[cursor])) cursor += 1;
+      value = tag.slice(valueStart, cursor);
+    }
+    if (name === attributeName.toLowerCase()) return value;
+  }
+  return null;
+}
+
+function removeRecognizedAdScriptTags(source: string, path: string) {
+  const tagPattern = /<!--[\s\S]*?(?:--!?>|$)|<\/?[A-Za-z][A-Za-z0-9:-]*\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+  let cursor = 0;
+  let removedAny = false;
+  let templateDepth = 0;
+  const removed: RemovedAdScript[] = [];
+  const output: string[] = [];
+  let match: RegExpExecArray | null;
+
+  while ((match = tagPattern.exec(source)) !== null) {
+    const openingTag = match[0];
+    if (openingTag.startsWith("<!--")) continue;
+
+    const tagMatch = openingTag.match(/^<(\/)?([A-Za-z][A-Za-z0-9:-]*)\b/);
+    if (!tagMatch) continue;
+    const isClosingTag = Boolean(tagMatch[1]);
+    const tagName = tagMatch[2].toLowerCase();
+    if (isClosingTag) {
+      if (tagName === "template" && templateDepth > 0) templateDepth -= 1;
+      continue;
+    }
+    if (tagName === "template") {
+      templateDepth += 1;
+      continue;
+    }
+    if (tagName === "plaintext") break;
+    if (rawTextHtmlElements.has(tagName) || (tagName === "script" && templateDepth > 0)) {
+      const rawTextClosePattern = new RegExp(`<\\/${tagName}\\s*>`, "gi");
+      rawTextClosePattern.lastIndex = tagPattern.lastIndex;
+      const rawTextClose = rawTextClosePattern.exec(source);
+      if (!rawTextClose) break;
+      tagPattern.lastIndex = rawTextClosePattern.lastIndex;
+      continue;
+    }
+    if (templateDepth > 0 || tagName !== "script") continue;
+
+    const scriptSource = getHtmlAttributeValue(openingTag, "src") ?? "";
+    const closePattern = /<\/script\s*>/gi;
+    closePattern.lastIndex = tagPattern.lastIndex;
+    const closeMatch = closePattern.exec(source);
+    if (!closeMatch) continue;
+
+    const provider = scriptSource ? getRecognizedAdScriptProvider(scriptSource) : null;
+    const scriptContent = source.slice(tagPattern.lastIndex, closeMatch.index);
+    const isStandaloneExternalScript = Boolean(provider) && scriptContent.trim().length === 0;
+    const scriptEnd = closePattern.lastIndex;
+    if (provider && isStandaloneExternalScript) {
+      output.push(source.slice(cursor, match.index));
+      cursor = scriptEnd;
+      removed.push({ path, provider });
+      removedAny = true;
+    }
+    tagPattern.lastIndex = scriptEnd;
+  }
+
+  if (!removedAny) return { text: source, removed };
+  output.push(source.slice(cursor));
+  return { text: output.join(""), removed };
+}
+
+export function removeRecognizedExternalAdScripts(files: BuildFiles) {
+  const nextFiles: BuildFiles = { ...files };
+  const removed: RemovedAdScript[] = [];
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const encoder = new TextEncoder();
+
+  for (const [path, bytes] of Object.entries(files)) {
+    const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+    if ((extension !== "html" && extension !== "htm") || bytes.byteLength === 0) continue;
+    let source: string;
+    try {
+      source = decoder.decode(bytes);
+    } catch {
+      continue;
+    }
+    const sanitized = removeRecognizedAdScriptTags(source, path);
+    if (sanitized.removed.length === 0) continue;
+    nextFiles[path] = encoder.encode(sanitized.text);
+    removed.push(...sanitized.removed);
+  }
+
+  return { files: nextFiles, removed };
+}
 
 export function rasterGameImageExtension(bytes: Uint8Array): "jpg" | "png" | "webp" | null {
   const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -177,6 +396,7 @@ export function validateGameBuild(files: BuildFiles): GameBuildCheck[] {
   if (paths.length > MAX_BUILDER_FILES) {
     addCheck({ id: "file-count", severity: "error", message: `This build has ${paths.length} files; the maximum is ${MAX_BUILDER_FILES}.` });
   }
+  for (const adFinding of findThirdPartyAdCode(files)) addCheck(adFinding);
 
   const seenPaths = new Set<string>();
   let totalBytes = 0;
@@ -409,8 +629,14 @@ export async function importGameZip(file: File): Promise<BuildFiles> {
   if (!file.name.toLowerCase().endsWith(".zip") || file.size < 1 || file.size > MAX_BUILDER_ZIP_BYTES) {
     throw new Error(`Choose a ZIP file no larger than ${Math.floor(MAX_BUILDER_ZIP_BYTES / (1024 * 1024))} MB.`);
   }
+  return importGameZipBytes(new Uint8Array(await file.arrayBuffer()));
+}
 
-  const bytes = new Uint8Array(await file.arrayBuffer());
+export async function importGameZipBytes(bytes: Uint8Array): Promise<BuildFiles> {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > MAX_BUILDER_ZIP_BYTES) {
+    throw new Error(`Choose a ZIP file no larger than ${Math.floor(MAX_BUILDER_ZIP_BYTES / (1024 * 1024))} MB.`);
+  }
+
   const seenPaths = new Set<string>();
   let entryCount = 0;
   let unpackedBytes = 0;

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { ArrowUpRight, Megaphone } from "lucide-react";
+import { ArrowUpRight, Megaphone, X } from "lucide-react";
 import type { Game } from "@/lib/games";
 import type { GameAdBreakPlacement } from "@/lib/game-ad-break";
 import type { HousePromotionPlacement as HousePromotionEventPlacement } from "@/lib/house-promotion-analytics";
@@ -73,6 +73,82 @@ export function HousePromotion({ game, placement }: HousePromotionProps) {
         </span>
         <span className="playthox-house-promo-cta">Play now <ArrowUpRight size={14} aria-hidden="true" /></span>
       </Link>
+    </aside>
+  );
+}
+
+export function PlayerHousePromotion({ game, onExit }: { game: Game | null; onExit?: () => void }) {
+  const promotionRef = useRef<HTMLElement>(null);
+  const analyticsPlacement: HousePromotionEventPlacement = "in-frame-player";
+  const promotedSlug = game?.slug ?? null;
+
+  useEffect(() => {
+    const promotion = promotionRef.current;
+    if (!promotion || !promotedSlug || typeof IntersectionObserver === "undefined") return;
+
+    let impressionSent = false;
+    let visibleTimer: number | null = null;
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[0];
+      if (impressionSent || !entry) return;
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+        if (visibleTimer === null) {
+          visibleTimer = window.setTimeout(() => {
+            impressionSent = true;
+            trackHousePromotionEvent(promotedSlug, analyticsPlacement, "impression");
+            observer.disconnect();
+          }, 1000);
+        }
+      } else if (visibleTimer !== null) {
+        window.clearTimeout(visibleTimer);
+        visibleTimer = null;
+      }
+    }, { threshold: [0.5] });
+
+    observer.observe(promotion);
+    return () => {
+      observer.disconnect();
+      if (visibleTimer !== null) window.clearTimeout(visibleTimer);
+    };
+  }, [analyticsPlacement, promotedSlug]);
+
+  function trackClick() {
+    if (promotedSlug) trackHousePromotionEvent(promotedSlug, analyticsPlacement, "click");
+  }
+
+  const titleId = game ? `player-promo-${game.slug}` : "player-promo-explore-title";
+  return (
+    <aside
+      ref={promotionRef}
+      className="playthox-player-promo"
+      aria-labelledby={titleId}
+      data-ad-provider="playthox-house"
+      data-ad-placement="in-frame-player"
+      data-game-slug={game?.slug}
+    >
+      <div className="playthox-player-promo-label"><Megaphone size={13} aria-hidden="true" /><span>PLAYTHOX PROMOTION</span><small>HOUSE PICK</small></div>
+      {game ? (
+        <Link className="playthox-player-promo-link" href={`/games/${game.slug}`} target="_blank" rel="noopener noreferrer" aria-label={`Open ${game.title}, a PlayThox house promotion, in a new tab`} onClick={trackClick}>
+          <span className="playthox-player-promo-art"><Image src={game.cover} alt="" fill sizes="54px" unoptimized /></span>
+          <span className="playthox-player-promo-copy">
+            <span>{game.genre} · FREE TO PLAY</span>
+            <strong id={titleId}>{game.title}</strong>
+            <small>PlayThox house promotion · not a paid ad</small>
+          </span>
+          <span className="playthox-player-promo-cta">Play now <ArrowUpRight size={13} aria-hidden="true" /></span>
+        </Link>
+      ) : (
+        <Link className="playthox-player-promo-link playthox-player-promo-fallback" href="/#explore" target="_blank" rel="noopener noreferrer" onClick={trackClick}>
+          <span className="playthox-player-promo-art"><Image src="/brand-mark.svg" alt="" fill sizes="54px" /></span>
+          <span className="playthox-player-promo-copy">
+            <span>PLAYTHOX LOBBY</span>
+            <strong id={titleId}>Explore more games</strong>
+            <small>First-party house promotion · not a paid ad</small>
+          </span>
+          <span className="playthox-player-promo-cta">Visit lobby <ArrowUpRight size={13} aria-hidden="true" /></span>
+        </Link>
+      )}
+      {onExit && <button className="arcade-fullscreen-exit" type="button" onClick={onExit} aria-label="Exit full screen"><X size={15} aria-hidden="true" /><span>Exit</span></button>}
     </aside>
   );
 }

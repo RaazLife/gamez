@@ -12,6 +12,8 @@ const adminDashboard = readFileSync(new URL("../src/components/admin-dashboard.t
 const emailHelper = readFileSync(new URL("../src/lib/email-notifications.ts", import.meta.url), "utf8");
 const newSubmissionRoute = readFileSync(new URL("../src/app/api/game-submissions/route.ts", import.meta.url), "utf8");
 const versionSubmissionRoute = readFileSync(new URL("../src/app/api/developers/games/[id]/versions/route.ts", import.meta.url), "utf8");
+const publishRoute = readFileSync(new URL("../src/app/api/admin/submissions/[id]/publish/route.ts", import.meta.url), "utf8");
+const releaseVersionRoute = readFileSync(new URL("../src/app/api/admin/submissions/[id]/release-version/route.ts", import.meta.url), "utf8");
 
 test("rollback review submissions reference a saved version and keep its private ZIP under a fresh path", () => {
   assert.match(migration, /rollback_target_version_number integer/i);
@@ -23,7 +25,9 @@ test("rollback review submissions reference a saved version and keep its private
   assert.match(rollbackRoute, /\.eq\("developer_user_id", developer\.user\.id\)/);
   assert.match(rollbackRoute, /versionNumber >= game\.current_version_number/);
   assert.match(rollbackRoute, /\.eq\("game_id", game\.id\)[\s\S]*?\.eq\("version_number", versionNumber\)/);
-  assert.match(rollbackRoute, /extractGameBuild\(archiveBytes\)/);
+  assert.match(rollbackRoute, /scanAndSanitizeGameArchive\(new Uint8Array\(await archive\.arrayBuffer\(\)\)\)/);
+  assert.match(rollbackRoute, /scannedArchive\.findings\.length > 0/);
+  assert.match(rollbackRoute, /Buffer\.from\(scannedArchive\.archiveBytes\)/);
   assert.match(rollbackRoute, /incoming\/\$\{randomUUID\(\)\}\.zip/);
   assert.match(rollbackRoute, /rollback_target_version_number: version\.version_number/);
   assert.match(rollbackRoute, /status: "pending"/);
@@ -54,6 +58,21 @@ test("admins can set any review state for released or published submissions", ()
   assert.match(adminDashboard, /Mark reviewing/);
   assert.match(adminDashboard, /submission\.rollback_target_version_number/);
   assert.match(adminDashboard, /public listing remains live until separately archived/i);
+});
+
+test("new submissions, version releases, and rollback copies sanitize recognized scripts and report successful removals", () => {
+  for (const route of [newSubmissionRoute, versionSubmissionRoute, rollbackRoute, publishRoute, releaseVersionRoute]) {
+    assert.match(route, /scanAndSanitizeGameArchive/);
+    assert.match(route, /scannedArchive\.findings\.length > 0/);
+  }
+  assert.match(newSubmissionRoute, /removedAdScripts: removedAdScriptsCount/);
+  assert.match(versionSubmissionRoute, /removedAdScripts: removedAdScriptsCount/);
+  assert.match(rollbackRoute, /rollbackTargetVersionNumber: version\.version_number, removedAdScripts/);
+  assert.match(publishRoute, /removedAdScripts\s*\}\);/);
+  assert.match(releaseVersionRoute, /removedAdScripts\s*\}\);/);
+  assert.match(rollbackRoute, /Buffer\.from\(scannedArchive\.archiveBytes\)/);
+  assert.match(publishRoute, /uploadStaticGameBuild\(reviewer\.database, buildBucket, releasePrefix, scannedArchive\.files\)/);
+  assert.match(releaseVersionRoute, /uploadStaticGameBuild\(reviewer\.database, buildBucket, releasePrefix, scannedArchive\.files\)/);
 });
 
 test("developer requests and admin status changes notify the appropriate parties", () => {

@@ -4,6 +4,7 @@ export const housePromotionPlacements = [
   "in-frame-level-end",
   "in-frame-pause",
   "in-frame-user-requested",
+  "in-frame-player",
 ] as const;
 
 export type HousePromotionPlacement = (typeof housePromotionPlacements)[number];
