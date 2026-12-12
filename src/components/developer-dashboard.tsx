@@ -9,6 +9,7 @@ import type { LucideIcon } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { DeveloperAccountPage } from "@/components/developer-account-page";
 import { DeveloperBuildEditor } from "@/components/developer-build-editor";
+import { DeveloperApiAccess } from "@/components/developer-api-access";
 import { GameSubmissionForm } from "@/components/game-submission-form";
 import { BrandWatermark } from "@/components/brand-watermark";
 import { useDeveloperAuth } from "@/components/player-auth";
@@ -108,6 +109,7 @@ const developerNavigation: Array<{ section: DeveloperSection; label: string; ico
   { section: "new-game", label: "Add a new game", icon: Plus },
   { section: "games", label: "Published games", icon: Gamepad2 },
   { section: "analytics", label: "Analytics", icon: BarChart3 },
+  { section: "api-access", label: "API access", icon: Code2 },
   { section: "submissions", label: "Submission history", icon: ClipboardList },
   { section: "profile", label: "Developer profile", icon: CircleUserRound },
 ];
@@ -117,12 +119,15 @@ const developerSectionCopy: Record<DeveloperSection, { title: string; descriptio
   "new-game": { title: "Add a new game", description: "Start a private game submission for PlayThox review." },
   games: { title: "Published games", description: "Manage live listings, update builds, review artwork, and safely archive projects." },
   analytics: { title: "Analytics", description: "See recorded play activity and first-party house-promotion performance by title." },
+  "api-access": { title: "API access", description: "Register partner integrations and manage secure, read-only access to the public PlayThox game catalog." },
   submissions: { title: "Submission history", description: "Track game reviews, version updates, and rollback requests." },
   profile: { title: "Developer profile", description: "Manage your public studio profile, private details, and sign-in activity." },
 };
 
 function developerSectionHref(section: DeveloperSection) {
-  return section === "overview" ? "/developers/dashboard" : `/developers/dashboard?section=${encodeURIComponent(section)}`;
+  if (section === "overview") return "/developers/dashboard";
+  if (section === "api-access") return "/developers/integrations";
+  return `/developers/dashboard?section=${encodeURIComponent(section)}`;
 }
 
 function DeveloperGateShell({ children }: { children: ReactNode }) {
@@ -732,6 +737,8 @@ export function DeveloperDashboard({ initialSection = "overview" }: { initialSec
               <GameSubmissionForm enabled={gameSubmissionEnabled} />
             </section>
           )}
+
+          {section === "api-access" && <DeveloperApiAccess />}
 
           {section === "games" && (
             <>

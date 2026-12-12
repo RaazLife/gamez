@@ -106,6 +106,7 @@ export default function DeveloperDocsPage() {
             <a href="#save-sync">Save, slots, and SDK</a>
             <a href="#multiplayer">Multiplayer</a>
             <a href="#analytics">Custom analytics</a>
+            <a href="#partner-api">Partner catalog API</a>
             <a href="#ads">Advertising</a>
           </nav>
 
@@ -266,9 +267,43 @@ export default function DeveloperDocsPage() {
             <div className="developer-doc-callout developer-doc-callout-soft"><Cloud size={16} aria-hidden="true" /><p>Use a short, stable event name such as <code>level-complete</code> or <code>daily-challenge-start</code>. Event keys are bounded; arbitrary properties, user IDs, emails, device IDs, and free-form payloads are not accepted. The SDK allows up to 10 calls per frame per minute; the server caps each game at 32 event names/day and 10,000 occurrences/name/day. Developer dashboards show 30-day aggregate counts only after a name reaches 10 occurrences. Old aggregates are pruned after 90 days during subsequent writes. Do not use these events for advertising, sensitive profiling, or competitive score verification.</p></div>
           </section>
 
+          <section id="partner-api" className="developer-doc-section" aria-labelledby="partner-api-title">
+            <div className="developer-doc-section-heading">
+              <span className="article-index">06 / PARTNER CATALOG API</span>
+              <h2 id="partner-api-title">Show PlayThox games on your website.</h2>
+              <p>The read-only Partner Catalog API returns public metadata and PlayThox game links. It does not expose private builds, source URLs, player data, account credentials, or save data.</p>
+            </div>
+            <div className="developer-doc-sdk-layout">
+              <div className="developer-doc-copy">
+                <h3>Endpoint and access</h3>
+                <p>Send a <code>GET</code> request to <code>https://gamez-psi.vercel.app/api/v1/games</code> with a Bearer key created from the approved developer workspace. Only published games with signed release terms and no archive marker are returned. Each game includes a <code>playUrl</code> back to PlayThox.</p>
+                <ul>
+                  <li>Register your website&apos;s exact HTTPS origin in the integration form. Wildcards and URL paths are not accepted; localhost is allowed for testing.</li>
+                  <li>The publishable <code>ptx_pub_</code> key is visible to visitors and limited to this public catalog. Browser Origin checks are not strong client identity because non-browser callers can spoof them; never use this key for private data.</li>
+                  <li>Keep the <code>ptx_sec_</code> server secret in your backend only. Never bundle it in a browser or mobile app; have mobile clients call your own backend.</li>
+                  <li>Full keys are shown once, stored only as hashes, and can be rotated or revoked. The current limit is 120 requests per minute per integration.</li>
+                  <li>Revenue share and payouts are not active in this API release. This catalog endpoint does not report earnings.</li>
+                </ul>
+                <Link className="button button-primary" href="/developers/integrations">Manage partner API integrations <ArrowRight size={15} aria-hidden="true" /></Link>
+              </div>
+              <div className="developer-doc-example">
+                <div className="developer-doc-example-heading"><span><Code2 size={13} aria-hidden="true" /> Browser catalog request</span><Link href="/developers/integrations">Manage keys <ArrowRight size={12} aria-hidden="true" /></Link></div>
+                <pre aria-label="PlayThox partner catalog API request example"><code>{`const response = await fetch("https://gamez-psi.vercel.app/api/v1/games", {
+  headers: { Authorization: "Bearer ptx_pub_YOUR_KEY" },
+});
+const { data } = await response.json();
+
+for (const game of data) {
+  addGameCard(game.title, game.playUrl);
+}`}</code></pre>
+                <p>For service-to-service requests, use the server-only key from your backend. The API returns public game metadata and a PlayThox URL; it does not provide private game-file downloads.</p>
+              </div>
+            </div>
+          </section>
+
           <section id="ads" className="developer-doc-section" aria-labelledby="ads-title">
             <div className="developer-doc-section-heading">
-              <span className="article-index">06 / ADS & MONETIZATION</span>
+              <span className="article-index">07 / ADS & MONETIZATION</span>
               <h2 id="ads-title">House promotions are live; paid ads are not.</h2>
               <p>PlayThox can promote published games below the player, in the large-screen sidebar, and at optional SDK-requested breaks.</p>
             </div>

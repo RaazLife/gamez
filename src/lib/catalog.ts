@@ -67,33 +67,42 @@ function parsePartnerGame(value: unknown): Game | null {
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://gamez-psi.vercel.app";
 
-export async function getPublishedGames(): Promise<Game[]> {
+export async function getPublishedGamesResult(): Promise<{ ok: true; games: Game[] } | { ok: false }> {
   const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
   const publicKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!projectUrl || !publicKey) return [];
+  if (!projectUrl || !publicKey) return { ok: false };
 
   try {
     const url = new URL(`${projectUrl}/rest/v1/published_games`);
     url.searchParams.set("select", partnerGameColumns);
     url.searchParams.set("is_published", "eq.true");
     url.searchParams.set("license_status", "eq.signed");
+    url.searchParams.set("archived_at", "is.null");
     url.searchParams.set("order", "created_at.desc");
 
     const response = await fetch(url, {
       headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}` },
       next: { revalidate: revalidateSeconds, tags: ["published-games"] },
     });
-    if (!response.ok) return [];
+    if (!response.ok) return { ok: false };
 
     const rows: unknown = await response.json();
-    if (!Array.isArray(rows)) return [];
+    if (!Array.isArray(rows)) return { ok: false };
 
-    return rows
-      .map(parsePartnerGame)
-      .filter((game): game is Game => game !== null);
+    return {
+      ok: true,
+      games: rows
+        .map(parsePartnerGame)
+        .filter((game): game is Game => game !== null),
+    };
   } catch {
-    return [];
+    return { ok: false };
   }
+}
+
+export async function getPublishedGames(): Promise<Game[]> {
+  const result = await getPublishedGamesResult();
+  return result.ok ? result.games : [];
 }
 
 export async function getPublicGameReleaseInfo(slug: string): Promise<GameReleaseInfo | null> {
