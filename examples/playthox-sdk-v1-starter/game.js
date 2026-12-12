@@ -6,7 +6,7 @@
   const levelNode = document.querySelector("#level");
   const errorNode = document.querySelector("#sdk-error");
   const game = { coins: 0, level: 1, score: 0, startedAt: Date.now() };
-  let gamez;
+  let playthox;
 
   function render() {
     coinsNode.textContent = String(game.coins);
@@ -17,9 +17,10 @@
     errorNode.textContent = error instanceof Error ? error.message : "The PlayThox bridge is unavailable.";
   }
 
-  const gamezOrigin = new URL(window.location.href).searchParams.get("gamezOrigin") || "https://gamez-psi.vercel.app";
-  gamez = window.GamezSDK?.connect({
-    gamezOrigin,
+  const searchParams = new URL(window.location.href).searchParams;
+  const playthoxOrigin = searchParams.get("playthoxOrigin") || searchParams.get("gamezOrigin") || "https://gamez-psi.vercel.app";
+  playthox = window.PlayThoxSDK?.connect({
+    playthoxOrigin,
     stateVersion: 2,
     migrations: {
       1: (oldState) => ({ ...oldState, score: Number(oldState.score) || 0 }),
@@ -39,11 +40,11 @@
   });
 
   async function saveCheckpoint(slot = "default") {
-    if (!gamez) {
+    if (!playthox) {
       status.textContent = "Open this game inside the local simulator or PlayThox.";
       return;
     }
-    const result = await gamez.saveAsync(
+    const result = await playthox.saveAsync(
       { coins: game.coins, level: game.level, score: game.score },
       { score: game.score, playedSeconds: Math.floor((Date.now() - game.startedAt) / 1000), slot, stateVersion: 2 },
     );
@@ -56,12 +57,12 @@
     game.coins += 1;
     game.score += 10;
     render();
-    if (game.coins === 10) void gamez?.achievements.unlock("ten-coins");
+    if (game.coins === 10) void playthox?.achievements.unlock("ten-coins");
   });
   document.querySelector("#save-default").addEventListener("click", () => { void saveCheckpoint(); });
   document.querySelector("#save-campaign").addEventListener("click", () => { void saveCheckpoint("campaign"); });
   document.querySelector("#load-campaign").addEventListener("click", async () => {
-    const result = await gamez?.sessions.load({ slot: "campaign" });
+    const result = await playthox?.sessions.load({ slot: "campaign" });
     if (result?.status !== "loaded") {
       status.textContent = result?.status === "not-found" ? "Campaign slot is empty" : "Could not load campaign slot";
       return;
@@ -76,7 +77,7 @@
     game.level += 1;
     game.score += 100;
     render();
-    void gamez?.analytics.track("level-complete");
+    void playthox?.analytics.track("level-complete");
     void saveCheckpoint();
   });
 

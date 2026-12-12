@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 };
 
 const sdkExample = `// Load /sdk/v1.js before your game code.
-const gamez = window.GamezSDK?.connect({
-  gamezOrigin: "https://gamez-psi.vercel.app",
+const playthox = window.PlayThoxSDK?.connect({
+  playthoxOrigin: "https://gamez-psi.vercel.app",
   stateVersion: 2,
   migrations: {
     1: (oldState) => ({ ...oldState, unlocked: oldState.unlocked ?? [] }),
@@ -23,34 +23,34 @@ const gamez = window.GamezSDK?.connect({
 });
 
 async function saveCheckpoint(slot = "default") {
-  const result = await gamez?.saveAsync(
+  const result = await playthox?.saveAsync(
     { level: game.level, coins: game.coins, unlocked: game.unlocked },
     { score: game.score, playedSeconds: game.playedSeconds, slot, stateVersion: 2 },
   );
-  if (result?.status === "queued") await gamez?.flush();
+  if (result?.status === "queued") await playthox?.flush();
 }
 
 // Optional, private achievement and aggregate event: no player data/properties.
-await gamez?.achievements.unlock("first-victory");
-await gamez?.analytics.track("level-complete");
+await playthox?.achievements.unlock("first-victory");
+await playthox?.analytics.track("level-complete");
 
 // Optional: pause at a natural break, then request a first-party house promotion.
 async function showBreakAtLevelEnd() {
   game.pause();
-  await gamez?.ads?.requestBreak({ placement: "level-end" });
+  await playthox?.ads?.requestBreak({ placement: "level-end" });
   game.resume();
 }`;
 
 const multiplayerExample = `async function hostRoom() {
-  const result = await gamez?.multiplayer?.createRoom({
+  const result = await playthox?.multiplayer?.createRoom({
     displayName: "Ada",
     maxPlayers: 4,
   });
   if (result?.status !== "ready") return showSoloMode();
 
   showInviteCode(result.room.code);
-  gamez.multiplayer.onPlayersChanged((players) => renderPlayers(players));
-  gamez.multiplayer.onMessage(({ playerId, type, payload }) => {
+  playthox.multiplayer.onPlayersChanged((players) => renderPlayers(players));
+  playthox.multiplayer.onMessage(({ playerId, type, payload }) => {
     if (type === "player-move" && isValidMove(payload)) {
       applyRemoteMove(playerId, payload);
     }
@@ -58,7 +58,7 @@ const multiplayerExample = `async function hostRoom() {
 }
 
 async function joinRoom(code) {
-  const result = await gamez?.multiplayer?.joinRoom({
+  const result = await playthox?.multiplayer?.joinRoom({
     code,
     displayName: "Lin",
   });
@@ -67,12 +67,12 @@ async function joinRoom(code) {
 }
 
 async function sendMove(move) {
-  const result = await gamez?.multiplayer?.send("player-move", move);
+  const result = await playthox?.multiplayer?.send("player-move", move);
   if (result?.status !== "sent") queueOrRetryMove(move);
 }
 
 async function exitRoom() {
-  await gamez?.multiplayer?.leaveRoom();
+  await playthox?.multiplayer?.leaveRoom();
 }`;
 
 export default function DeveloperDocsPage() {
@@ -188,7 +188,7 @@ export default function DeveloperDocsPage() {
                   <li>Optional score and played-time metrics are normalized to non-negative whole numbers. Save responses acknowledge persistence, distinguish local/device saves from cloud saves, and can be retried with <code>saveAsync()</code> or drained with <code>flush()</code>.</li>
                   <li>When your save format changes, set a <code>stateVersion</code> and provide pure migrations from older versions. A failed or unsupported migration leaves the original checkpoint untouched; always validate migrated and restored data.</li>
                   <li>Save after level completion, important unlocks, or pause—not every frame. The parent rate-limits bridge messages to roughly one per second.</li>
-                  <li>At an optional natural break, pause your game and await <code>gamez.ads.requestBreak({"{ placement: 'level-end' }"})</code>. The request may show a PlayThox house promotion in the player, including fullscreen; continue/resume after the promise resolves.</li>
+                  <li>At an optional natural break, pause your game and await <code>playthox.ads.requestBreak({"{ placement: 'level-end' }"})</code>. The request may show a PlayThox house promotion in the player, including fullscreen; continue/resume after the promise resolves.</li>
                   <li>A missing checkpoint arrives as <code>state: null</code>. Validate any restored values before applying them. Guests use local browser storage; signed-in players can sync private saves to their player account.</li>
                 </ul>
               </div>
@@ -198,8 +198,8 @@ export default function DeveloperDocsPage() {
                 <p>The SDK accepts messages only from the configured exact PlayThox origin. For uploaded builds, it automatically echoes the per-frame bridge token while the iframe stays opaque-origin sandboxed. Do not add <code>allow-same-origin</code>.</p>
               </div>
             </div>
-            <div className="developer-doc-callout developer-doc-callout-soft"><Cloud size={16} aria-hidden="true" /><p><strong>Handshake behavior:</strong> <code>onRestore</code> can return a promise; SDK v1 sends <code>gamez:session:ready</code> after your restore finishes. For durable-write status use <code>saveAsync()</code>; a successful call reports the acknowledged storage result. <code>flush()</code> waits for queued save requests. If you disable automatic ready with <code>autoReady: false</code>, call <code>gamez.ready()</code> after restoring.</p></div>
-            <p className="developer-doc-muted">The repository also contains a typed package source at <code>packages/playthox-sdk/</code>, a complete starter at <code>examples/playthox-sdk-v1-starter/</code>, and an isolated bridge simulator. Run <code>npm run sdk:simulator</code> in the repository to test saves, private achievements, and aggregate events entirely in local browser storage; the simulator does not contact PlayThox services. The npm package is not published yet.</p>
+            <div className="developer-doc-callout developer-doc-callout-soft"><Cloud size={16} aria-hidden="true" /><p><strong>Handshake behavior:</strong> <code>onRestore</code> can return a promise; SDK v1 sends <code>playthox:session:ready</code> after your restore finishes. For durable-write status use <code>saveAsync()</code>; a successful call reports the acknowledged storage result. <code>flush()</code> waits for queued save requests. If you disable automatic ready with <code>autoReady: false</code>, call <code>playthox.ready()</code> after restoring.</p></div>
+            <p className="developer-doc-muted">The repository also contains a typed package source at <code>packages/playthox-sdk/</code>, a complete starter at <code>examples/playthox-sdk-v1-starter/</code>, and an isolated bridge simulator. Run <code>npm run sdk:simulator</code> in the repository to test saves, private achievements, and aggregate events entirely in local browser storage; the simulator does not contact PlayThox services. Loading the browser script is sufficient; the optional typed npm package is not published yet.</p>
           </section>
 
           <section className="developer-doc-section developer-doc-sdk-api" aria-labelledby="sdk-api-title">
@@ -208,23 +208,23 @@ export default function DeveloperDocsPage() {
               <h2 id="sdk-api-title">Small API, predictable boundary.</h2>
             </div>
             <div className="developer-doc-api-grid">
-              <article><code>GamezSDK.connect(options)</code><p>Configure the exact PlayThox origin and optional async <code>onRestore({"{ state, updatedAt, gameSlug, slot, stateVersion, migratedFrom }"})</code> callback. The SDK applies your registered migrations before calling it.</p></article>
-              <article><code>gamez.save(state, metrics?)</code><p>Queue a checkpoint and return whether it was accepted locally. Options include <code>{"{ slot, stateVersion }"}</code>; the slot is a short game-chosen name, and the state version enables your migrations.</p></article>
-              <article><code>gamez.saveAsync(state, options?)</code><p>Resolve with the parent&apos;s save acknowledgement, including <code>saved</code>/<code>queued</code>/<code>unavailable</code> status and device/cloud storage. Failed writes remain retryable.</p></article>
-              <article><code>gamez.flush()</code><p>Wait for pending save acknowledgements; useful before leaving a checkpoint or changing pages.</p></article>
-              <article><code>gamez.sessions.load(slot)</code><p>Load another named checkpoint and receive its state, slot, version, score, play time, and update time.</p></article>
-              <article><code>gamez.requestRestore()</code><p>Ask the parent to resend the current checkpoint after the initial restore handshake.</p></article>
-              <article><code>gamez.achievements.unlock(id)</code><p>Unlock an opaque game-defined achievement ID. Player achievements are private and are not a public leaderboard.</p></article>
-              <article><code>gamez.analytics.track(eventName)</code><p>Record a bounded aggregate event name only. Do not send player identifiers, properties, or personal data.</p></article>
-              <article><code>gamez.ready()</code><p>Use this when <code>autoReady: false</code>; it tells PlayThox that your game has applied the restored state.</p></article>
-              <article><code>gamez.ads.requestBreak({"{ placement }"})</code><p>Optional placements are <code>level-end</code>, <code>pause</code>, or <code>user-requested</code>. Pause first; await a result of <code>{"{ status: \"shown\" | \"unavailable\" }"}</code> before resuming. The PlayThox house-promotion break integration was already updated in the prior SDK release and remains available; it is not paid advertising.</p></article>
-              <article><code>gamez.multiplayer.createRoom(options)</code><p>Create a temporary room and share its eight-character invite code. Room sizes are 2–8 (default 4); the caller gets a room summary with a random player ID and current players.</p></article>
-              <article><code>gamez.multiplayer.joinRoom({"{ code, displayName }"})</code><p>Join a room for the current published game using its invite code. A full, expired, or different-game room is rejected.</p></article>
-              <article><code>gamez.multiplayer.send(type, payload)</code><p>Broadcast a JSON object (up to 4 KiB) to room peers. Use message types of 1–48 letters, numbers, dots, underscores, or hyphens; limit traffic to 20 messages/second per player.</p></article>
-              <article><code>gamez.multiplayer.onMessage(callback)</code><p>Subscribe to transient peer messages with <code>{"{ playerId, type, payload, sequence, sequenceGap }"}</code>. Sequence gaps are a signal to request your own state resync; delivery and game-state agreement are not guaranteed.</p></article>
-              <article><code>gamez.multiplayer.onResyncRequired(callback)</code><p>Receive the sender, expected sequence, and sequence observed when a gap is detected. Implement game-specific recovery; the SDK does not replay missing messages.</p></article>
-              <article><code>gamez.multiplayer.onPlayersChanged(callback)</code><p>Subscribe to live room presence. <code>onConnectionChanged(callback)</code> reports connected/reconnecting/disconnected transitions; <code>onLifecycle(callback)</code> reports when the parent page becomes visible or hidden.</p></article>
-              <article><code>gamez.multiplayer.leaveRoom()</code><p>Leave the current room and release the temporary player session. The SDK also asks the parent to clean up on destroy/frame close.</p></article>
+              <article><code>PlayThoxSDK.connect(options)</code><p>Configure the exact PlayThox origin and optional async <code>onRestore({"{ state, updatedAt, gameSlug, slot, stateVersion, migratedFrom }"})</code> callback. The SDK applies your registered migrations before calling it.</p></article>
+              <article><code>playthox.save(state, metrics?)</code><p>Queue a checkpoint and return whether it was accepted locally. Options include <code>{"{ slot, stateVersion }"}</code>; the slot is a short game-chosen name, and the state version enables your migrations.</p></article>
+              <article><code>playthox.saveAsync(state, options?)</code><p>Resolve with the parent&apos;s save acknowledgement, including <code>saved</code>/<code>queued</code>/<code>unavailable</code> status and device/cloud storage. Failed writes remain retryable.</p></article>
+              <article><code>playthox.flush()</code><p>Wait for pending save acknowledgements; useful before leaving a checkpoint or changing pages.</p></article>
+              <article><code>playthox.sessions.load(slot)</code><p>Load another named checkpoint and receive its state, slot, version, score, play time, and update time.</p></article>
+              <article><code>playthox.requestRestore()</code><p>Ask the parent to resend the current checkpoint after the initial restore handshake.</p></article>
+              <article><code>playthox.achievements.unlock(id)</code><p>Unlock an opaque game-defined achievement ID. Player achievements are private and are not a public leaderboard.</p></article>
+              <article><code>playthox.analytics.track(eventName)</code><p>Record a bounded aggregate event name only. Do not send player identifiers, properties, or personal data.</p></article>
+              <article><code>playthox.ready()</code><p>Use this when <code>autoReady: false</code>; it tells PlayThox that your game has applied the restored state.</p></article>
+              <article><code>playthox.ads.requestBreak({"{ placement }"})</code><p>Optional placements are <code>level-end</code>, <code>pause</code>, or <code>user-requested</code>. Pause first; await a result of <code>{"{ status: \"shown\" | \"unavailable\" }"}</code> before resuming. The PlayThox house-promotion break integration was already updated in the prior SDK release and remains available; it is not paid advertising.</p></article>
+              <article><code>playthox.multiplayer.createRoom(options)</code><p>Create a temporary room and share its eight-character invite code. Room sizes are 2–8 (default 4); the caller gets a room summary with a random player ID and current players.</p></article>
+              <article><code>playthox.multiplayer.joinRoom({"{ code, displayName }"})</code><p>Join a room for the current published game using its invite code. A full, expired, or different-game room is rejected.</p></article>
+              <article><code>playthox.multiplayer.send(type, payload)</code><p>Broadcast a JSON object (up to 4 KiB) to room peers. Use message types of 1–48 letters, numbers, dots, underscores, or hyphens; limit traffic to 20 messages/second per player.</p></article>
+              <article><code>playthox.multiplayer.onMessage(callback)</code><p>Subscribe to transient peer messages with <code>{"{ playerId, type, payload, sequence, sequenceGap }"}</code>. Sequence gaps are a signal to request your own state resync; delivery and game-state agreement are not guaranteed.</p></article>
+              <article><code>playthox.multiplayer.onResyncRequired(callback)</code><p>Receive the sender, expected sequence, and sequence observed when a gap is detected. Implement game-specific recovery; the SDK does not replay missing messages.</p></article>
+              <article><code>playthox.multiplayer.onPlayersChanged(callback)</code><p>Subscribe to live room presence. <code>onConnectionChanged(callback)</code> reports connected/reconnecting/disconnected transitions; <code>onLifecycle(callback)</code> reports when the parent page becomes visible or hidden.</p></article>
+              <article><code>playthox.multiplayer.leaveRoom()</code><p>Leave the current room and release the temporary player session. The SDK also asks the parent to clean up on destroy/frame close.</p></article>
             </div>
             <p className="developer-doc-muted">The production script is <a href="/sdk/v1.js" target="_blank" rel="noopener noreferrer">/sdk/v1.js</a>. Pin that versioned URL in your game. Local PlayThox development can use an exact localhost origin; hosted games must set the production PlayThox origin.</p>
           </section>
@@ -239,7 +239,7 @@ export default function DeveloperDocsPage() {
               <div className="developer-doc-copy">
                 <h3>Room flow</h3>
                 <ul>
-                  <li>Load <code>/sdk/v1.js</code> and call <code>GamezSDK.connect()</code> as usual. The room API becomes available after the player has started the game and the restore handshake is complete.</li>
+                  <li>Load <code>/sdk/v1.js</code> and call <code>PlayThoxSDK.connect()</code> as usual. The room API becomes available after the player has started the game and the restore handshake is complete.</li>
                   <li>Create a room with <code>createRoom({"{ displayName, maxPlayers }"})</code>, show <code>result.room.code</code>, and let the game UI collect the code for <code>joinRoom({"{ code, displayName }"})</code>. Invite codes are case-insensitive; show a solo/offline path if a room is unavailable.</li>
                   <li>Room capacity is 2–8 players (four by default). Presence updates arrive through <code>onPlayersChanged</code>; connection transitions arrive through <code>onConnectionChanged</code>. Rooms are temporary and expire after two hours without a live member.</li>
                   <li>Use <code>send(type, payload)</code> and <code>onMessage(callback)</code> for real-time game events. Messages are transient, JSON-object payloads capped at 4 KiB and 20 per second per player. The service does not save or replay game state.</li>

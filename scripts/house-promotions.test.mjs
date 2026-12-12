@@ -70,8 +70,8 @@ test("house promotions are the default for signed listings, with no per-title co
 
 test("SDK-requested breaks display a safe, fullscreen-capable first-party promotion", () => {
   assert.match(sdk, /ads: Object\.freeze\(\{ requestBreak: requestAdBreak \}\)/);
-  assert.match(sdk, /gamez:ads:request/);
-  assert.match(sdk, /gamez:ads:result/);
+  assert.match(sdk, /playthox:ads:request/);
+  assert.match(sdk, /playthox:ads:result/);
   assert.match(arcade, /<HouseAdBreak game=\{promotedGame\} placement=\{activeHouseBreak\.placement\}/);
   assert.match(arcade, /HOUSE_PROMOTION_COOLDOWN_MS = 60_000/);
   assert.match(arcade, /if \(!promotedGame \|\| activeHouseBreakRef\.current/);
@@ -79,7 +79,7 @@ test("SDK-requested breaks display a safe, fullscreen-capable first-party promot
   assert.match(partnerFrame, /isGameAdBreakPlacement\(message\.placement\)/);
   assert.match(partnerFrame, /sourceType === "hosted" \? expectedOrigin : "\*"/);
   assert.match(promotion, /role="dialog"[\s\S]*aria-modal="true"/);
-  assert.match(docs, /gamez\.ads\.requestBreak/);
+  assert.match(docs, /playthox\.ads\.requestBreak/);
 });
 
 test("first-party SDK remains the only allowed SDK exception; paid third-party ads stay disallowed", () => {

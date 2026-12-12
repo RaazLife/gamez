@@ -2,7 +2,7 @@ export type JsonObject = Record<string, unknown>;
 export type SaveSlot = string;
 export type StorageLocation = "cloud" | "device";
 
-export interface GamezRestore {
+export interface PlayThoxRestore {
   state: JsonObject | null;
   updatedAt: string | null;
   gameSlug: string | null;
@@ -34,9 +34,11 @@ export interface SaveFlushResult {
 export type StateMigration = (state: JsonObject) => JsonObject | Promise<JsonObject>;
 
 export interface ConnectOptions {
-  /** Exact PlayThox origin, such as https://gamez-psi.vercel.app. */
+  /** Exact PlayThox site origin, such as https://gamez-psi.vercel.app. */
+  playthoxOrigin?: string;
+  /** @deprecated Use playthoxOrigin. */
   gamezOrigin?: string;
-  onRestore?: (restore: GamezRestore) => unknown | Promise<unknown>;
+  onRestore?: (restore: PlayThoxRestore) => unknown | Promise<unknown>;
   onError?: (error: unknown) => void;
   autoReady?: boolean;
   /** Current state schema version written by this game. */
@@ -120,7 +122,7 @@ export interface MultiplayerApi {
   readonly currentRoom: MultiplayerRoom | null;
 }
 
-export interface GamezSession {
+export interface PlayThoxSession {
   readonly version: 1;
   readonly isEmbedded: boolean;
   readonly isRestored: boolean;
@@ -150,18 +152,29 @@ export interface GamezSession {
   destroy(): void;
 }
 
-export interface GamezSDKGlobal {
+export interface PlayThoxSDKGlobal {
   readonly version: 1;
   readonly maxStateBytes: number;
-  connect(options?: ConnectOptions): GamezSession;
+  connect(options?: ConnectOptions): PlayThoxSession;
 }
 
 declare global {
   interface Window {
-    GamezSDK?: GamezSDKGlobal;
+    PlayThoxSDK?: PlayThoxSDKGlobal;
+    /** @deprecated Use PlayThoxSDK. */
+    GamezSDK?: PlayThoxSDKGlobal;
   }
 }
 
-export declare const GamezSDK: GamezSDKGlobal;
-export declare const connect: GamezSDKGlobal["connect"];
-export default GamezSDK;
+export declare const PlayThoxSDK: PlayThoxSDKGlobal;
+/** @deprecated Use PlayThoxSDK. */
+export declare const GamezSDK: PlayThoxSDKGlobal;
+export declare const connect: PlayThoxSDKGlobal["connect"];
+export default PlayThoxSDK;
+
+/** @deprecated Use PlayThoxRestore. */
+export type GamezRestore = PlayThoxRestore;
+/** @deprecated Use PlayThoxSession. */
+export type GamezSession = PlayThoxSession;
+/** @deprecated Use PlayThoxSDKGlobal. */
+export type GamezSDKGlobal = PlayThoxSDKGlobal;

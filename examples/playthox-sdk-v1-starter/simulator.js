@@ -9,6 +9,28 @@
   const aggregateKey = `${storageKey}:aggregates`;
   const slotPattern = /^[a-z0-9][a-z0-9_-]{0,31}$/;
   const idPattern = /^[a-z0-9][a-z0-9._-]{0,47}$/;
+  const playThoxChannel = "playthox";
+  const legacyGamezChannel = "gamez";
+  let activeChannel = playThoxChannel;
+
+  function normalizeMessageType(message) {
+    if (message.channel === playThoxChannel && message.type.startsWith("playthox:")) return message.type;
+    if (message.channel === legacyGamezChannel && message.type.startsWith("gamez:")) {
+      return `playthox:${message.type.slice("gamez:".length)}`;
+    }
+    return null;
+  }
+
+  function postToGame(type, payload, channel = activeChannel) {
+    const wireType = channel === legacyGamezChannel && type.startsWith("playthox:")
+      ? `gamez:${type.slice("playthox:".length)}`
+      : type;
+    frame.contentWindow?.postMessage({ channel, type: wireType, version: 1, ...payload }, origin);
+  }
+
+  function respond(type, payload) {
+    postToGame(type, payload, activeChannel);
+  }
 
   function logMessage(message) {
     const item = document.createElement("li");
@@ -68,44 +90,49 @@
 
   function restore() {
     const state = getSlots().default ?? null;
-    frame.contentWindow?.postMessage({
-      channel: "gamez",
-      type: "gamez:session:restore",
-      version: 1,
+    const restorePayload = {
       gameSlug: "sample-game",
       slot: "default",
       state: state?.state ?? null,
       stateVersion: state?.stateVersion ?? 1,
       updatedAt: state?.updatedAt ?? null,
-    }, origin);
+    };
+    postToGame("playthox:session:restore", restorePayload, playThoxChannel);
+    // Send the legacy envelope as well so older cached GamezSDK builds still restore.
+    postToGame("playthox:session:restore", restorePayload, legacyGamezChannel);
     logMessage(state ? "restore sent (default slot has data)" : "restore sent (empty default slot)");
   }
 
   window.addEventListener("message", (event) => {
     if (event.source !== frame.contentWindow || event.origin !== origin) return;
     const message = event.data;
-    if (!message || message.channel !== "gamez" || message.version !== 1 || typeof message.type !== "string") return;
+    if (!message || typeof message !== "object" || Array.isArray(message)
+      || (message.channel !== playThoxChannel && message.channel !== legacyGamezChannel)
+      || message.version !== 1 || typeof message.type !== "string") return;
+    const messageType = normalizeMessageType(message);
+    if (!messageType) return;
+    activeChannel = message.channel;
 
-    if (message.type === "gamez:session:ready") {
+    if (messageType === "playthox:session:ready") {
       logMessage("game acknowledged restore and is ready");
       return;
     }
-    if (message.type === "gamez:session:request") {
+    if (messageType === "playthox:session:request") {
       restore();
       return;
     }
-    if (message.type === "gamez:session:save") {
+    if (messageType === "playthox:session:save") {
       if (typeof message.requestId !== "string" || !/^sv-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)
         || typeof message.slot !== "string" || !slotPattern.test(message.slot)
         || !message.state || typeof message.state !== "object" || Array.isArray(message.state)) return;
       const state = cloneSaveState(message.state);
       if (!state) {
-        respond("gamez:session:save-result", { requestId: message.requestId, slot: message.slot, status: "unavailable", reason: "invalid-save" });
+        respond("playthox:session:save-result", { requestId: message.requestId, slot: message.slot, status: "unavailable", reason: "invalid-save" });
         return;
       }
       const slots = getSlots();
       if (!Object.hasOwn(slots, message.slot) && Object.keys(slots).length >= 16) {
-        respond("gamez:session:save-result", { requestId: message.requestId, slot: message.slot, status: "unavailable", reason: "slot-limit" });
+        respond("playthox:session:save-result", { requestId: message.requestId, slot: message.slot, status: "unavailable", reason: "slot-limit" });
         return;
       }
       const session = {
@@ -118,7 +145,7 @@
       slots[message.slot] = session;
       try {
         window.localStorage.setItem(storageKey, JSON.stringify(slots));
-        respond("gamez:session:save-result", {
+        respond("playthox:session:save-result", {
           requestId: message.requestId,
           slot: message.slot,
           status: "saved",
@@ -127,19 +154,19 @@
         });
         logMessage(`save acknowledged · slot=${message.slot} · state v${session.stateVersion}`);
       } catch {
-        respond("gamez:session:save-result", { requestId: message.requestId, slot: message.slot, status: "unavailable", reason: "local-storage" });
+        respond("playthox:session:save-result", { requestId: message.requestId, slot: message.slot, status: "unavailable", reason: "local-storage" });
       }
       return;
     }
-    if (message.type === "gamez:session:load-request") {
+    if (messageType === "playthox:session:load-request") {
       if (typeof message.requestId !== "string" || !/^ld-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)
         || typeof message.slot !== "string" || !slotPattern.test(message.slot)) return;
       const slots = getSlots();
       const session = Object.hasOwn(slots, message.slot) ? slots[message.slot] : null;
       if (!session) {
-        respond("gamez:session:load-result", { requestId: message.requestId, status: "not-found", slot: message.slot });
+        respond("playthox:session:load-result", { requestId: message.requestId, status: "not-found", slot: message.slot });
       } else {
-        respond("gamez:session:load-result", {
+        respond("playthox:session:load-result", {
           requestId: message.requestId,
           status: "loaded",
           session: { ...session, slot: message.slot },
@@ -148,7 +175,7 @@
       logMessage(`slot load ${session ? "returned data" : "not found"} · ${message.slot}`);
       return;
     }
-    if (message.type === "gamez:achievements:request") {
+    if (messageType === "playthox:achievements:request") {
       if (typeof message.requestId !== "string" || !/^ach-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)
         || typeof message.achievementId !== "string" || !idPattern.test(message.achievementId)) return;
       const unlocked = new Set(readStringArray(achievementKey).filter((id) => idPattern.test(id)).slice(0, 200));
@@ -157,36 +184,36 @@
       try {
         window.localStorage.setItem(achievementKey, JSON.stringify(Array.from(unlocked).slice(0, 200)));
       } catch {
-        respond("gamez:achievements:result", { requestId: message.requestId, status: "unavailable" });
+        respond("playthox:achievements:result", { requestId: message.requestId, status: "unavailable" });
         return;
       }
-      respond("gamez:achievements:result", { requestId: message.requestId, status: existed ? "already-unlocked" : "local" });
+      respond("playthox:achievements:result", { requestId: message.requestId, status: existed ? "already-unlocked" : "local" });
       logMessage(`private local achievement · ${message.achievementId}`);
       return;
     }
-    if (message.type === "gamez:analytics:request") {
+    if (messageType === "playthox:analytics:request") {
       if (typeof message.requestId !== "string" || !/^ev-[a-z0-9]+-[a-z0-9]+$/i.test(message.requestId)
         || typeof message.eventName !== "string" || !idPattern.test(message.eventName)) return;
       const aggregates = readAggregates();
       const exists = Object.hasOwn(aggregates, message.eventName);
       if (!exists && Object.keys(aggregates).length >= 32) {
-        respond("gamez:analytics:result", { requestId: message.requestId, status: "limit-reached" });
+        respond("playthox:analytics:result", { requestId: message.requestId, status: "limit-reached" });
         return;
       }
       aggregates[message.eventName] = Math.min(10000, (aggregates[message.eventName] || 0) + 1);
       try {
         window.localStorage.setItem(aggregateKey, JSON.stringify(aggregates));
       } catch {
-        respond("gamez:analytics:result", { requestId: message.requestId, status: "unavailable" });
+        respond("playthox:analytics:result", { requestId: message.requestId, status: "unavailable" });
         return;
       }
-      respond("gamez:analytics:result", { requestId: message.requestId, status: "recorded" });
+      respond("playthox:analytics:result", { requestId: message.requestId, status: "recorded" });
       logMessage(`local aggregate event · ${message.eventName} (${aggregates[message.eventName]})`);
     }
   });
 
   frame.addEventListener("load", restore);
-  frame.src = `/game?gamezOrigin=${encodeURIComponent(origin)}`;
+  frame.src = `/game?playthoxOrigin=${encodeURIComponent(origin)}`;
   document.querySelector("#clear-data").addEventListener("click", () => {
     try {
       window.localStorage.removeItem(storageKey);
