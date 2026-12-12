@@ -2,6 +2,7 @@ export const ADMIN_SECTIONS = [
   "overview",
   "submissions",
   "developers",
+  "affiliates",
   "developer-accounts",
   "players",
   "profile",

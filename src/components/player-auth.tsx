@@ -62,6 +62,9 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
   const [mode, setMode] = useState<AuthMode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [organizationName, setOrganizationName] = useState("");
+  const [websiteUrl, setWebsiteUrl] = useState("");
+  const [intendedUse, setIntendedUse] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<AuthMessage | null>(null);
   const [canResendConfirmation, setCanResendConfirmation] = useState(false);
@@ -139,6 +142,9 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
     setMode(nextMode);
     setEmail("");
     setPassword("");
+    setOrganizationName("");
+    setWebsiteUrl("");
+    setIntendedUse("");
     setMessage(null);
     setCanResendConfirmation(false);
     setDialogOpen(true);
@@ -203,7 +209,11 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
         const response = await fetch(endpoint, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ email: normalizedEmail, password }),
+          body: JSON.stringify({
+            email: normalizedEmail,
+            password,
+            ...(role === "affiliate" ? { organizationName, websiteUrl, intendedUse } : {}),
+          }),
           cache: "no-store",
         });
         const result = await response.json().catch(() => ({})) as {
@@ -249,7 +259,7 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
             text: role === "developer"
               ? "Check your inbox for a confirmation link, then sign in here. Your developer profile will still need admin approval."
               : role === "affiliate"
-                ? "Check your inbox for a confirmation link, then sign in to your separate affiliate dashboard. Player, developer, and admin access use separate accounts."
+                ? "Check your inbox for a confirmation link. Your affiliate application is queued for admin review; the dashboard and API stay locked until approved. Player, developer, and admin access use separate accounts."
                 : "Check your inbox for a confirmation link, then sign in as a player. Developer and admin access use separate accounts.",
           });
         }
@@ -341,6 +351,25 @@ export function AccountAuthProvider({ role, children }: { role: AccountRole; chi
                 />
                 {mode === "signup" && <small>At least 8 characters. Confirm your email to activate this account.</small>}
               </label>
+              {isAffiliate && mode === "signup" && (
+                <div className="player-auth-application-fields">
+                  <strong>Affiliate application · reviewed by PlayThox admins</strong>
+                  <label>
+                    Platform, publisher, or organization name
+                    <input type="text" name="organizationName" autoComplete="organization" required minLength={2} maxLength={100} value={organizationName} onChange={(event) => setOrganizationName(event.currentTarget.value)} />
+                  </label>
+                  <label>
+                    Public website or creator profile
+                    <input type="url" name="websiteUrl" autoComplete="url" inputMode="url" placeholder="https://example.com" required maxLength={2_048} value={websiteUrl} onChange={(event) => setWebsiteUrl(event.currentTarget.value)} />
+                    <small>Use a public HTTPS site, publisher page, or creator profile.</small>
+                  </label>
+                  <label>
+                    How will you use the catalog?
+                    <textarea name="intendedUse" required minLength={20} maxLength={1_000} value={intendedUse} onChange={(event) => setIntendedUse(event.currentTarget.value)} placeholder="Tell us where you plan to feature games and how your audience will discover them." />
+                  </label>
+                  <small>Dashboard and API access are granted only after an admin approves this application.</small>
+                </div>
+              )}
               {message && <p className={`player-auth-message player-auth-message-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>{message.text}{message.href && <> <Link href={message.href}>{message.linkLabel ?? "Continue"}</Link></>}</p>}
               <button className="player-auth-submit" type="submit" disabled={busy || !authReady}>
                 {busy ? "Please wait…" : mode === "signin" ? "Sign in" : isDeveloper ? "Create developer account" : isAffiliate ? "Create affiliate account" : "Create player account"}

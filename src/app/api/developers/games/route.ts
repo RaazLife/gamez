@@ -96,14 +96,24 @@ export async function GET() {
   }
 
   const gameIds = [...(gamesResult.data ?? []), ...(archivedGamesResult.data ?? [])].map((game) => game.id);
-  const versionsResult = gameIds.length
-    ? await developer.database
-      .from("published_game_versions")
-      .select("game_id,version_number,source_type,launch_url,created_at")
-      .in("game_id", gameIds)
-      .order("version_number", { ascending: false })
-    : { data: [] as RawVersion[], error: null };
+  const [versionsResult, affiliatePermissionsResult] = await Promise.all([
+    gameIds.length
+      ? developer.database
+        .from("published_game_versions")
+        .select("game_id,version_number,source_type,launch_url,created_at")
+        .in("game_id", gameIds)
+        .order("version_number", { ascending: false })
+      : Promise.resolve({ data: [] as RawVersion[], error: null }),
+    gameIds.length
+      ? developer.database
+        .from("affiliate_game_permissions")
+        .select("game_id,terms_signed_at,revoked_at")
+        .in("game_id", gameIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
   if (versionsResult.error) return developerJson({ error: "Could not load version history. Apply the latest PlayThox migration and retry." }, 503);
+  if (affiliatePermissionsResult.error) return developerJson({ error: "Could not load title-specific affiliate permissions. Apply the latest PlayThox migration and retry." }, 503);
+  const affiliatePermissionByGameId = new Map((affiliatePermissionsResult.data ?? []).map((permission) => [permission.game_id, permission]));
 
   const summaryRows = Array.isArray(summariesResult.data) ? summariesResult.data as RawEngagementSummary[] : [];
   const analyticsRows = Array.isArray(analyticsResult.data) ? analyticsResult.data as RawGameAnalytics[] : [];
@@ -133,6 +143,10 @@ export async function GET() {
       ...shapeAnalytics(analyticsRows.find((summary) => summary.gameId === game.id)),
       customEvents: customEventsForGame(game.id),
     };
+    const permission = affiliatePermissionByGameId.get(game.id);
+    const affiliatePermission = permission
+      ? { status: permission.revoked_at ? "revoked" as const : "active" as const, consentedAt: permission.terms_signed_at, revokedAt: permission.revoked_at }
+      : { status: "not_enabled" as const, consentedAt: null, revokedAt: null };
 
     return {
       id: game.id,
@@ -140,6 +154,7 @@ export async function GET() {
       title: game.title,
       coverUrl: game.cover_url,
       developerAdsInterest: game.developer_ads_interest === true,
+      affiliatePermission,
       sourceType: game.source_type,
       currentVersionNumber: game.current_version_number,
       hasPendingArtwork: Boolean(pendingPath),

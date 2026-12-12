@@ -6,6 +6,8 @@ import type { GamezAccountRole, SelfServiceRole } from "@/lib/account-types";
 import { isAdminEmail } from "@/lib/admin-emails";
 import { recordAccountAuthActivity } from "@/lib/account-auth-activity";
 import { createDefaultPlayerUsername } from "@/lib/player-profile";
+import { scheduleAdminNotice } from "@/lib/email-notifications";
+import { safeHttpsUrl } from "@/lib/game-source";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requestHasSameOrigin } from "@/lib/turnstile-server";
 
@@ -41,6 +43,29 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || password.length < 8 || password.length > 256) {
     return json({ error: "Enter a valid email and a password with at least 8 characters." }, 400);
   }
+
+  let affiliateApplication: { organizationName: string; websiteUrl: string; intendedUse: string } | null = null;
+  if (role === "affiliate") {
+    const organizationName = typeof values.organizationName === "string"
+      ? values.organizationName.trim().replace(/\s+/g, " ")
+      : "";
+    const websiteInput = typeof values.websiteUrl === "string" ? values.websiteUrl.trim() : "";
+    const websiteUrl = websiteInput.length <= 2_048 ? safeHttpsUrl(websiteInput) : null;
+    const intendedUse = typeof values.intendedUse === "string"
+      ? values.intendedUse.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim()
+      : "";
+    if (organizationName.length < 2 || organizationName.length > 100) {
+      return json({ error: "Enter a platform, publisher, or organization name between 2 and 100 characters." }, 400);
+    }
+    if (!websiteUrl) {
+      return json({ error: "Add a valid public HTTPS website or creator profile for review." }, 400);
+    }
+    if (intendedUse.length < 20 || intendedUse.length > 1_000) {
+      return json({ error: "Describe how you plan to use the game catalog in 20 to 1,000 characters." }, 400);
+    }
+    affiliateApplication = { organizationName, websiteUrl, intendedUse };
+  }
+
   // Preserve verified self-service onboarding for allowlisted reviewers without
   // ever assigning those addresses a player or developer role.
   const accountRole: GamezAccountRole = isAdminEmail(email) ? "admin" : role;
@@ -100,8 +125,15 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
         role: accountRole,
         username: accountRole === "player" ? createDefaultPlayerUsername(data.user.id) : null,
       });
-      const affiliateProfileResult = accountRole === "affiliate"
-        ? await database.from("affiliate_profiles").insert({ user_id: data.user.id })
+      const affiliateProfileResult = accountRole === "affiliate" && affiliateApplication
+        ? await database.from("affiliate_profiles").insert({
+          user_id: data.user.id,
+          status: "pending",
+          contact_email: data.user.email?.trim().toLowerCase() ?? email,
+          organization_name: affiliateApplication.organizationName,
+          website_url: affiliateApplication.websiteUrl,
+          intended_use: affiliateApplication.intendedUse,
+        })
         : { error: null };
       const activityResult = profileError || affiliateProfileResult.error
         ? { ok: false as const }
@@ -113,6 +145,18 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
         }
         return json({ error: "Account profile setup could not be completed. Please try registering again." }, 503);
       }
+    }
+
+    if (accountRole === "affiliate" && affiliateApplication) {
+      scheduleAdminNotice({
+        eventKey: `affiliate-application:${data.user.id}:${data.user.created_at ?? new Date().toISOString()}`,
+        subject: "New PlayThox affiliate application",
+        heading: "Affiliate application awaiting review",
+        message: `${affiliateApplication.organizationName} submitted a request for affiliate access. The private review console includes the verified account email and sign-in activity.`,
+        detail: `Public site: ${affiliateApplication.websiteUrl}\nIntended use: ${affiliateApplication.intendedUse}`,
+        actionLabel: "Review affiliate applications",
+        actionPath: "/admin?section=affiliates",
+      });
     }
 
     return json({

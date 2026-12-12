@@ -322,6 +322,12 @@ img { max-width: 100%; }
 .player-auth-form input { width: 100%; min-height: 42px; padding: 0 11px; color: #2e392e; background: #fbfbf7; border: 1px solid #dfe3d8; border-radius: 8px; outline: none; font-size: 12px; }
 .player-auth-form input:focus { border-color: #9db27c; box-shadow: 0 0 0 3px rgba(132, 163, 77, .12); }
 .player-auth-form label small { color: #8a9284; font-size: 8px; font-weight: 500; }
+.player-auth-application-fields { display: grid; gap: 11px; padding: 12px; background: #f7f8f2; border: 1px solid #e8ebe1; border-radius: 10px; }
+.player-auth-application-fields > strong { color: #53644d; font-size: 9px; }
+.player-auth-application-fields label { font-size: 9px; }
+.player-auth-application-fields textarea { width: 100%; min-height: 78px; padding: 9px 10px; resize: vertical; color: #2e392e; background: #fbfbf7; border: 1px solid #dfe3d8; border-radius: 8px; outline: none; font: inherit; font-size: 10px; line-height: 1.5; }
+.player-auth-application-fields textarea:focus { border-color: #9db27c; box-shadow: 0 0 0 3px rgba(132, 163, 77, .12); }
+.player-auth-application-fields small { color: #8a9284; font-size: 8px; font-weight: 500; }
 .player-auth-submit { min-height: 43px; display: flex; align-items: center; justify-content: center; color: #f8f8ef; background: #2e3d31; border: 0; border-radius: 9px; font-size: 11px; font-weight: 800; cursor: pointer; }
 .player-auth-submit:hover { background: #40513f; }
 .player-auth-submit:disabled { opacity: .6; cursor: wait; }

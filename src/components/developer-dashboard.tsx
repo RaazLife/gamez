@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
-import { Archive, ArrowRight, BadgeCheck, BarChart3, CircleUserRound, ClipboardList, Clock3, Code2, Gamepad2, Home, ImagePlus, LayoutDashboard, LoaderCircle, LogOut, Megaphone, Menu, MessageSquareText, Plus, RefreshCw, RotateCcw, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
+import { Archive, ArrowRight, BadgeCheck, BarChart3, Check, CircleUserRound, ClipboardList, Clock3, Code2, Gamepad2, Home, ImagePlus, LayoutDashboard, LoaderCircle, LogOut, Megaphone, Menu, MessageSquareText, Plus, RefreshCw, RotateCcw, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { DeveloperAccountPage } from "@/components/developer-account-page";
@@ -36,12 +36,14 @@ type GameAnalytics = {
   customEvents?: Array<{ name: string; events30d: number }>;
 };
 type GameVersion = { versionNumber: number; sourceType: "hosted" | "uploaded"; releasedAt: string; launchUrl: string | null };
+type DeveloperAffiliatePermission = { status: "active" | "revoked" | "not_enabled"; consentedAt: string | null; revokedAt: string | null };
 type DeveloperGame = {
   id: string;
   slug: string;
   title: string;
   coverUrl: string | null;
   developerAdsInterest: boolean;
+  affiliatePermission: DeveloperAffiliatePermission;
   sourceType: "hosted" | "uploaded";
   currentVersionNumber: number;
   hasPendingArtwork: boolean;
@@ -179,6 +181,8 @@ export function DeveloperDashboard({ initialSection = "overview" }: { initialSec
   const [busyId, setBusyId] = useState("");
   const [claimBusy, setClaimBusy] = useState(false);
   const [rightsConfirmed, setRightsConfirmed] = useState<Record<string, boolean>>({});
+  const [affiliateRightsConfirmed, setAffiliateRightsConfirmed] = useState<Record<string, boolean>>({});
+  const [affiliateTermsAccepted, setAffiliateTermsAccepted] = useState<Record<string, boolean>>({});
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [profileStatus, setProfileStatus] = useState<DeveloperProfileStatus | "loading" | "error">("loading");
@@ -416,6 +420,65 @@ export function DeveloperDashboard({ initialSection = "overview" }: { initialSec
       await loadDashboard(user.id);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not save your monetization interest.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function enableAffiliateDistribution(game: DeveloperGame) {
+    if (!user || busyId) return;
+    if (!affiliateRightsConfirmed[game.id] || !affiliateTermsAccepted[game.id]) {
+      setErrorMessage("Confirm game rights and accept the title-specific affiliate distribution terms before enabling this game.");
+      return;
+    }
+
+    setBusyId(`affiliate:${game.id}`);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const response = await fetch(`/api/developers/games/${encodeURIComponent(game.id)}/affiliate-permission`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          rightsConfirmed: true,
+          termsAccepted: true,
+          externalEmbedAllowed: true,
+          affiliateDistributionAllowed: true,
+        }),
+        cache: "no-store",
+      });
+      const body = await readBody(response);
+      if (!response.ok) throw new Error(body.error || "Could not enable affiliate distribution for this title.");
+      setAffiliateRightsConfirmed((current) => ({ ...current, [game.id]: false }));
+      setAffiliateTermsAccepted((current) => ({ ...current, [game.id]: false }));
+      setStatusMessage(`“${game.title}” can now appear in the eligible affiliate catalog.`);
+      await loadDashboard(user.id);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not enable affiliate distribution for this title.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function revokeAffiliateDistribution(game: DeveloperGame) {
+    if (!user || busyId) return;
+    const confirmed = window.confirm(`Remove “${game.title}” from the affiliate catalog and disable its approved affiliate embed? You can enable it again later by accepting the title-specific terms.`);
+    if (!confirmed) return;
+
+    setBusyId(`affiliate:${game.id}`);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const response = await fetch(`/api/developers/games/${encodeURIComponent(game.id)}/affiliate-permission`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const body = await readBody(response);
+      if (!response.ok) throw new Error(body.error || "Could not revoke affiliate distribution for this title.");
+      setStatusMessage(`Affiliate distribution for “${game.title}” is revoked. The title is no longer listed for affiliates.`);
+      await loadDashboard(user.id);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not revoke affiliate distribution for this title.");
     } finally {
       setBusyId("");
     }
@@ -776,6 +839,25 @@ export function DeveloperDashboard({ initialSection = "overview" }: { initialSec
                   </button>
                 </div>
               </div>
+
+              <section className="developer-affiliate-permission" aria-label={`${game.title} affiliate distribution permission`}>
+                <div className="developer-affiliate-permission-heading"><span className="developer-affiliate-permission-icon"><ShieldCheck size={15} aria-hidden="true" /></span><div><span className="article-index">OPTIONAL · TITLE-SPECIFIC PERMISSION</span><strong>Affiliate distribution and embedding</strong><p>Choose whether this published game may appear in the eligible affiliate catalog.</p></div></div>
+                {game.affiliatePermission.status === "active" ? (
+                  <div className="developer-affiliate-permission-active">
+                    <span><BadgeCheck size={14} aria-hidden="true" /> Listed for approved affiliates</span>
+                    <small>Permission recorded {game.affiliatePermission.consentedAt ? formatDate(game.affiliatePermission.consentedAt) : "with the current terms"}. This remains limited to a live, licensed release and an approved developer account.</small>
+                    <button className="button button-quiet" type="button" onClick={() => void revokeAffiliateDistribution(game)} disabled={Boolean(busyId)}>{busyId === `affiliate:${game.id}` ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />} Revoke affiliate permission</button>
+                  </div>
+                ) : (
+                  <div className="developer-affiliate-permission-form">
+                    <span className="developer-affiliate-permission-off">{game.affiliatePermission.status === "revoked" ? "Permission revoked · not listed" : "Not listed for affiliates"}</span>
+                    <p>Approved affiliate accounts can discover and embed this game only after you give title-specific consent. Your account must remain approved and the game must remain published under its signed PlayThox license.</p>
+                    <label><input type="checkbox" checked={affiliateRightsConfirmed[game.id] ?? false} disabled={Boolean(busyId)} onChange={(event) => { const checked = event.currentTarget.checked; setAffiliateRightsConfirmed((current) => ({ ...current, [game.id]: checked })); }} /><span>I own or control the rights to this game and have authority to allow its external embedding and affiliate distribution.</span></label>
+                    <label><input type="checkbox" checked={affiliateTermsAccepted[game.id] ?? false} disabled={Boolean(busyId)} onChange={(event) => { const checked = event.currentTarget.checked; setAffiliateTermsAccepted((current) => ({ ...current, [game.id]: checked })); }} /><span>I accept the title-specific PlayThox Affiliate Distribution and External Embedding Terms v1. This permission is revocable. No commission, earnings, or payout is active or promised by accepting it.</span></label>
+                    <button className="button button-primary" type="button" onClick={() => void enableAffiliateDistribution(game)} disabled={Boolean(busyId) || !affiliateRightsConfirmed[game.id] || !affiliateTermsAccepted[game.id]}>{busyId === `affiliate:${game.id}` ? <LoaderCircle className="admin-spinner" size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} Enable for affiliates</button>
+                  </div>
+                )}
+              </section>
 
               <section className="developer-engagement-report" aria-label={`${game.title} player engagement report`}>
                 <div className="developer-engagement-heading"><div><span className="article-index">PLAYER ENGAGEMENT</span><strong>How players respond</strong></div><span>{game.engagement.feedbackCount} written</span></div>

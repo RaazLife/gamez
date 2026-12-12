@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Archive, ArrowUpRight, Building2, Check, CircleUserRound, ClipboardList, Clock3, Download, Eye, Gamepad2, Home, Image as ImageIcon, LayoutDashboard, LoaderCircle, LogIn, LogOut, Megaphone, Menu, RefreshCw, RotateCcw, ShieldCheck, UserRoundCheck, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AdminDeveloperApplications, AdminDeveloperList, AdminPlayerList } from "@/components/admin-directories";
+import { AdminAffiliateApplications } from "@/components/admin-affiliate-applications";
 import { BrandLogo } from "@/components/brand-logo";
 import { GameBuildPreview } from "@/components/game-build-preview";
 import { useCallback, useEffect, useState } from "react";
@@ -130,6 +131,7 @@ const adminNavigation: Array<{ section: AdminSection; label: string; icon: Lucid
   { section: "overview", label: "Overview", icon: LayoutDashboard },
   { section: "submissions", label: "Game submissions", icon: ClipboardList },
   { section: "developers", label: "Developer applicants", icon: UserRoundCheck },
+  { section: "affiliates", label: "Affiliate applicants", icon: ShieldCheck },
   { section: "developer-accounts", label: "Developer accounts", icon: Building2 },
   { section: "players", label: "Player directory", icon: Gamepad2 },
   { section: "profile", label: "Admin profile", icon: CircleUserRound },
@@ -139,6 +141,7 @@ const adminSectionCopy: Record<AdminSection, { title: string; description: strin
   overview: { title: "Overview", description: "A snapshot of your review queue, published projects, and account tools." },
   submissions: { title: "Game submissions", description: "Review incoming games, releases, artwork, and publication readiness." },
   developers: { title: "Developer applicants", description: "Review developer applications and proposed profile changes." },
+  affiliates: { title: "Affiliate applicants", description: "Review affiliate applications and control access to their dashboard and API." },
   "developer-accounts": { title: "Developer accounts", description: "Inspect developer account status and private sign-in details." },
   players: { title: "Player directory", description: "Search player accounts and review account activity." },
   profile: { title: "Admin profile", description: "Review your own allowlisted admin account and sign-in information." },
@@ -738,6 +741,8 @@ export function AdminDashboard({ initialSection = "overview" }: { initialSection
             </section>
           ) : section === "developers" ? (
             <AdminDeveloperApplications onSessionExpired={handleDirectorySessionExpired} />
+          ) : section === "affiliates" ? (
+            <AdminAffiliateApplications onSessionExpired={handleDirectorySessionExpired} />
           ) : section === "developer-accounts" ? (
             <AdminDeveloperList onSessionExpired={handleDirectorySessionExpired} />
           ) : section === "players" ? (

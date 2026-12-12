@@ -42,7 +42,7 @@ function safeActionUrl(path: string | undefined) {
   }
 }
 
-async function sendWorkflowNotice(notice: WorkflowNotice, audience: "developer" | "admin"): Promise<EmailDeliveryStatus> {
+async function sendWorkflowNotice(notice: WorkflowNotice, audience: "developer" | "affiliate" | "admin"): Promise<EmailDeliveryStatus> {
   const recipient = notice.to?.trim().toLowerCase() ?? "";
   if (!isValidAccountEmail(recipient)) return "skipped";
 
@@ -55,7 +55,11 @@ async function sendWorkflowNotice(notice: WorkflowNotice, audience: "developer" 
 
   const detail = notice.detail?.trim() ?? "";
   const actionUrl = safeActionUrl(notice.actionPath);
-  const audienceLabel = audience === "admin" ? "PLAYTHOX · REVIEW TEAM" : "PLAYTHOX · DEVELOPER UPDATE";
+  const audienceLabel = audience === "admin"
+    ? "PLAYTHOX · REVIEW TEAM"
+    : audience === "affiliate"
+      ? "PLAYTHOX · AFFILIATE UPDATE"
+      : "PLAYTHOX · DEVELOPER UPDATE";
   const text = [
     notice.heading,
     "",
@@ -111,6 +115,16 @@ export function scheduleDeveloperNotice(notice: WorkflowNotice) {
       await sendDeveloperNotice(notice);
     } catch {
       console.warn("[workflow-email] scheduled developer notice failed unexpectedly.");
+    }
+  });
+}
+
+export function scheduleAffiliateNotice(notice: WorkflowNotice) {
+  after(async () => {
+    try {
+      await sendWorkflowNotice(notice, "affiliate");
+    } catch {
+      console.warn("[workflow-email] scheduled affiliate notice failed unexpectedly.");
     }
   });
 }
