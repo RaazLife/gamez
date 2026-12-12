@@ -22,18 +22,33 @@ import { PartnerGameFrame } from "@/components/partner-game-frame";
 import type { GameAdBreakRequest } from "@/lib/game-ad-break";
 import { PlayerAccountPanel, PlayerSessionProvider, usePlayerSession } from "@/components/player-session";
 
-type ArcadeGameProps = { game: Game; autoStart?: boolean; promotedGame?: Game | null };
+type ArcadeGameProps = {
+  game: Game;
+  autoStart?: boolean;
+  promotedGame?: Game | null;
+  playerFeaturesEnabled?: boolean;
+  showPlayerAccountPanel?: boolean;
+  showHousePromotion?: boolean;
+};
 
 type PlayableProps = {
   game: Game;
   autoStart?: boolean;
+  playerFeaturesEnabled?: boolean;
   onLoadingChange?: (loading: boolean) => void;
   onAdBreakRequest?: (request: GameAdBreakRequest) => void;
 };
 
 const HOUSE_PROMOTION_COOLDOWN_MS = 60_000;
 
-export function ArcadeGame({ game, autoStart = false, promotedGame = null }: ArcadeGameProps) {
+export function ArcadeGame({
+  game,
+  autoStart = false,
+  promotedGame = null,
+  playerFeaturesEnabled = true,
+  showPlayerAccountPanel = true,
+  showHousePromotion = true,
+}: ArcadeGameProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const activeHouseBreakRef = useRef<GameAdBreakRequest | null>(null);
   const lastHouseBreakAtRef = useRef(0);
@@ -44,14 +59,14 @@ export function ArcadeGame({ game, autoStart = false, promotedGame = null }: Arc
 
   const handleAdBreakRequest = useCallback((request: GameAdBreakRequest) => {
     const now = Date.now();
-    if (!promotedGame || activeHouseBreakRef.current || now - lastHouseBreakAtRef.current < HOUSE_PROMOTION_COOLDOWN_MS) {
+    if (!promotedGame || activeHouseBreakRef.current || !showHousePromotion || now - lastHouseBreakAtRef.current < HOUSE_PROMOTION_COOLDOWN_MS) {
       request.respond("unavailable");
       return;
     }
     lastHouseBreakAtRef.current = now;
     activeHouseBreakRef.current = request;
     setActiveHouseBreak(request);
-  }, [promotedGame]);
+  }, [promotedGame, showHousePromotion]);
 
   const closeHouseAdBreak = useCallback(() => {
     const request = activeHouseBreakRef.current;
@@ -94,7 +109,8 @@ export function ArcadeGame({ game, autoStart = false, promotedGame = null }: Arc
     <PlayerSessionProvider
       gameSlug={game.slug}
       gameMode={game.mode}
-      supportsProgress={game.mode !== null || Boolean(game.source)}
+      supportsProgress={playerFeaturesEnabled && (game.mode !== null || Boolean(game.source))}
+      playerFeaturesEnabled={playerFeaturesEnabled}
     >
       <div className={`arcade-window arcade-window-${game.mode ?? "external"}`} ref={frameRef}>
         <div className="arcade-topbar">
@@ -107,24 +123,24 @@ export function ArcadeGame({ game, autoStart = false, promotedGame = null }: Arc
           </div>
         </div>
         <div className={`arcade-playfield arcade-playfield-${game.mode ?? "external"}`}>
-          <Playable game={game} autoStart={autoStart} onLoadingChange={setPartnerFrameLoading} onAdBreakRequest={handleAdBreakRequest} />
+          <Playable game={game} autoStart={autoStart} playerFeaturesEnabled={playerFeaturesEnabled} onLoadingChange={setPartnerFrameLoading} onAdBreakRequest={handleAdBreakRequest} />
           <BrandWatermark variant="frame" animated={watermarkIntroActive || partnerFrameLoading} />
-          {activeHouseBreak && promotedGame && <HouseAdBreak game={promotedGame} placement={activeHouseBreak.placement} onContinue={closeHouseAdBreak} />}
+          {showHousePromotion && activeHouseBreak && promotedGame && <HouseAdBreak game={promotedGame} placement={activeHouseBreak.placement} onContinue={closeHouseAdBreak} />}
         </div>
-        <PlayerHousePromotion game={promotedGame} />
+        {showHousePromotion && <PlayerHousePromotion game={promotedGame} />}
         {fullscreen && <button className="arcade-fullscreen-exit" type="button" onClick={() => { void toggleFullscreen(); }} aria-label="Exit full screen"><X size={15} aria-hidden="true" /><span>Exit</span></button>}
         <div className="arcade-footbar">
           <span><Keyboard size={14} aria-hidden="true" /> {game.controls}</span>
           <span className="arcade-foot-note"><span className="arcade-foot-dot" /> No install. Just play.</span>
         </div>
       </div>
-      <PlayerAccountPanel />
+      {showPlayerAccountPanel && <PlayerAccountPanel />}
     </PlayerSessionProvider>
   );
 }
 
-function Playable({ game, autoStart = false, onLoadingChange, onAdBreakRequest }: PlayableProps) {
-  if (game.source) return <PartnerGameFrame game={game} autoStart={autoStart} onLoadingChange={onLoadingChange} onAdBreakRequest={onAdBreakRequest} />;
+function Playable({ game, autoStart = false, playerFeaturesEnabled = true, onLoadingChange, onAdBreakRequest }: PlayableProps) {
+  if (game.source) return <PartnerGameFrame game={game} autoStart={autoStart} playerFeaturesEnabled={playerFeaturesEnabled} onLoadingChange={onLoadingChange} onAdBreakRequest={onAdBreakRequest} />;
 
   switch (game.mode) {
     case "lane":

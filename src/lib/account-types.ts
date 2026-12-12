@@ -1,2 +1,2 @@
-export type GamezAccountRole = "admin" | "developer" | "player";
+export type GamezAccountRole = "admin" | "developer" | "affiliate" | "player";
 export type SelfServiceRole = Exclude<GamezAccountRole, "admin">;

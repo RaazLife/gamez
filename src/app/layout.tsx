@@ -4,6 +4,7 @@ import { PwaServiceWorker } from "@/components/pwa-service-worker";
 import { siteUrl } from "@/lib/games";
 import "./globals.css";
 import "./partners.css";
+import "./affiliates.css";
 import "./admin-control-panel.css";
 
 export const metadata: Metadata = {

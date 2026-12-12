@@ -21,6 +21,11 @@ function roleMismatchMessage(role: GamezAccountRole, expected: GamezAccountRole)
       ? "This email is not registered for developer access."
       : "This email is registered as a developer account. Use the developer portal instead.";
   }
+  if (role === "affiliate") {
+    return expected === "affiliate"
+      ? "This email is not registered for affiliate access."
+      : "This email is registered as an affiliate account. Use the affiliate portal instead.";
+  }
   return expected === "player"
     ? "This email is not registered for player access."
     : "This email is registered as a player account. Use the player sign-in instead.";
@@ -33,7 +38,7 @@ async function readStoredRole(database: SupabaseClient, userId: string) {
     .eq("user_id", userId)
     .maybeSingle();
   if (error) return { ok: false as const };
-  if (data?.role === "admin" || data?.role === "developer" || data?.role === "player") {
+  if (data?.role === "admin" || data?.role === "developer" || data?.role === "affiliate" || data?.role === "player") {
     return { ok: true as const, role: data.role as GamezAccountRole };
   }
   return { ok: true as const, role: null };
@@ -112,7 +117,9 @@ export async function ensureAccountRole(
         status: 403,
         error: expectedRole === "developer"
           ? "This account is not registered for developer access. Create a separate developer account first."
-          : "This account is not registered for player access. Create a player account first.",
+          : expectedRole === "affiliate"
+            ? "This account is not registered for affiliate access. Create a separate affiliate account first."
+            : "This account is not registered for player access. Create a player account first.",
       };
     }
   }

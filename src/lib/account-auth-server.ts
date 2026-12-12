@@ -7,6 +7,7 @@ import type { SelfServiceRole } from "@/lib/account-types";
 const accountCookieNames: Record<SelfServiceRole, string> = {
   player: "gamez-player-auth",
   developer: "gamez-developer-auth",
+  affiliate: "gamez-affiliate-auth",
 };
 
 export async function createAccountAuthClient(role: SelfServiceRole) {

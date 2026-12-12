@@ -51,11 +51,14 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
     return json({ error: "Account roles are not ready yet. Apply the latest PlayThox database migration and retry." }, 503);
   }
   if (accountRole !== "admin") {
-    const [profilesReady, activityReady] = await Promise.all([
+    const [profilesReady, activityReady, affiliateProfilesReady] = await Promise.all([
       database.from("account_profiles").select("user_id,username,avatar_id,cover_id").limit(1),
       database.from("account_auth_activity").select("user_id").limit(1),
+      accountRole === "affiliate"
+        ? database.from("affiliate_profiles").select("user_id").limit(1)
+        : Promise.resolve({ error: null }),
     ]);
-    if (profilesReady.error || activityReady.error) {
+    if (profilesReady.error || activityReady.error || affiliateProfilesReady.error) {
       return json({ error: "Account profiles and sign-in activity are not ready yet. Apply the latest PlayThox database migration and retry." }, 503);
     }
   }
@@ -97,10 +100,13 @@ export async function signUpGamezAccount(request: Request, role: SelfServiceRole
         role: accountRole,
         username: accountRole === "player" ? createDefaultPlayerUsername(data.user.id) : null,
       });
-      const activityResult = profileError
+      const affiliateProfileResult = accountRole === "affiliate"
+        ? await database.from("affiliate_profiles").insert({ user_id: data.user.id })
+        : { error: null };
+      const activityResult = profileError || affiliateProfileResult.error
         ? { ok: false as const }
         : await recordAccountAuthActivity(database, request, data.user.id, accountRole, "signup", data.user.created_at ?? new Date().toISOString());
-      if (profileError || !activityResult.ok) {
+      if (profileError || affiliateProfileResult.error || !activityResult.ok) {
         const { error: cleanupError } = await database.auth.admin.deleteUser(data.user.id);
         if (cleanupError) {
           return json({ error: "Your account was created but its profile and sign-in activity could not be set up. Contact PlayThox support to finish setup." }, 503);

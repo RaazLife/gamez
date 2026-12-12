@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   }
 
   const requestedRole = (body as Record<string, unknown>).role;
-  if (requestedRole !== "player" && requestedRole !== "developer") {
+  if (requestedRole !== "player" && requestedRole !== "developer" && requestedRole !== "affiliate") {
     return json({ error: "Choose the account type you are signing in to." }, 400);
   }
   const role: SelfServiceRole = requestedRole;

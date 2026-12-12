@@ -9,6 +9,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const lastModified = new Date("2026-12-09T00:00:00.000Z");
   return [
     { url: siteUrl, lastModified, changeFrequency: "daily", priority: 1 },
+    { url: `${siteUrl}/affiliates`, lastModified, changeFrequency: "monthly", priority: 0.45 },
+    { url: `${siteUrl}/affiliates/docs`, lastModified, changeFrequency: "monthly", priority: 0.35 },
     ...catalogue.map((game, index) => ({
       url: `${siteUrl}/games/${game.slug}`,
       lastModified,
