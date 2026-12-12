@@ -78,7 +78,8 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
   const notificationsRef = useRef<HTMLDivElement | null>(null);
   const accountLabel = role === "developer" ? "Developer" : "Player";
   const accountHref = role === "developer" ? "/developers/account" : "/account";
-  const showMobileNav = pathname === "/" || pathname.startsWith("/games/") || pathname === "/account";
+  const isPlayerDashboardPath = pathname === "/account" || pathname === "/leaderboard" || pathname === "/streaks";
+  const showMobileNav = pathname === "/" || pathname.startsWith("/games/") || isPlayerDashboardPath;
   const value = currentSearch ?? localSearch;
   const unreadCount = readStorageReady
     ? announcements.filter((item) => item.kind !== "trending" && !readNotificationIds.includes(item.id)).length
@@ -356,12 +357,12 @@ export function SiteHeader({ currentSearch, onSearchChange, inputRef, playHref, 
               <Gamepad2 size={20} aria-hidden="true" /><span>My games</span>
             </Link>
             {user ? (
-              <Link className={`mobile-tab${pathname === "/account" ? " mobile-tab-active" : ""}`} href={accountHref} aria-current={pathname === "/account" ? "page" : undefined} onClick={() => dismissMobileSearch(false)}>
+              <Link className={`mobile-tab${isPlayerDashboardPath ? " mobile-tab-active" : ""}`} href={accountHref} aria-current={isPlayerDashboardPath ? "page" : undefined} onClick={() => dismissMobileSearch(false)}>
                 <UserRound size={20} aria-hidden="true" /><span>Account</span>
               </Link>
             ) : (
-              <button className={`mobile-tab${pathname === "/account" ? " mobile-tab-active" : ""}`} type="button" onClick={() => { dismissMobileSearch(false); openAuthDialog("signin"); }} disabled={!client}>
-                <UserRound size={20} aria-hidden="true" /><span>{pathname === "/account" ? "Player account" : "Login"}</span>
+              <button className={`mobile-tab${isPlayerDashboardPath ? " mobile-tab-active" : ""}`} type="button" onClick={() => { dismissMobileSearch(false); openAuthDialog("signin"); }} disabled={!client}>
+                <UserRound size={20} aria-hidden="true" /><span>{isPlayerDashboardPath ? "Player account" : "Login"}</span>
               </button>
             )}
           </nav>

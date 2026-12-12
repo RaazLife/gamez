@@ -1973,3 +1973,486 @@
   .developer-analytics-table td::before { content: attr(data-label); color: #929b8f; font-size: 6px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; }
   .developer-analytics-table td:first-child a { width: 100%; }
 }
+
+/* Player workspace: a responsive, shared shell for profile, activity, streaks, and the public board. */
+.player-dashboard-page { min-height: calc(100vh - 76px); padding-bottom: 0; background: #f4f5ef; }
+.player-dashboard-page .player-dashboard-shell { width: min(100% - 48px, 1380px); padding-top: clamp(20px, 3vw, 34px); padding-bottom: 58px; display: grid; grid-template-columns: 236px minmax(0, 1fr); align-items: start; gap: clamp(18px, 2.4vw, 30px); }
+.player-dashboard-sidebar { position: sticky; top: 94px; min-width: 0; padding: 16px; display: flex; flex-direction: column; gap: 16px; color: #52604f; background: #fffefa; border: 1px solid #e3e7de; border-radius: 16px; box-shadow: 0 8px 25px rgba(42,53,41,.045); }
+.player-dashboard-sidebar-brand { display: flex; align-items: center; gap: 10px; }
+.player-dashboard-sidebar-mark { width: 37px; height: 37px; display: grid; place-items: center; flex: 0 0 auto; color: #d9efad; background: linear-gradient(145deg, #465d45, #293a31); border: 1px solid rgba(45,67,46,.12); border-radius: 12px; }
+.player-dashboard-sidebar-brand > span:last-child { min-width: 0; display: grid; gap: 3px; }
+.player-dashboard-sidebar-brand small { color: #89957f; font-size: 7px; font-weight: 850; letter-spacing: 1px; }
+.player-dashboard-sidebar-brand strong { color: #364535; font-size: 13px; letter-spacing: -.2px; }
+.player-dashboard-account-chip { min-width: 0; padding: 10px 9px; display: flex; align-items: center; gap: 9px; background: #f5f7f1; border: 1px solid #e9ede5; border-radius: 10px; }
+.player-dashboard-account-avatar { width: 32px; height: 32px; display: grid; place-items: center; flex: 0 0 auto; color: #344632; background: linear-gradient(145deg, #def394, #a9ce67); border-radius: 10px; font-size: 13px; font-weight: 850; }
+.player-dashboard-account-copy { min-width: 0; display: grid; gap: 4px; }
+.player-dashboard-account-copy small { color: #8c9783; font-size: 6px; font-weight: 850; letter-spacing: .75px; }
+.player-dashboard-account-copy strong { overflow: hidden; color: #4e5c4a; font-size: 8px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.player-dashboard-nav { display: grid; gap: 14px; }
+.player-dashboard-nav-group { min-width: 0; display: grid; gap: 4px; }
+.player-dashboard-nav-label { padding: 0 8px 3px; color: #9aa292; font-size: 6px; font-weight: 850; letter-spacing: 1px; }
+.player-dashboard-nav-link { min-width: 0; min-height: 39px; padding: 0 9px; display: flex; align-items: center; gap: 9px; color: #7a8675; border: 1px solid transparent; border-radius: 8px; font-size: 9px; font-weight: 720; text-decoration: none; transition: color .16s ease, background .16s ease, border-color .16s ease, transform .16s ease; }
+.player-dashboard-nav-link svg { flex: 0 0 auto; color: #91a178; }
+.player-dashboard-nav-link:hover { color: #42573b; background: #f5f7f1; border-color: #e8ede2; transform: translateX(1px); }
+.player-dashboard-nav-link.is-active { color: #435d35; background: #edf3e5; border-color: #dce8cd; box-shadow: inset 2px 0 #8fb85a; }
+.player-dashboard-nav-link.is-active svg { color: #718e48; }
+.player-dashboard-nav-link:focus-visible, .player-dashboard-signout:focus-visible, .player-dashboard-explore-link:focus-visible, .player-dashboard-refresh:focus-visible { outline: 3px solid rgba(124,174,50,.35); outline-offset: 2px; }
+.player-dashboard-sidebar-footer { margin-top: auto; padding-top: 12px; display: grid; gap: 7px; border-top: 1px solid #edf0e9; }
+.player-dashboard-explore-link { min-height: 36px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #6d7c5a; border-radius: 8px; font-size: 8px; font-weight: 750; }
+.player-dashboard-explore-link:hover { color: #44593b; background: #f5f7f1; }
+.player-dashboard-explore-link > span { display: inline-flex; align-items: center; gap: 7px; }
+.player-dashboard-signout { min-height: 36px; padding: 0 9px; display: flex; align-items: center; gap: 8px; color: #8a6d63; background: transparent; border: 1px solid #efe9e5; border-radius: 8px; font: inherit; font-size: 8px; font-weight: 750; text-align: left; cursor: pointer; }
+.player-dashboard-signout:hover { color: #a34d43; background: #fbf2ef; border-color: #f1ded8; }
+.player-dashboard-signout:disabled { opacity: .58; cursor: wait; }
+.player-dashboard-signout .account-spinner { width: 14px; height: 14px; border: 2px solid rgba(138,109,99,.2); border-top-color: #8a6d63; border-radius: 50%; animation: submission-spin .9s linear infinite; }
+.player-dashboard-signout-error { margin: 0; color: #a64d43; font-size: 8px; line-height: 1.5; }
+.player-dashboard-main { min-width: 0; }
+.player-dashboard-page-heading { margin: 0 0 20px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.player-dashboard-page-heading > div { min-width: 0; }
+.player-dashboard-eyebrow { display: flex; align-items: center; gap: 7px; color: #819071; font-size: 7px; font-weight: 850; letter-spacing: 1.05px; }
+.player-dashboard-eyebrow > span { width: 6px; height: 6px; background: #96b760; border-radius: 50%; box-shadow: 0 0 0 3px rgba(150,183,96,.13); }
+.player-dashboard-page-heading h1 { margin: 7px 0 5px; color: #29362d; font-size: clamp(27px, 3.3vw, 39px); font-weight: 770; letter-spacing: -1.8px; line-height: 1.08; text-wrap: balance; }
+.player-dashboard-page-heading p { max-width: 620px; margin: 0; color: #788274; font-size: 10px; line-height: 1.6; }
+.player-dashboard-private-tag { min-height: 30px; padding: 0 9px; display: inline-flex; align-items: center; flex: 0 0 auto; gap: 6px; color: #6c8253; background: #eef3e6; border: 1px solid #e2ead7; border-radius: 999px; font-size: 7px; font-weight: 750; white-space: nowrap; }
+.player-dashboard-private-tag svg { color: #88a15d; }
+.player-dashboard-footer { margin-top: 0; }
+.player-dashboard-footer .footer-inner { width: min(100% - 48px, 1380px); }
+.player-self-account { margin: 0; }
+.player-self-account .player-profile-banner { align-items: center; }
+.player-self-account .player-self-account-actions .button { min-height: 35px; }
+.player-self-account .player-profile-form-footer { align-items: flex-end; }
+.player-self-account .player-profile-form-footer p { max-width: 470px; font-size: 8px; }
+.player-self-account .player-profile-form-footer .button { min-height: 39px; }
+.player-leaderboard-setting { margin-top: 13px; padding: 12px; display: flex; align-items: flex-start; gap: 10px; color: #607056; background: #f6f8f2; border: 1px solid #e5ebde; border-radius: 10px; cursor: pointer; }
+.player-leaderboard-setting input { width: 18px; height: 18px; margin: 1px 0 0; flex: 0 0 auto; accent-color: #6f9242; cursor: pointer; }
+.player-leaderboard-setting input:disabled { cursor: not-allowed; }
+.player-leaderboard-setting-copy { min-width: 0; display: grid; gap: 4px; }
+.player-leaderboard-setting-copy strong { color: #47573f; font-size: 9px; font-weight: 800; }
+.player-leaderboard-setting-copy small { color: #7e8977; font-size: 8px; line-height: 1.55; }
+.player-self-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.player-self-stats article > small a { display: inline-flex; align-items: center; gap: 3px; color: #607a45; font-weight: 750; }
+.player-self-stats article > small a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+.player-section-heading-icon { width: 37px; height: 37px; display: grid; place-items: center; flex: 0 0 auto; color: #658149; background: #edf3e5; border: 1px solid #e2ebd8; border-radius: 11px; }
+.player-leaderboard-panel { min-width: 0; padding: clamp(15px, 2.4vw, 24px); color: #3d4a3d; background: #fffefa; border: 1px solid #e2e6dd; border-radius: 15px; box-shadow: 0 9px 28px rgba(37,49,40,.04); }
+.player-leaderboard-panel-heading { display: flex; align-items: center; gap: 11px; }
+.player-leaderboard-panel-heading > div:nth-child(2) { min-width: 0; }
+.player-leaderboard-panel-heading h2 { margin: 4px 0 0; color: #354333; font-size: 18px; letter-spacing: -.6px; }
+.player-dashboard-refresh { width: 34px; height: 34px; margin-left: auto; display: grid; place-items: center; color: #73855d; background: #f4f6ef; border: 1px solid #e6eadf; border-radius: 9px; cursor: pointer; }
+.player-dashboard-refresh:hover { color: #496535; background: #edf3e5; }
+.player-dashboard-refresh:disabled { opacity: .55; cursor: wait; }
+.player-leaderboard-explainer { margin: 17px 0 12px; padding: 11px; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 9px; background: #f5f7f1; border: 1px solid #e9ede5; border-radius: 10px; }
+.player-leaderboard-privacy-mark { width: 30px; height: 30px; display: grid; place-items: center; color: #718c4d; background: #e8efdd; border-radius: 9px; }
+.player-leaderboard-explainer p { margin: 0; color: #788274; font-size: 8px; line-height: 1.55; }
+.player-leaderboard-explainer p strong { color: #526548; }
+.player-leaderboard-explainer > a { min-height: 31px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; color: #5b7545; background: #fffefa; border: 1px solid #e5ebde; border-radius: 7px; font-size: 7px; font-weight: 750; white-space: nowrap; }
+.player-leaderboard-explainer > a:hover { background: #edf3e5; }
+.player-leaderboard-list { margin: 0; padding: 0; list-style: none; counter-reset: player-rank; }
+.player-leaderboard-row { min-width: 0; min-height: 65px; padding: 8px 11px; display: grid; grid-template-columns: 36px 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; border-top: 1px solid #edf0e9; }
+.player-leaderboard-row:first-child { border-top: 0; }
+.player-leaderboard-rank { color: #929b8b; font-size: 10px; font-weight: 850; text-align: center; font-variant-numeric: tabular-nums; }
+.player-leaderboard-row.player-leaderboard-rank-1 .player-leaderboard-rank { color: #ad852d; }
+.player-leaderboard-row.player-leaderboard-rank-2 .player-leaderboard-rank { color: #73818a; }
+.player-leaderboard-row.player-leaderboard-rank-3 .player-leaderboard-rank { color: #a66d4f; }
+.player-leaderboard-avatar { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid rgba(55,75,52,.09); border-radius: 12px; box-shadow: 0 4px 10px rgba(45,56,41,.05); font-size: 18px; }
+.player-leaderboard-player, .player-leaderboard-days { min-width: 0; display: grid; gap: 4px; }
+.player-leaderboard-player strong { overflow: hidden; color: #41523d; font-size: 10px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.player-leaderboard-player small, .player-leaderboard-days small { color: #929b8c; font-size: 7px; }
+.player-leaderboard-days { min-width: 84px; justify-items: end; }
+.player-leaderboard-days strong { color: #536f3f; font-size: 14px; font-weight: 820; font-variant-numeric: tabular-nums; }
+.player-dashboard-empty { min-height: 145px; padding: 22px; display: flex; align-items: center; justify-content: center; gap: 9px; color: #7d8877; background: #fafbf7; border: 1px dashed #dfe6d8; border-radius: 11px; font-size: 9px; line-height: 1.6; text-align: center; }
+.player-dashboard-empty-error { min-height: 115px; flex-direction: column; }
+.player-dashboard-empty-error .button { min-height: 34px; padding: 0 11px; font-size: 8px; }
+.player-leaderboard-empty { min-height: 240px; flex-direction: column; }
+.player-leaderboard-empty-icon { width: 44px; height: 44px; display: grid; place-items: center; color: #7e9557; background: #edf3e5; border-radius: 14px; }
+.player-leaderboard-empty h3 { margin: 1px 0 -4px; color: #48583f; font-size: 15px; letter-spacing: -.35px; }
+.player-leaderboard-empty p { max-width: 405px; margin: 0; color: #7d8878; font-size: 8px; line-height: 1.6; }
+.player-leaderboard-empty .button { min-height: 37px; padding: 0 12px; font-size: 8px; }
+.player-leaderboard-footnote { margin: 10px 3px 0; color: #8a9385; font-size: 7px; line-height: 1.6; }
+
+.player-streak-content { min-width: 0; }
+.player-streak-hero { position: relative; min-height: 214px; padding: clamp(19px, 3vw, 28px); display: flex; align-items: center; justify-content: space-between; gap: 22px; overflow: hidden; color: #f5f8ee; background: radial-gradient(ellipse at 83% 13%, rgba(190,225,132,.26), transparent 27%), linear-gradient(124deg, #263d32, #3e5941 62%, #65784b); border: 1px solid rgba(255,255,255,.34); border-radius: 16px; box-shadow: 0 12px 30px rgba(41,58,39,.12); isolation: isolate; }
+.player-streak-hero::after { position: absolute; top: -90px; right: 8%; z-index: -1; width: 265px; height: 265px; content: ""; border: 1px solid rgba(255,255,255,.14); border-radius: 50%; box-shadow: 0 0 0 25px rgba(255,255,255,.035), 0 0 0 52px rgba(255,255,255,.025); }
+.player-streak-hero-copy { min-width: 0; }
+.player-streak-hero-kicker { display: flex; align-items: center; gap: 6px; color: rgba(242,247,231,.78); font-size: 7px; font-weight: 850; letter-spacing: 1px; }
+.player-streak-hero-kicker svg { color: #d7ee91; }
+.player-streak-hero h2 { margin: 9px 0 5px; color: #fff; font-size: clamp(35px, 5vw, 56px); font-weight: 800; letter-spacing: -2.4px; line-height: 1; }
+.player-streak-hero-copy p { max-width: 440px; margin: 0; color: rgba(246,248,239,.78); font-size: 9px; line-height: 1.6; }
+.player-streak-play-link { min-height: 35px; margin-top: 15px; padding: 0 11px; display: inline-flex; align-items: center; gap: 6px; color: #30402e; background: #d8ef9d; border-radius: 8px; font-size: 8px; font-weight: 800; }
+.player-streak-play-link:hover { background: #e4f7b7; }
+.player-streak-flame-art { width: 128px; height: 128px; display: grid; place-items: center; flex: 0 0 auto; color: #f5c86c; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18); border-radius: 37px; box-shadow: inset 0 1px rgba(255,255,255,.15), 0 13px 28px rgba(21,31,24,.17); transform: rotate(5deg); }
+.player-streak-flame-art > svg { position: absolute; margin-top: -42px; color: #ffd77c; filter: drop-shadow(0 3px 6px rgba(237,163,65,.22)); }
+.player-streak-flame-art strong { margin-top: 19px; color: #fff; font-size: 28px; font-weight: 850; letter-spacing: -1px; }
+.player-streak-flame-art span { margin-top: -35px; color: rgba(244,247,233,.72); font-size: 6px; font-weight: 850; letter-spacing: 1px; }
+.player-streak-stats { margin-top: 11px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.player-streak-stats article { min-height: 102px; padding: 13px; display: grid; align-content: start; gap: 6px; background: #fffefa; border: 1px solid #e4e8df; border-radius: 11px; }
+.player-streak-stats article > span { display: flex; align-items: center; gap: 6px; color: #7c8d68; font-size: 6px; font-weight: 850; letter-spacing: .7px; }
+.player-streak-stats article > span svg { color: #87a45a; }
+.player-streak-stats article > strong { color: #394937; font-size: 25px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.player-streak-stats article > small { color: #899282; font-size: 7px; }
+.player-streak-history { margin-top: 12px; padding: 16px; background: #fffefa; border: 1px solid #e3e7de; border-radius: 12px; }
+.player-streak-history-heading { display: flex; align-items: center; gap: 10px; }
+.player-streak-history-heading > div:nth-child(2) { min-width: 0; }
+.player-streak-history-heading h3 { margin: 4px 0 0; color: #43533e; font-size: 13px; letter-spacing: -.3px; }
+.player-streak-today-status { min-height: 26px; margin-left: auto; padding: 0 8px; display: inline-flex; align-items: center; flex: 0 0 auto; gap: 5px; color: #888f82; background: #f2f3ee; border-radius: 999px; font-size: 6px; font-weight: 750; white-space: nowrap; }
+.player-streak-today-status i { width: 5px; height: 5px; background: #b1b6aa; border-radius: 50%; }
+.player-streak-today-status.is-played { color: #5d7843; background: #edf3e5; }
+.player-streak-today-status.is-played i { background: #85a956; box-shadow: 0 0 0 3px rgba(133,169,86,.14); }
+.player-streak-calendar { max-width: 435px; margin: 17px auto 0; }
+.player-streak-weekday-labels, .player-streak-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
+.player-streak-weekday-labels { margin-bottom: 7px; }
+.player-streak-weekday-labels > span { color: #a0a799; font-size: 6px; font-weight: 800; text-align: center; }
+.player-streak-calendar-day { position: relative; aspect-ratio: 1; min-width: 0; display: grid; place-items: center; color: #8a9384; background: #f5f6f1; border: 1px solid #edf0e9; border-radius: 9px; font-size: 8px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.player-streak-calendar-day.is-played { color: #4f6c38; background: #edf4e3; border-color: #dce9cc; }
+.player-streak-calendar-day.is-played i { position: absolute; right: 5px; bottom: 5px; width: 4px; height: 4px; background: #86a955; border-radius: 50%; }
+.player-streak-calendar-day.is-today { outline: 2px solid rgba(123,156,77,.56); outline-offset: 1px; }
+.player-streak-calendar-blank { aspect-ratio: 1; }
+.player-streak-calendar-legend { margin-top: 9px; display: flex; justify-content: center; gap: 15px; color: #899184; font-size: 6px; }
+.player-streak-calendar-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.player-streak-calendar-legend i { width: 7px; height: 7px; background: #f0f2ec; border: 1px solid #e4e9df; border-radius: 3px; }
+.player-streak-calendar-legend i.is-played { background: #dcebc9; border-color: #d0e1bd; }
+.player-streak-last-play { margin-top: 15px; padding-top: 11px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid #edf0e8; }
+.player-streak-last-play > span { color: #939b8e; font-size: 6px; font-weight: 850; letter-spacing: .7px; }
+.player-streak-last-play > strong { color: #64765a; font-size: 8px; font-weight: 750; }
+.player-streak-note { margin-top: 10px; padding: 11px; display: flex; align-items: flex-start; gap: 8px; color: #778273; background: #f2f5ec; border: 1px solid #e4eadb; border-radius: 9px; }
+.player-streak-note svg { flex: 0 0 auto; color: #819b5b; }
+.player-streak-note p { margin: 0; font-size: 7px; line-height: 1.65; }
+.player-streak-error { color: #944d43; background: #fffefa; }
+.player-streak-error > div > p { color: #8a6e66; }
+.player-streak-error .button { min-height: 34px; margin-top: 10px; padding: 0 10px; font-size: 8px; }
+.player-streak-refresh-status { margin: 8px 2px 0; display: flex; align-items: center; gap: 6px; color: #829078; font-size: 7px; }
+
+@media (max-width: 980px) {
+  .player-dashboard-page .player-dashboard-shell { grid-template-columns: 207px minmax(0, 1fr); gap: 17px; }
+  .player-dashboard-sidebar { padding: 13px; }
+  .player-dashboard-nav-link { min-height: 37px; padding: 0 7px; font-size: 8px; }
+  .player-self-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .player-leaderboard-explainer { grid-template-columns: 30px minmax(0, 1fr); }
+  .player-leaderboard-explainer > a { grid-column: 2; justify-self: start; }
+}
+@media (max-width: 760px) {
+  .player-dashboard-page .player-dashboard-shell { width: min(100% - 36px, 720px); padding-top: 14px; padding-bottom: 100px; grid-template-columns: minmax(0, 1fr); gap: 13px; }
+  .player-dashboard-sidebar { position: relative; top: auto; padding: 10px; gap: 9px; }
+  .player-dashboard-sidebar-brand { display: none; }
+  .player-dashboard-account-chip { padding: 7px 8px; }
+  .player-dashboard-account-avatar { width: 29px; height: 29px; border-radius: 9px; }
+  .player-dashboard-account-copy small { font-size: 6px; }
+  .player-dashboard-nav { display: flex; gap: 0; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
+  .player-dashboard-nav-group { display: contents; }
+  .player-dashboard-nav-label { display: none; }
+  .player-dashboard-nav-link { min-height: 38px; padding: 0 9px; flex: 0 0 auto; gap: 6px; font-size: 8px; }
+  .player-dashboard-sidebar-footer { padding-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .player-dashboard-signout, .player-dashboard-explore-link { min-height: 34px; }
+  .player-dashboard-signout-error { grid-column: 1 / -1; }
+  .player-dashboard-page-heading { margin-bottom: 14px; }
+  .player-dashboard-footer .footer-inner { width: min(100% - 36px, 720px); }
+  .player-streak-hero { min-height: 190px; }
+  .player-streak-flame-art { width: 106px; height: 106px; border-radius: 30px; }
+  .player-streak-flame-art > svg { width: 37px; margin-top: -35px; }
+  .player-streak-flame-art strong { margin-top: 17px; font-size: 24px; }
+  .player-streak-flame-art span { margin-top: -30px; }
+}
+@media (max-width: 560px) {
+  .player-dashboard-page .player-dashboard-shell { width: calc(100% - 30px); padding-top: 10px; padding-bottom: calc(100px + env(safe-area-inset-bottom)); gap: 10px; }
+  .player-dashboard-sidebar { padding: 8px; border-radius: 12px; }
+  .player-dashboard-account-chip { display: none; }
+  .player-dashboard-nav { margin: 0 -1px; }
+  .player-dashboard-nav-link { min-height: 35px; padding: 0 8px; gap: 5px; border-radius: 7px; font-size: 7px; }
+  .player-dashboard-nav-link svg { width: 13px; height: 13px; }
+  .player-dashboard-sidebar-footer { padding-top: 7px; }
+  .player-dashboard-explore-link, .player-dashboard-signout { min-height: 32px; font-size: 7px; }
+  .player-dashboard-page-heading { align-items: flex-start; flex-direction: column; gap: 7px; margin-bottom: 11px; }
+  .player-dashboard-eyebrow { font-size: 6px; }
+  .player-dashboard-page-heading h1 { margin: 6px 0 4px; font-size: clamp(25px, 8vw, 33px); letter-spacing: -1.2px; }
+  .player-dashboard-page-heading p { font-size: 8px; }
+  .player-dashboard-private-tag { min-height: 25px; font-size: 6px; }
+  .player-dashboard-footer .footer-inner { width: calc(100% - 30px); min-height: 65px; gap: 8px; }
+  .player-dashboard-footer .footer-inner > p { display: none; }
+  .player-self-account { padding: 12px 10px; border-radius: 13px; }
+  .player-self-account .player-profile-banner { min-height: 0; padding: 14px 11px 34px; align-items: flex-start; flex-direction: column; gap: 10px; border-radius: 12px; }
+  .player-self-account .player-profile-banner-identity { align-items: flex-start; gap: 9px; }
+  .player-self-account .player-profile-avatar { width: 48px; height: 48px; border-width: 2px; border-radius: 14px; font-size: 24px; }
+  .player-self-account .player-profile-banner-copy .player-self-account-eyebrow { font-size: 5px; letter-spacing: .5px; }
+  .player-self-account .player-profile-banner-copy h2 { margin: 6px 0 4px; font-size: clamp(18px, 6vw, 23px); letter-spacing: -.7px; overflow-wrap: anywhere; }
+  .player-self-account .player-profile-banner-copy p { font-size: 7px; }
+  .player-self-account .player-self-account-actions { width: auto; position: absolute; right: 9px; bottom: 6px; }
+  .player-self-account .player-self-account-actions .button { min-height: 27px; padding: 0 7px; font-size: 7px; }
+  .player-self-account .player-profile-cover-label { right: 8px; bottom: 39px; font-size: 5px; }
+  .player-self-account .player-self-profile { margin-top: 10px; padding: 11px 9px; }
+  .player-self-account .player-profile-form-grid { grid-template-columns: 1fr; }
+  .player-self-account .player-profile-form-footer { align-items: stretch; flex-direction: column; }
+  .player-self-account .player-profile-form-footer .button { width: 100%; justify-content: center; }
+  .player-leaderboard-setting { padding: 9px; gap: 8px; }
+  .player-leaderboard-setting-copy strong { font-size: 8px; }
+  .player-leaderboard-setting-copy small { font-size: 7px; }
+  .player-self-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .player-self-stats article { min-height: 86px; padding: 9px 7px; }
+  .player-self-stats article > span { font-size: 5px; letter-spacing: .35px; }
+  .player-self-stats article > span svg { width: 11px; height: 11px; }
+  .player-self-stats article > strong { font-size: 21px; }
+  .player-self-stats article > small { font-size: 6px; }
+  .player-self-lists { grid-template-columns: 1fr; gap: 8px; }
+  .player-leaderboard-panel { padding: 12px 9px; border-radius: 12px; }
+  .player-leaderboard-panel-heading { gap: 8px; }
+  .player-section-heading-icon { width: 32px; height: 32px; border-radius: 9px; }
+  .player-leaderboard-panel-heading h2 { font-size: 15px; }
+  .player-leaderboard-explainer { margin-top: 12px; padding: 8px; grid-template-columns: 27px minmax(0, 1fr); gap: 7px; }
+  .player-leaderboard-privacy-mark { width: 27px; height: 27px; }
+  .player-leaderboard-explainer p { font-size: 7px; }
+  .player-leaderboard-explainer > a { min-height: 28px; font-size: 6px; }
+  .player-leaderboard-row { min-height: 58px; padding: 7px 3px; grid-template-columns: 26px 34px minmax(0, 1fr) auto; gap: 7px; }
+  .player-leaderboard-rank { font-size: 8px; }
+  .player-leaderboard-avatar { width: 32px; height: 32px; border-radius: 10px; font-size: 15px; }
+  .player-leaderboard-player strong { font-size: 8px; }
+  .player-leaderboard-player small, .player-leaderboard-days small { font-size: 6px; }
+  .player-leaderboard-days { min-width: 64px; }
+  .player-leaderboard-days strong { font-size: 12px; }
+  .player-dashboard-empty { min-height: 120px; padding: 14px; font-size: 8px; }
+  .player-leaderboard-empty { min-height: 205px; }
+  .player-leaderboard-empty h3 { font-size: 13px; }
+  .player-leaderboard-empty p { font-size: 7px; }
+  .player-leaderboard-empty .button { min-height: 34px; padding: 0 9px; font-size: 7px; }
+  .player-leaderboard-footnote { font-size: 6px; }
+  .player-streak-hero { min-height: 168px; padding: 15px 12px; gap: 9px; border-radius: 12px; }
+  .player-streak-hero::after { right: -105px; top: -75px; }
+  .player-streak-hero-kicker { font-size: 5px; letter-spacing: .65px; }
+  .player-streak-hero h2 { font-size: clamp(31px, 10vw, 42px); letter-spacing: -1.8px; }
+  .player-streak-hero-copy p { max-width: 245px; font-size: 7px; }
+  .player-streak-play-link { min-height: 31px; margin-top: 11px; padding: 0 8px; font-size: 7px; }
+  .player-streak-flame-art { width: 73px; height: 73px; border-radius: 22px; }
+  .player-streak-flame-art > svg { width: 28px; height: 28px; margin-top: -24px; }
+  .player-streak-flame-art strong { margin-top: 12px; font-size: 19px; }
+  .player-streak-flame-art span { margin-top: -21px; font-size: 5px; }
+  .player-streak-stats { gap: 6px; }
+  .player-streak-stats article { min-height: 83px; padding: 8px 6px; gap: 5px; border-radius: 9px; }
+  .player-streak-stats article > span { gap: 4px; font-size: 5px; letter-spacing: .35px; }
+  .player-streak-stats article > span svg { width: 12px; height: 12px; }
+  .player-streak-stats article > strong { font-size: 20px; }
+  .player-streak-stats article > small { font-size: 6px; line-height: 1.4; }
+  .player-streak-history { margin-top: 8px; padding: 11px 9px; border-radius: 10px; }
+  .player-streak-history-heading { gap: 7px; }
+  .player-streak-history-heading .article-index { font-size: 5px; }
+  .player-streak-history-heading h3 { font-size: 10px; }
+  .player-streak-today-status { min-height: 23px; padding: 0 6px; font-size: 5px; }
+  .player-streak-calendar { margin-top: 13px; }
+  .player-streak-weekday-labels, .player-streak-calendar-grid { gap: 5px; }
+  .player-streak-weekday-labels { margin-bottom: 5px; }
+  .player-streak-weekday-labels > span { font-size: 5px; }
+  .player-streak-calendar-day { border-radius: 7px; font-size: 7px; }
+  .player-streak-calendar-day.is-played i { right: 3px; bottom: 3px; width: 3px; height: 3px; }
+  .player-streak-calendar-legend { gap: 9px; font-size: 5px; }
+  .player-streak-last-play { margin-top: 12px; padding-top: 9px; }
+  .player-streak-last-play > span { font-size: 5px; }
+  .player-streak-last-play > strong { font-size: 6px; text-align: right; }
+  .player-streak-note { padding: 8px; }
+  .player-streak-note p { font-size: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-dashboard-nav-link, .player-dashboard-signout, .player-dashboard-explore-link { transition: none; }
+}
+
+/* Keep the account workspace readable and comfortable at both desktop and touch sizes. */
+.player-dashboard-account-copy small { font-size: 9px; }
+.player-dashboard-account-copy strong { font-size: 11px; }
+.player-dashboard-nav-label { font-size: 9px; }
+.player-dashboard-nav-link { min-height: 42px; font-size: 12px; }
+.player-dashboard-explore-link, .player-dashboard-signout { min-height: 42px; font-size: 11px; }
+.player-dashboard-signout-error { font-size: 11px; }
+.player-dashboard-eyebrow { font-size: 9px; }
+.player-dashboard-page-heading p { font-size: 13px; }
+.player-dashboard-private-tag { min-height: 34px; font-size: 10px; }
+.player-self-account .player-profile-banner-copy .player-self-account-eyebrow { font-size: 9px; }
+.player-self-account .player-profile-banner-copy p { font-size: 12px; }
+.player-self-account .player-profile-cover-label { font-size: 9px; }
+.player-self-account .player-self-account-actions .button { min-height: 40px; font-size: 11px; }
+.player-self-account .player-profile-editor-note { font-size: 13px; }
+.player-self-account .player-profile-form-grid .form-field { font-size: 13px; }
+.player-self-account .player-profile-form-grid .form-field > span small,
+.player-self-account .player-profile-form-grid .form-field > small { font-size: 11px; }
+.player-self-account .player-profile-form-grid input,
+.player-self-account .player-username-input input { min-height: 44px; font-size: 14px; }
+.player-self-account .player-username-input > span { font-size: 14px; }
+.player-self-account .player-avatar-picker legend,
+.player-self-account .player-cover-picker legend { font-size: 13px; }
+.player-self-account .player-avatar-option { min-height: 86px; font-size: 11px; }
+.player-self-account .player-cover-option-copy strong { font-size: 13px; }
+.player-self-account .player-cover-option-copy small { font-size: 10px; }
+.player-leaderboard-setting-copy strong { font-size: 12px; }
+.player-leaderboard-setting-copy small { font-size: 12px; }
+.player-self-account .player-profile-form-footer p { font-size: 11px; }
+.player-self-account .player-profile-form-footer .button { min-height: 44px; font-size: 12px; }
+.player-self-profile-grid span { font-size: 11px; }
+.player-self-profile-grid strong { font-size: 12px; }
+.account-auth-activity-event-title { font-size: 11px; }
+.account-auth-event-title { font-size: 11px; }
+.account-auth-event dl > div { font-size: 10px; }
+.account-auth-event > p,
+.account-auth-event details summary,
+.account-auth-activity-note { font-size: 10px; }
+.account-auth-event details code { font-size: 9px; }
+.player-self-stats article > span { font-size: 9px; }
+.player-self-stats article > small { font-size: 11px; }
+.player-self-game-copy strong { font-size: 12px; }
+.player-self-game-copy > span,
+.player-self-game-list > li > a,
+.player-self-save-actions > a { font-size: 10px; }
+.player-self-account-note p { font-size: 10px; }
+.player-leaderboard-panel-heading .article-index,
+.player-leaderboard-empty .article-index,
+.player-streak-history-heading .article-index { font-size: 9px; }
+.player-leaderboard-explainer p { font-size: 12px; }
+.player-leaderboard-explainer > a { min-height: 38px; font-size: 11px; }
+.player-leaderboard-rank { font-size: 12px; }
+.player-leaderboard-player strong { font-size: 14px; }
+.player-leaderboard-player small,
+.player-leaderboard-days small { font-size: 10px; }
+.player-leaderboard-days strong { font-size: 17px; }
+.player-dashboard-empty { font-size: 12px; }
+.player-dashboard-empty-error .button,
+.player-leaderboard-empty .button { min-height: 42px; font-size: 11px; }
+.player-leaderboard-empty h3 { font-size: 18px; }
+.player-leaderboard-empty p { font-size: 12px; }
+.player-leaderboard-footnote { font-size: 11px; }
+.player-streak-hero-kicker { font-size: 9px; }
+.player-streak-hero-copy p { font-size: 13px; }
+.player-streak-play-link { min-height: 42px; font-size: 11px; }
+.player-streak-stats article > span { font-size: 9px; }
+.player-streak-stats article > small { font-size: 10px; }
+.player-streak-history-heading h3 { font-size: 16px; }
+.player-streak-today-status { min-height: 32px; font-size: 9px; }
+.player-streak-weekday-labels > span,
+.player-streak-calendar-legend { font-size: 9px; }
+.player-streak-calendar-day { font-size: 12px; }
+.player-streak-last-play > span { font-size: 9px; }
+.player-streak-last-play > strong { font-size: 11px; }
+.player-streak-note p { font-size: 11px; }
+.player-streak-error .button { min-height: 40px; font-size: 11px; }
+.player-streak-refresh-status { font-size: 10px; }
+
+@media (max-width: 760px) {
+  .player-dashboard-sidebar .player-dashboard-account-copy small { font-size: 8px; }
+  .player-dashboard-sidebar .player-dashboard-nav-link { min-height: 42px; font-size: 12px; }
+  .player-dashboard-sidebar-footer .player-dashboard-signout,
+  .player-dashboard-sidebar-footer .player-dashboard-explore-link { min-height: 42px; font-size: 12px; }
+  .player-dashboard-sidebar .player-dashboard-signout-error { font-size: 11px; }
+  .player-dashboard-page-heading p { font-size: 13px; }
+  .player-dashboard-private-tag { min-height: 32px; font-size: 10px; }
+  .player-streak-flame-art { width: 98px; height: 98px; }
+  .player-streak-flame-art > svg { width: 35px; height: 35px; margin-top: -32px; }
+  .player-streak-flame-art strong { margin-top: 16px; font-size: 24px; }
+  .player-streak-flame-art span { margin-top: -28px; font-size: 8px; }
+}
+
+@media (max-width: 560px) {
+  .player-dashboard-page .player-dashboard-shell { width: calc(100% - 28px); }
+  .player-dashboard-sidebar { padding: 8px; }
+  .player-dashboard-sidebar .player-dashboard-nav-link { min-height: 42px; padding: 0 9px; gap: 6px; font-size: 11px; }
+  .player-dashboard-sidebar .player-dashboard-nav-link svg { width: 15px; height: 15px; }
+  .player-dashboard-sidebar-footer .player-dashboard-signout,
+  .player-dashboard-sidebar-footer .player-dashboard-explore-link { min-height: 42px; font-size: 11px; }
+  .player-dashboard-eyebrow { font-size: 8px; }
+  .player-dashboard-page-heading p { font-size: 12px; }
+  .player-dashboard-private-tag { min-height: 30px; font-size: 9px; }
+  .player-self-account .player-profile-banner { padding: 15px 11px 42px; }
+  .player-self-account .player-profile-banner-copy .player-self-account-eyebrow { font-size: 8px; letter-spacing: .45px; }
+  .player-self-account .player-profile-banner-copy p { font-size: 11px; }
+  .player-self-account .player-self-account-actions .button { min-height: 36px; padding: 0 9px; font-size: 11px; }
+  .player-self-account .player-profile-cover-label { right: 9px; bottom: 45px; font-size: 8px; }
+  .player-self-account .player-profile-editor-note { font-size: 12px; }
+  .player-self-account .player-profile-form-grid .form-field { font-size: 13px; }
+  .player-self-account .player-profile-form-grid .form-field > span small,
+  .player-self-account .player-profile-form-grid .form-field > small { font-size: 11px; }
+  .player-self-account .player-profile-form-grid input,
+  .player-self-account .player-username-input input { min-height: 44px; font-size: 16px; }
+  .player-self-account .player-avatar-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .player-self-account .player-avatar-option { min-height: 78px; font-size: 10px; }
+  .player-self-account .player-avatar-option-art { width: 39px; height: 39px; font-size: 21px; }
+  .player-self-account .player-cover-option-copy strong { font-size: 11px; }
+  .player-self-account .player-cover-option-copy small { font-size: 9px; }
+  .player-leaderboard-setting-copy strong,
+  .player-leaderboard-setting-copy small { font-size: 11px; }
+  .player-self-account .player-profile-form-footer p { font-size: 11px; }
+  .player-self-account .player-profile-form-footer .button { min-height: 44px; font-size: 12px; }
+  .player-self-profile-grid span { font-size: 10px; }
+  .player-self-profile-grid strong { font-size: 11px; }
+  .account-auth-activity-heading h3 { font-size: 15px; }
+  .account-auth-event-title { font-size: 11px; }
+  .account-auth-event dl > div,
+  .account-auth-event > p,
+  .account-auth-event details summary,
+  .account-auth-activity-note { font-size: 10px; }
+  .account-auth-event details code { font-size: 9px; }
+  .player-self-stats article { min-height: 96px; }
+  .player-self-stats article > span { font-size: 8px; letter-spacing: .25px; }
+  .player-self-stats article > span svg { width: 13px; height: 13px; }
+  .player-self-stats article > small { font-size: 10px; }
+  .player-self-game-copy strong { font-size: 12px; }
+  .player-self-game-copy > span,
+  .player-self-game-list > li > a,
+  .player-self-save-actions > a { font-size: 10px; }
+  .player-self-game-list > li > a,
+  .player-self-save-actions > a,
+  .player-self-save-actions > button { min-height: 36px; }
+  .player-self-save-actions > button { width: 36px; }
+  .player-self-account-note p { font-size: 10px; }
+  .player-leaderboard-panel { padding: 14px 11px; }
+  .player-leaderboard-explainer { grid-template-columns: 27px minmax(0, 1fr); }
+  .player-leaderboard-explainer p { font-size: 11px; }
+  .player-leaderboard-explainer > a { min-height: 36px; font-size: 10px; }
+  .player-leaderboard-row { grid-template-columns: 28px 36px minmax(0, 1fr) auto; gap: 7px; }
+  .player-leaderboard-rank { font-size: 10px; }
+  .player-leaderboard-avatar { width: 35px; height: 35px; font-size: 16px; }
+  .player-leaderboard-player strong { font-size: 12px; }
+  .player-leaderboard-player small,
+  .player-leaderboard-days small { font-size: 9px; }
+  .player-leaderboard-days { min-width: 64px; }
+  .player-leaderboard-days strong { font-size: 14px; }
+  .player-dashboard-empty { min-height: 140px; padding: 15px; font-size: 11px; }
+  .player-leaderboard-empty h3 { font-size: 16px; }
+  .player-leaderboard-empty p { font-size: 11px; }
+  .player-leaderboard-empty .button { min-height: 42px; font-size: 10px; }
+  .player-leaderboard-footnote { font-size: 10px; }
+  .player-streak-hero { min-height: 174px; padding: 17px 14px; gap: 12px; }
+  .player-streak-hero-kicker { font-size: 8px; letter-spacing: .6px; }
+  .player-streak-hero h2 { font-size: clamp(31px, 10vw, 42px); }
+  .player-streak-hero-copy p { font-size: 11px; }
+  .player-streak-play-link { min-height: 38px; padding: 0 10px; font-size: 10px; }
+  .player-streak-flame-art { width: 70px; height: 70px; border-radius: 20px; }
+  .player-streak-flame-art > svg { width: 25px; height: 25px; margin-top: -22px; }
+  .player-streak-flame-art strong { margin-top: 11px; font-size: 18px; }
+  .player-streak-flame-art span { margin-top: -20px; font-size: 7px; }
+  .player-streak-stats { gap: 6px; }
+  .player-streak-stats article { min-height: 88px; padding: 9px 7px; }
+  .player-streak-stats article > span { gap: 4px; font-size: 7px; letter-spacing: .1px; }
+  .player-streak-stats article > span svg { width: 12px; height: 12px; }
+  .player-streak-stats article > strong { font-size: 20px; }
+  .player-streak-stats article > small { font-size: 9px; line-height: 1.4; }
+  .player-streak-history { margin-top: 10px; padding: 13px 10px; }
+  .player-streak-history-heading { gap: 7px; }
+  .player-streak-history-heading .article-index { font-size: 8px; }
+  .player-streak-history-heading h3 { font-size: 13px; }
+  .player-streak-today-status { min-height: 29px; padding: 0 7px; font-size: 8px; }
+  .player-streak-weekday-labels,
+  .player-streak-calendar-grid { gap: 5px; }
+  .player-streak-weekday-labels > span { font-size: 8px; }
+  .player-streak-calendar-day { border-radius: 7px; font-size: 10px; }
+  .player-streak-calendar-day.is-played i { right: 3px; bottom: 3px; width: 4px; height: 4px; }
+  .player-streak-calendar-legend { gap: 9px; font-size: 8px; }
+  .player-streak-last-play > span { font-size: 8px; }
+  .player-streak-last-play > strong { font-size: 10px; }
+  .player-streak-note { padding: 9px; }
+  .player-streak-note p { font-size: 10px; }
+  .player-streak-error .button { min-height: 38px; font-size: 10px; }
+  .player-streak-refresh-status { font-size: 9px; }
+}
+
+.player-dashboard-page #player-profile-editor,
+.player-dashboard-page #player-account-security,
+.player-dashboard-page #player-game-activity,
+.player-dashboard-page #player-saved-progress { scroll-margin-top: 92px; }
+@media (max-width: 760px) {
+  .player-dashboard-page #player-profile-editor,
+  .player-dashboard-page #player-account-security,
+  .player-dashboard-page #player-game-activity,
+  .player-dashboard-page #player-saved-progress { scroll-margin-top: 76px; }
+}

@@ -11,12 +11,13 @@ const arcade = read("src/components/arcade-game.tsx");
 const partnerFrame = read("src/components/partner-game-frame.tsx");
 const releaseMigration = read("supabase/migrations/20261211030937_add_public_game_release_info_rpc.sql");
 
-test("mobile site navigation keeps player login and developer games separate", () => {
-  assert.match(header, /pathname === "\/" \|\| pathname\.startsWith\("\/games\/"\) \|\| pathname === "\/account"/);
+test("mobile site navigation keeps player login, dashboard routes, and developer games separate", () => {
+  assert.match(header, /const isPlayerDashboardPath = pathname === "\/account" \|\| pathname === "\/leaderboard" \|\| pathname === "\/streaks"/);
+  assert.match(header, /showMobileNav = pathname === "\/" \|\| pathname\.startsWith\("\/games\/"\) \|\| isPlayerDashboardPath/);
   assert.match(header, /href="\/developers\/dashboard"/);
   assert.match(header, /onClick=\{\(\) => openAuthDialog\("signin"\)\}/);
   assert.match(header, /<span>My games<\/span>/);
-  assert.match(header, /pathname === "\/account" \? "Player account" : "Login"/);
+  assert.match(header, /isPlayerDashboardPath \? "Player account" : "Login"/);
 });
 
 test("mobile home has actionable genre rails and a real featured published game", () => {

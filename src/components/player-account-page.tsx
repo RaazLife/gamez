@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
-import { ArrowRight, Clock3, Gamepad2, LoaderCircle, LogOut, RefreshCw, Save, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { ArrowRight, Clock3, Flame, Gamepad2, LoaderCircle, RefreshCw, Save, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { AccountAuthActivity } from "@/components/account-auth-activity";
 import { BrandWatermark } from "@/components/brand-watermark";
 import { usePlayerAuth } from "@/components/player-auth";
 import type { AccountAuthActivitySummary, PlayerProfileDetails } from "@/lib/account-profile-types";
+import type { PlayerStreakSummary } from "@/lib/player-streaks";
 import { DEFAULT_PLAYER_PROFILE, createDefaultPlayerUsername, type PlayerAvatarId, type PlayerCoverId } from "@/lib/player-profile";
 import { deletePlayerGameSession } from "@/lib/player-progress";
 
@@ -45,6 +46,7 @@ type AccountResponse = {
   account?: Account;
   profile?: PlayerProfileDetails;
   authActivity?: AccountAuthActivitySummary;
+  streak?: PlayerStreakSummary;
   stats?: { gamesPlayed: number; playSessions: number; savedGames: number };
   playedGames?: PlayedGame[];
   savedProgress?: SavedProgress[];
@@ -96,7 +98,7 @@ function coverImageStyle(value: string | null): CSSProperties | undefined {
 }
 
 export function PlayerAccountPage() {
-  const { client, user, authReady, openAuthDialog, signOut } = usePlayerAuth();
+  const { client, user, authReady, openAuthDialog } = usePlayerAuth();
   const [data, setData] = useState<AccountResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadedUserId, setLoadedUserId] = useState("");
@@ -127,6 +129,7 @@ export function PlayerAccountPage() {
         username: body.profile?.username || createDefaultPlayerUsername(requestedUserId),
         avatarId: body.profile?.avatarId ?? DEFAULT_PLAYER_PROFILE.avatarId,
         coverId: body.profile?.coverId ?? DEFAULT_PLAYER_PROFILE.coverId,
+        showOnLeaderboard: body.profile?.showOnLeaderboard ?? false,
       });
       setLoadedUserId(requestedUserId);
     } catch (error) {
@@ -194,12 +197,6 @@ export function PlayerAccountPage() {
     }
   }
 
-  async function handleSignOut() {
-    setStatusMessage("");
-    const succeeded = await signOut();
-    if (!succeeded) setErrorMessage("Could not sign out. Please try again.");
-  }
-
   if (!authReady) {
     return <section className="player-self-account-state" role="status"><LoaderCircle className="account-spinner" size={18} aria-hidden="true" /> Checking your player account…</section>;
   }
@@ -224,6 +221,7 @@ export function PlayerAccountPage() {
   const hasLoadedAccount = loadedUserId === user.id && data?.account?.id === user.id;
   const account = hasLoadedAccount ? data?.account : null;
   const stats = hasLoadedAccount ? data?.stats : null;
+  const streak = hasLoadedAccount ? data?.streak : null;
   const playedGames = hasLoadedAccount ? data?.playedGames ?? [] : [];
   const savedProgress = hasLoadedAccount ? data?.savedProgress ?? [] : [];
   const accountName = (profileDraft.fullName?.trim() || account?.displayName?.trim() || "").split(/\s+/)[0];
@@ -233,29 +231,23 @@ export function PlayerAccountPage() {
 
   return (
     <section className="player-self-account" aria-label="Your player account">
-      <header className={`player-profile-banner player-cover-${profileDraft.coverId}`}>
+      <header className={`player-profile-banner player-cover-${profileDraft.coverId}`} aria-busy={loading}>
         <div className="player-profile-banner-identity">
           <span className={`player-profile-avatar player-avatar-${selectedAvatar.id}`} aria-hidden="true">{selectedAvatar.symbol}</span>
           <div className="player-profile-banner-copy">
-            <span className="player-self-account-eyebrow"><span className="player-self-account-online" /> PLAYER DASHBOARD · PRIVATE TO YOU</span>
+            <span className="player-self-account-eyebrow"><span className="player-self-account-online" /> YOUR PLAYER PROFILE</span>
             <h2>Welcome back, {greetingName}.</h2>
             <p><strong>@{profileDraft.username || createDefaultPlayerUsername(user.id)}</strong><span> · </span>Pick up where you left off.</p>
           </div>
         </div>
         <div className="player-self-account-actions">
-          <button className="button button-quiet" type="button" onClick={() => void loadAccount(user.id)} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Refresh</button>
-          <button className="button button-quiet" type="button" onClick={() => void handleSignOut()}><LogOut size={14} aria-hidden="true" /> Sign out</button>
+          <button className="button button-quiet" type="button" onClick={() => void loadAccount(user.id)} disabled={loading} aria-label="Refresh player account">
+            {loading ? <LoaderCircle className="account-spinner" size={14} aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
+            {loading ? "Refreshing…" : "Refresh"}
+          </button>
         </div>
         <span className="player-profile-cover-label">{selectedCover.label} cover</span>
       </header>
-
-      <nav className="player-account-menu" aria-label="Player account menu">
-        <a href="#player-profile-editor"><UserRound size={14} aria-hidden="true" /> Profile</a>
-        <a href="#player-account-overview"><Gamepad2 size={14} aria-hidden="true" /> Overview</a>
-        <a href="#player-game-activity"><Clock3 size={14} aria-hidden="true" /> Activity</a>
-        <a href="#player-saved-progress"><Save size={14} aria-hidden="true" /> Saved progress</a>
-        <a href="#player-account-security"><ShieldCheck size={14} aria-hidden="true" /> Security</a>
-      </nav>
 
       {errorMessage && <p className="player-self-account-message player-self-account-error" role="alert">{errorMessage}</p>}
       {statusMessage && <p className="player-self-account-message player-self-account-success" role="status">{statusMessage}</p>}
@@ -285,6 +277,24 @@ export function PlayerAccountPage() {
             </div>
           </fieldset>
 
+          <label className="player-leaderboard-setting" htmlFor="player-leaderboard-opt-in">
+            <input
+              id="player-leaderboard-opt-in"
+              type="checkbox"
+              checked={profileDraft.showOnLeaderboard}
+              onChange={(event) => {
+                const showOnLeaderboard = event.currentTarget.checked;
+                setProfileDraft((current) => ({ ...current, showOnLeaderboard }));
+              }}
+              disabled={profileSaving || !hasLoadedAccount}
+              aria-describedby="player-leaderboard-privacy-note"
+            />
+            <span className="player-leaderboard-setting-copy">
+              <strong>Show me on the public leaderboard</strong>
+              <small id="player-leaderboard-privacy-note">If enabled, only your @username, chosen avatar, and active-day total are shown. Your name, email, country, and phone stay private. You can opt out whenever you like.</small>
+            </span>
+          </label>
+
           <div className="player-profile-form-footer"><p><ShieldCheck size={14} aria-hidden="true" /> Only the presets provided by PlayThox can be selected. Your profile preferences are saved to your player account.</p><button className="button button-primary" type="submit" disabled={profileSaving || !hasLoadedAccount}>{profileSaving ? <LoaderCircle className="account-spinner" size={14} aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}{profileSaving ? "Saving…" : "Save profile"}</button></div>
         </form>
       </section>
@@ -306,6 +316,7 @@ export function PlayerAccountPage() {
         <article><span><Gamepad2 size={15} aria-hidden="true" /> GAMES PLAYED</span><strong>{stats?.gamesPlayed ?? "—"}</strong><small>Different games you have started</small></article>
         <article><span><Clock3 size={15} aria-hidden="true" /> PLAY SESSIONS</span><strong>{stats?.playSessions ?? "—"}</strong><small>Recorded starts, including replays</small></article>
         <article><span><Save size={15} aria-hidden="true" /> SAVED CHECKPOINTS</span><strong>{stats?.savedGames ?? "—"}</strong><small>Cloud progress ready to continue</small></article>
+        <article><span><Flame size={15} aria-hidden="true" /> CURRENT STREAK</span><strong>{streak?.currentStreak ?? "—"}</strong><small><Link href="/streaks">See your play streak <ArrowRight size={12} aria-hidden="true" /></Link></small></article>
       </section>
 
       <section className="player-self-lists" id="player-game-activity">

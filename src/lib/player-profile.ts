@@ -16,6 +16,7 @@ export const DEFAULT_PLAYER_PROFILE: PlayerProfileDetails = {
   username: "",
   avatarId: DEFAULT_PLAYER_AVATAR_ID,
   coverId: DEFAULT_PLAYER_COVER_ID,
+  showOnLeaderboard: false,
 };
 
 export function isPlayerAvatarId(value: unknown): value is PlayerAvatarId {
@@ -48,6 +49,7 @@ export function shapePlayerProfile(row: Record<string, unknown> | null, userId: 
     username,
     avatarId: isPlayerAvatarId(row?.avatar_id) ? row.avatar_id : DEFAULT_PLAYER_AVATAR_ID,
     coverId: isPlayerCoverId(row?.cover_id) ? row.cover_id : DEFAULT_PLAYER_COVER_ID,
+    showOnLeaderboard: row?.leaderboard_opt_in === true,
   };
 }
 
@@ -101,6 +103,9 @@ export function validatePlayerProfile(input: unknown): PlayerProfileValidation {
   if (!isPlayerCoverId(values.coverId)) {
     return { ok: false, error: "Choose one of the available profile covers." };
   }
+  if (values.showOnLeaderboard !== undefined && typeof values.showOnLeaderboard !== "boolean") {
+    return { ok: false, error: "Choose whether to appear on the public leaderboard." };
+  }
   return {
     ok: true,
     profile: {
@@ -110,6 +115,7 @@ export function validatePlayerProfile(input: unknown): PlayerProfileValidation {
       username,
       avatarId: values.avatarId,
       coverId: values.coverId,
+      showOnLeaderboard: values.showOnLeaderboard === true,
     },
   };
 }

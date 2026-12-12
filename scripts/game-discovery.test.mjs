@@ -75,14 +75,15 @@ test("new launch notifications are deduplicated, bounded, and use public release
   assert.match(header, /Just launched/);
 });
 
-test("player dashboard has custom responsive account and game-history presentation", () => {
-  assert.match(accountPage, /player-account-hero-art/);
-  assert.match(accountPage, /Your games\.<br \/><em>Your progress\.<\/em>/);
+test("player dashboard has a responsive workspace shell, account profile, and game history", () => {
+  assert.match(accountPage, /PlayerDashboardFrame/);
+  assert.doesNotMatch(accountPage, /breadcrumb/);
   assert.match(accountComponent, /Welcome back, \{greetingName\}/);
   assert.match(accountComponent, /player-self-game-art/);
-  assert.match(partnerStyles, /\.player-account-hero/);
-  assert.match(partnerStyles, /\.player-self-account-welcome/);
-  assert.match(partnerStyles, /@media \(max-width: 700px\)[\s\S]*player-account-hero/);
-  assert.match(partnerStyles, /@media \(max-width: 560px\)[\s\S]*player-self-account/);
+  assert.match(accountComponent, /Saved checkpoints/);
+  assert.match(partnerStyles, /\.player-dashboard-sidebar/);
+  assert.match(partnerStyles, /\.player-self-account/);
+  assert.match(partnerStyles, /@media \(max-width: 760px\)[\s\S]*player-dashboard-shell/);
+  assert.match(partnerStyles, /@media \(max-width: 560px\)[\s\S]*player-dashboard-page/);
   assert.match(globalStyles, /@media \(max-width: 700px\)[\s\S]*featured-games-grid/);
 });
